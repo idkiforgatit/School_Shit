@@ -6,16 +6,14 @@ import { Arrival, FloorPlan, Friends } from "./hud";
 import { lesson, START } from "./lesson";
 import { LessonPanel } from "./lesson-panel";
 import { FRIENDS, OUTFITS } from "./people";
-import { HandIcon, MicButton, NameTag, RoundButton } from "./ui";
+import { HandIcon, MicButton, NameTag, RoundButton, VoiceBar } from "./ui";
 import { useFaces, useRoom } from "./use-room";
 import { StopUsing, UsePanel } from "./use-panels";
-import { useVoice, VOICES } from "./use-voice";
+import { useVoice } from "./use-voice";
 import type { Kind } from "./things";
 import type { Area } from "./world";
 
 const loadBuilding = () => import("./world").then((m) => m.loadWorld());
-
-const PEOPLE = [...VOICES, "Michael, AI teacher"]; // same order as the world numbers them
 
 /** The whole app: the building fills the screen, and everything else floats over it. */
 export function Campus() {
@@ -31,8 +29,15 @@ export function Campus() {
   const [outfit, setOutfit] = useState(0);
   const [waves, setWaves] = useState(0);
   const look = OUTFITS[outfit];
-  const talking = inLesson ? undefined : voice.talking;
   const friendFaces = FRIENDS.map((f) => face(f.look));
+  // The first people in voice take the seats of the sample friends
+  const friends = FRIENDS.map(({ name }, i) => ({
+    name: voice.peers[i]?.name ?? name,
+    muted: voice.peers[i]?.muted ?? false,
+    talking: voice.peers[i]?.talking ?? false,
+    hand: inLesson && !voice.peers[i] && progress.friend === name,
+  }));
+  const tagged = [...friends, { name: "Michael, AI teacher", muted: false, talking: false }]; // the world counts you as 0, so these start at 1
 
   useEffect(() => {
     world.current?.on({ area: setArea, lesson: setInLesson, use: setUsing });
@@ -44,7 +49,7 @@ export function Campus() {
   }, [world, status, look]);
 
   useLayoutEffect(() => {
-    const lift = PEOPLE.map(() => 0);
+    const lift = Array.from({ length: FRIENDS.length + 2 }, () => 0);
     return world.current?.onLabels(() => {
       if (!world.current || !host.current) return;
       const width = host.current.clientWidth;
@@ -79,18 +84,17 @@ export function Campus() {
 
       {status === "ready" ? (
         <>
-          {PEOPLE.map((name, i) =>
-            i ? (
-              <NameTag
-                key={name}
-                ref={(el) => {
-                  tags.current[i] = el;
-                }}
-                name={name}
-                talking={name === talking}
-              />
-            ) : null,
-          )}
+          {tagged.map(({ name, muted, talking }, i) => (
+            <NameTag
+              key={i}
+              ref={(el) => {
+                tags.current[i + 1] = el;
+              }}
+              name={name}
+              muted={muted}
+              talking={talking}
+            />
+          ))}
           {using ? (
             <UsePanel kind={using} world={world} outfits={{ faces: OUTFITS.map(face), worn: outfit, wear: setOutfit }} />
           ) : (
@@ -105,7 +109,7 @@ export function Campus() {
               >
                 <HandIcon waves={waves} />
               </RoundButton>
-              <MicButton muted={voice.muted} talking={talking === "You"} onToggle={voice.toggleMute} />
+              <MicButton voice={voice} />
             </Controls>
           )}
 
@@ -114,16 +118,14 @@ export function Campus() {
             {using ? (
               <StopUsing world={world} voice={voice} />
             ) : inLesson ? (
-              <span />
+              <VoiceBar voice={voice} />
             ) : (
               <FloorPlan world={world} area={area} faces={friendFaces} />
             )}
-            <Friends
-              talking={talking}
-              hands={inLesson && progress.friend ? [progress.friend] : []}
-              faces={friendFaces}
-              onPick={(person) => world.current?.go(person)}
-            />
+            <div className="flex flex-col items-end gap-2.5">
+              <Friends friends={friends} faces={friendFaces} onPick={(person) => world.current?.go(person)} />
+              {using || inLesson ? null : <VoiceBar voice={voice} />}
+            </div>
           </header>
 
           {using ? null : inLesson ? (

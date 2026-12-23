@@ -3,7 +3,6 @@
 import { RiHand } from "@remixicon/react";
 import { type RefObject, useEffect, useRef } from "react";
 import { cx } from "@/utils/cx";
-import { FRIENDS } from "./people";
 import { HALL, HOUSE, wallSolids } from "./plan";
 import { Face, TalkingBars } from "./ui";
 import type { RoomStatus } from "./use-room";
@@ -99,28 +98,27 @@ export function FloorPlan({ world, area, faces }: {
 }
 
 /** Your friends, who is talking, and who has a hand up. Tap one to run over. */
-export function Friends({ talking, hands, faces, onPick }: {
-  talking?: string;
-  hands: string[];
+export function Friends({ friends, faces, onPick }: {
+  friends: { name: string; talking: boolean; hand: boolean }[];
   /** Same order as FRIENDS. */
   faces: (string | undefined)[];
   onPick: (person: number) => void;
 }) {
   return (
     <ul aria-label="Friends" className="flex flex-col items-end gap-1.5 landscape:max-lg:flex-row">
-      {FRIENDS.map(({ name }, i) => (
-        <li key={name}>
+      {friends.map(({ name, talking, hand }, i) => (
+        <li key={i}>
           <button
             type="button"
-            aria-label={`Go to ${name}${talking === name ? ", talking" : ""}${hands.includes(name) ? ", hand up" : ""}`}
+            aria-label={`Go to ${name}${talking ? ", talking" : ""}${hand ? ", hand up" : ""}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onPick(i + 1)}
             className="on-scene font-display group relative flex cursor-pointer items-center gap-2.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
-            {talking === name ? <TalkingBars /> : null}
+            {talking ? <TalkingBars /> : null}
             <span className="hidden text-headline-semibold group-hover:underline lg:inline">{name}</span>
-            <Face src={faces[i]} className={cx("size-11", talking === name && "outline-3 outline-accent-500")} />
-            {hands.includes(name) ? (
+            <Face src={faces[i]} className={cx("size-11", talking && "outline-3 outline-accent-500")} />
+            {hand ? (
               <span className="absolute -end-1 -bottom-1 rounded-full bg-accent-500 p-1 text-text-white">
                 <RiHand className="size-4" aria-hidden />
               </span>

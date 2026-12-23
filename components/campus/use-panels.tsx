@@ -44,8 +44,9 @@ export function StopUsing({ world, voice }: { world: WorldRef; voice: Voice }) {
         iconOnly
         leadingIcon={voice.muted ? RiMicOffLine : RiMicLine}
         aria-label={voice.muted ? "Unmute" : "Mute"}
-        onClick={voice.toggleMute}
-        className={cx("rounded-full border-0", voice.muted && "bg-background-tertiary-error text-foreground-icon-error")}
+        disabled={voice.status !== "connected" || voice.busy}
+        onClick={voice.toggle}
+        className={cx("rounded-full border-0", voice.muted && voice.status === "connected" && "bg-background-tertiary-error text-foreground-icon-error")}
       />
     </div>
   );

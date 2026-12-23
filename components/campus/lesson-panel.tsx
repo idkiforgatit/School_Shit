@@ -23,6 +23,7 @@ export function LessonPanel({ world, voice, state, send, onLeave }: {
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [heard, setHeard] = useState("");
+  const real = voice.peers.length;
 
   const beat = BEATS[state.beat];
   const last = state.beat === BEATS.length - 1;
@@ -47,9 +48,10 @@ export function LessonPanel({ world, voice, state, send, onLeave }: {
 
   useEffect(() => {
     const here = world.current;
-    here?.setHands([state.hand, ...FRIENDS.map((f) => f.name === state.friend)]);
+    // A real person in that seat doesn't raise the sample friend's hand
+    here?.setHands([state.hand, ...FRIENDS.map((f, i) => f.name === state.friend && i >= real)]);
     return () => here?.setHands([]);
-  }, [world, state.hand, state.friend]);
+  }, [world, state.hand, state.friend, real]);
 
   useEffect(() => {
     world.current?.setBoard(boardLines(state.beat));
@@ -76,7 +78,7 @@ export function LessonPanel({ world, voice, state, send, onLeave }: {
         <div aria-live="polite">
           <p className="text-title-3-medium text-text-primary">{state.say}</p>
           {yourTurn ? (
-            <p className="mt-1 text-body-2-regular text-text-secondary">Voice comes later, so tap an answer for now.</p>
+            <p className="mt-1 text-body-2-regular text-text-secondary">Tap an answer for Michael. Only your friends hear your voice.</p>
           ) : null}
         </div>
         {yourTurn ? (
@@ -102,7 +104,7 @@ export function LessonPanel({ world, voice, state, send, onLeave }: {
       </section>
 
       <div role="toolbar" aria-label="Class controls" className="flex items-center gap-3">
-        <MicButton muted={voice.muted} talking={yourTurn} onToggle={voice.toggleMute} className="bg-background-tertiary-default" />
+        <MicButton voice={voice} className="bg-background-tertiary-default" />
         <button
           type="button"
           aria-pressed={state.hand}

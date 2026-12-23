@@ -85,6 +85,9 @@
 .mic-slash-gap {
   stroke: var(--color-background-tertiary-error);
 }
+button:disabled .mic-slash-gap {
+  stroke: var(--color-background-primary-default);
+}
 
 .hand {
   display: block;

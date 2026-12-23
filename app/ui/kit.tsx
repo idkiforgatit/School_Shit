@@ -89,7 +89,7 @@ export function Kit() {
   const [hand, setHand] = useState(false);
   const [line, setLine] = useState("What should we do first?");
   const [round, setRound] = useState(0);
-  const mic = <MicButton muted={muted} talking onToggle={() => setMuted(!muted)} />;
+  const mic = <MicButton voice={{ muted, talking: true, status: "connected", busy: false, toggle: async () => setMuted(!muted) }} />;
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-14 overflow-x-clip px-4 py-10 text-text-primary">

@@ -1,10 +1,11 @@
 "use client";
 
-import { RiCheckLine, RiHand, RiMicOffLine } from "@remixicon/react";
+import { RiCheckLine, RiHand, RiLink, RiMicOffLine } from "@remixicon/react";
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Kbd } from "@/components/base/kbd/kbd";
 import { Button, type ButtonProps, type IconOnlyAccessibleName } from "@/components/base/buttons/button";
 import { cx } from "@/utils/cx";
+import type { Voice } from "./use-voice";
 
 /** Calls back when a key goes down, and up again. Not while you type, or when the key is for a button you tabbed to. */
 export function useKey(code: string, press: (down: boolean) => void) {
@@ -67,7 +68,7 @@ export function RoundButton({ label, letter, off = false, className, children, o
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()} // a click must not take the space bar away from jumping
       className={cx(
-        "relative grid size-13 shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+        "relative grid size-13 shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-not-allowed disabled:text-text-tertiary",
         off
           ? "bg-background-tertiary-error text-foreground-icon-error"
           : "bg-background-primary-default text-text-primary hover:bg-background-primary-hover active:bg-background-tertiary-default",
@@ -131,10 +132,52 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
   );
 }
 
-/** Fills while you talk, and draws a line through itself when you mute. */
-export function MicButton({ muted, talking, onToggle, className }: { muted: boolean; talking: boolean; onToggle: () => void; className?: string }) {
+/** Whether voice works, who is in it, and how to join, leave and invite. */
+export function VoiceBar({ voice }: { voice: Voice }) {
+  const [copy, setCopy] = useState("");
+  useEffect(() => {
+    if (!copy) return;
+    const timer = setTimeout(() => setCopy(""), 3000);
+    return () => clearTimeout(timer);
+  }, [copy]);
+
+  async function invite() {
+    try {
+      await navigator.clipboard.writeText(location.origin + location.pathname + location.hash);
+      setCopy("Invite link copied");
+    } catch {
+      setCopy("Copy the address bar link");
+    }
+  }
+
+  const online = voice.status === "connected";
+  const active = online || voice.status === "connecting" || voice.status === "reconnecting";
+  const label = {
+    connecting: "Joining voice",
+    connected: voice.peers.length ? `${voice.peers.length + 1} in voice` : "Only you in voice",
+    reconnecting: "Reconnecting",
+    offline: "Voice unavailable",
+    unconfigured: "Voice server is off",
+    left: "Voice off",
+  }[voice.status];
+
   return (
-    <RoundButton label={muted ? "Unmute" : "Mute"} letter="M" off={muted} onClick={onToggle} className={muted ? undefined : className}>
+    <div className="font-display flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+      <span role="status" className="on-scene text-body-medium">{voice.notice || copy || label}</span>
+      {online && voice.blocked ? <Button size="small" onClick={voice.listen}>Enable sound</Button> : null}
+      {online ? <Button size="small" variant="secondary" leadingIcon={RiLink} onClick={invite}>Invite</Button> : null}
+      <Button size="small" variant="secondary" onClick={active ? voice.leave : voice.join}>{active ? "Leave voice" : "Join voice"}</Button>
+    </div>
+  );
+}
+
+/** Fills while you talk, and draws a line through itself when you mute. Can't be used while voice is not connected. */
+export function MicButton({ voice, className }: { voice: Pick<Voice, "muted" | "talking" | "status" | "busy" | "toggle">; className?: string }) {
+  const { muted, talking } = voice;
+  const disabled = voice.status !== "connected" || voice.busy;
+  const off = muted && voice.status === "connected";
+  return (
+    <RoundButton label={muted ? "Unmute" : "Mute"} letter="M" off={off} disabled={disabled} onClick={() => void voice.toggle()} className={off ? undefined : className}>
       <svg
         viewBox="0 0 24 24"
         fill="none"
