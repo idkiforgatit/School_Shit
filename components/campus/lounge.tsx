@@ -85,8 +85,8 @@ export function Lounge({
         className="font-display absolute inset-0"
       />
       <header className="campus-title dark pointer-events-none absolute inset-x-0 top-0 px-4 pb-6 pt-[max(1rem,env(safe-area-inset-top))] text-text-primary">
-        <h1 className="font-display text-title-1-semibold">Lounge</h1>
-        <p className="text-body-regular">{FRIENDS.length + 1} people here</p>
+        <h1 className="font-display text-title-1-semibold">Recess</h1>
+        <p className="text-body-regular">{FRIENDS.length + 1} people in the lounge</p>
       </header>
       <RoomMessage status={status} loading="Opening the lounge" />
 

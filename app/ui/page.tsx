@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Kit } from "./kit";
 
 export const metadata: Metadata = {
-  title: "Buttons and fonts | handesAI",
+  title: "Buttons and fonts | Recess",
   robots: { index: false },
 };
 

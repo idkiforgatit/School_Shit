@@ -7,7 +7,7 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"], axes: ["opsz
 const gabarito = Gabarito({ variable: "--font-gabarito", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "handesAI",
+  title: "Recess",
   description: "A place to hang out and learn together, with friends and AI teachers.",
 };
 
