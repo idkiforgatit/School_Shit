@@ -1,0 +1,125 @@
+/* handesAI additions on top of BoardUI (styles/ stays as BoardUI ships it) */
+
+/* Same plum as the 3D rooms' background, so there is no seam around the canvas */
+.bg-campus {
+  background-color: #4a2536;
+}
+
+/* Gabarito for what you tap, titles and numbers. Inter for what you read. */
+.font-display {
+  font-family: var(--font-gabarito), var(--font-inter), sans-serif;
+}
+
+/* Icons act out what the button does. One short move each, only when used. */
+.mic-level {
+  transform-origin: 12px 12.75px;
+  transform: scaleY(0);
+  transition: transform 150ms ease-out;
+}
+/* ponytail: sample level, drive scaleY from the real microphone when voice arrives */
+.mic[data-talking="true"] .mic-level {
+  animation: mic-level 420ms ease-in-out infinite alternate;
+}
+.mic-slash {
+  stroke-dasharray: 25;
+  stroke-dashoffset: 25;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 200ms cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 0ms 200ms;
+}
+.mic[data-muted="true"] .mic-slash {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition-delay: 0ms;
+}
+.mic-slash-gap {
+  stroke: var(--color-background-tertiary-error);
+}
+
+.hand {
+  display: block;
+  transform-origin: 50% 90%;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hand[data-up="true"] {
+  transform: translateY(-2px) rotate(-10deg);
+}
+.hand-wave {
+  animation: hand-wave 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.face {
+  animation: face-in 200ms ease-out;
+}
+
+.answer-right svg {
+  animation: face-in 200ms ease-out;
+}
+
+.talking-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 10px;
+}
+.talking-bars i {
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  animation: talking-bar 500ms ease-in-out infinite alternate;
+}
+.talking-bars i:nth-child(2) {
+  animation-delay: -200ms;
+}
+.talking-bars i:nth-child(3) {
+  animation-delay: -350ms;
+}
+
+@keyframes mic-level {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(0.95);
+  }
+}
+@keyframes hand-wave {
+  25%,
+  65% {
+    transform: rotate(-18deg);
+  }
+  45%,
+  85% {
+    transform: rotate(14deg);
+  }
+}
+@keyframes face-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+    filter: blur(2px);
+  }
+}
+@keyframes talking-bar {
+  from {
+    transform: scaleY(0.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic[data-talking="true"] .mic-level {
+    animation: none;
+    transform: scaleY(0.6);
+  }
+  .hand,
+  .hand-wave,
+  .face,
+  .answer-right svg,
+  .talking-bars i,
+  .mic-slash {
+    animation: none;
+    transition: none;
+  }
+}

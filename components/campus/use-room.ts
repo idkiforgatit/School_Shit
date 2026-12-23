@@ -1,0 +1,65 @@
+"use client";
+
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { FRIENDS, type Look, OUTFITS } from "./people";
+
+export type RoomStatus = "loading" | "ready" | "failed";
+
+/**
+ * Loads a 3D room on demand and builds it inside `host`, then frees it on unmount.
+ * `load` must be a constant outside the component:
+ *   const loadLounge = () => import("./lounge-room").then((m) => m.createLoungeRoom);
+ */
+export function useRoom<R extends { dispose: () => void }>(
+  host: RefObject<HTMLElement | null>,
+  load: () => Promise<(host: HTMLElement) => R>,
+) {
+  const room = useRef<R | null>(null);
+  const [status, setStatus] = useState<RoomStatus>("loading");
+
+  useEffect(() => {
+    let gone = false;
+    load()
+      .then((create) => {
+        if (gone || !host.current) return;
+        room.current = create(host.current);
+        setStatus("ready");
+      })
+      .catch((error) => {
+        console.error(error);
+        if (!gone) setStatus("failed");
+      });
+    return () => {
+      gone = true;
+      room.current?.dispose();
+      room.current = null;
+    };
+  }, [host, load]);
+
+  return { room, status };
+}
+
+const LOOKS = [...OUTFITS, ...FRIENDS.map((f) => f.look)];
+let pictures: Promise<string[]> | undefined; // drawn once per visit, then reused
+
+/** Pictures of everyone's 3D face. Gives undefined until they are drawn. */
+export function useFaces() {
+  const [faces, setFaces] = useState<string[]>([]);
+  useEffect(() => {
+    let gone = false;
+    pictures ??= import("./class-room").then((m) => m.renderPortraits(LOOKS));
+    pictures.then(
+      (urls) => {
+        if (!gone) setFaces(urls);
+      },
+      (error) => {
+        console.error(error);
+        pictures = undefined;
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return (look: Look): string | undefined => faces[LOOKS.indexOf(look)];
+}
