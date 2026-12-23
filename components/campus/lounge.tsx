@@ -7,7 +7,7 @@ import { FRIENDS, type RoomProps } from "./people";
 import { Dock, DockButton, Face, HandIcon, MicButton, NameTag, RoomMessage } from "./ui";
 import { useFaces, useRoom } from "./use-room";
 
-const loadLounge = () => import("./lounge-room").then((m) => m.createLoungeRoom);
+const loadLounge = () => import("./lounge-room").then((m) => m.loadLounge());
 
 // Same order as the room numbers them
 const PEOPLE = ["You", ...FRIENDS.map((f) => f.name), "Ada, AI teacher"];
@@ -84,7 +84,7 @@ export function Lounge({
         aria-label="The lounge, with a sofa, beanbags and a desk. Drag sideways to turn it."
         className="font-display absolute inset-0"
       />
-      <header className="dark pointer-events-none absolute inset-x-0 top-0 px-4 pt-[max(1rem,env(safe-area-inset-top))] text-text-primary">
+      <header className="campus-title dark pointer-events-none absolute inset-x-0 top-0 px-4 pb-6 pt-[max(1rem,env(safe-area-inset-top))] text-text-primary">
         <h1 className="font-display text-title-1-semibold">Lounge</h1>
         <p className="text-body-regular">{FRIENDS.length + 1} people here</p>
       </header>
@@ -117,7 +117,7 @@ export function Lounge({
             type="button"
             aria-label="Join class"
             onClick={onJoinClass}
-            className="absolute top-0 left-0 h-22 w-12 cursor-pointer rounded-lg outline-none hover:ring-2 hover:ring-border-focus-ring focus-visible:ring-2 focus-visible:ring-border-focus-ring md:h-36 md:w-20"
+            className="absolute top-0 left-0 h-26 w-16 cursor-pointer rounded-lg outline-none hover:ring-2 hover:ring-border-focus-ring focus-visible:ring-2 focus-visible:ring-border-focus-ring md:h-38 md:w-20"
           />
           {PEOPLE.map((name, i) => (
             <NameTag

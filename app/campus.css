@@ -5,6 +5,11 @@
   background-color: #4a2536;
 }
 
+/* Keeps the title readable where the room reaches under it, on short phones */
+.campus-title {
+  background: linear-gradient(#4a2536 45%, #4a253600);
+}
+
 /* Gabarito for what you tap, titles and numbers. Inter for what you read. */
 .font-display {
   font-family: var(--font-gabarito), var(--font-inter), sans-serif;
