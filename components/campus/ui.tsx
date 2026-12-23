@@ -1,10 +1,11 @@
 "use client";
 
-import { RiCheckLine, RiHand, RiMicOffLine } from "@remixicon/react";
+import { RiCheckLine, RiLink, RiHand, RiMicOffLine } from "@remixicon/react";
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useState } from "react";
 import { Button, type ButtonProps, type IconOnlyAccessibleName } from "@/components/base/buttons/button";
 import { cx } from "@/utils/cx";
 import type { RoomStatus } from "./use-room";
+import type { Voice } from "./use-voice";
 
 /** BoardUI's button at thumb size: 48px, with the corner scaled up to match. */
 export function TouchButton({
@@ -64,8 +65,57 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
   );
 }
 
+export function VoiceBar({ voice }: { voice: Voice }) {
+  const [copy, setCopy] = useState("");
+  useEffect(() => {
+    if (!copy) return;
+    const timer = setTimeout(() => setCopy(""), 3000);
+    return () => clearTimeout(timer);
+  }, [copy]);
+
+  async function invite() {
+    try {
+      await navigator.clipboard.writeText(location.origin + location.pathname + location.hash);
+      setCopy("Invite link copied");
+    } catch {
+      setCopy("Copy the address bar link");
+    }
+  }
+
+  const online = voice.status === "connected";
+  const active = online || voice.status === "connecting" || voice.status === "reconnecting";
+  const speaking = voice.peers.filter((p) => p.talking).map((p) => p.name);
+  const label = {
+    connecting: "Joining voice…",
+    connected: speaking.length ? speaking.join(", ") + " speaking" : (voice.peers.length + 1) + " in voice",
+    reconnecting: "Reconnecting…",
+    offline: "Voice unavailable",
+    unconfigured: "Voice server not configured",
+    left: "Voice off",
+  }[voice.status];
+
+  return (
+    <div className="mb-1.5 flex w-full max-w-md flex-wrap items-center gap-1 rounded-2xl bg-background-primary-default p-2 text-text-primary shadow-sm">
+      <span role="status" className="min-w-24 flex-1 px-1 text-body-2-medium">
+        {voice.notice || copy || label}
+      </span>
+      {online && voice.blocked ? (
+        <Button size="small" onClick={voice.listen}>Enable sound</Button>
+      ) : null}
+      {online ? (
+        <Button size="small" variant="secondary" leadingIcon={RiLink} onClick={invite}>Invite</Button>
+      ) : null}
+      <Button size="small" variant="ghost" onClick={active ? voice.leave : voice.join}>
+        {active ? "Leave voice" : "Join voice"}
+      </Button>
+    </div>
+  );
+}
+
 /** Fills while you talk, and draws a line through itself when you mute. */
-export function MicButton({ muted, talking, onToggle }: { muted: boolean; talking: boolean; onToggle: () => void }) {
+export function MicButton({ muted, talking, onToggle, disabled }: {
+  muted: boolean; talking: boolean; onToggle: () => void; disabled?: boolean;
+}) {
   return (
     <DockButton
       icon={
@@ -87,7 +137,8 @@ export function MicButton({ muted, talking, onToggle }: { muted: boolean; talkin
           <path className="mic-slash" d="M3.5 3.5l17 17" />
         </svg>
       }
-      label={muted ? "Muted" : "Mute"}
+      label={muted ? "Unmute" : "Mute"}
+      disabled={disabled}
       tone={muted ? "off" : "default"}
       aria-pressed={muted}
       onClick={onToggle}

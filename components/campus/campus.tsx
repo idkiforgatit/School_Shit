@@ -4,17 +4,14 @@ import { useState } from "react";
 import { Classroom } from "./classroom";
 import { Lounge } from "./lounge";
 import { OUTFITS } from "./people";
+import { useVoice } from "./use-voice";
 
 /** The whole place: which room you are in, and what you carry between rooms. */
 export function Campus() {
   const [inClass, setInClass] = useState(false);
   const [outfit, setOutfit] = useState(0);
-  const [muted, setMuted] = useState(false);
-  const shared = {
-    look: OUTFITS[outfit],
-    muted,
-    onToggleMute: () => setMuted((m) => !m),
-  };
+  const voice = useVoice();
+  const shared = { look: OUTFITS[outfit], voice };
 
   return (
     <main className="h-dvh overflow-hidden bg-campus">

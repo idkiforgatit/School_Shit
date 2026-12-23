@@ -1,10 +1,10 @@
 "use client";
 
 import { RiAddLine, RiGraduationCapLine } from "@remixicon/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Seat } from "./lounge-room";
 import { FRIENDS, type RoomProps } from "./people";
-import { Dock, DockButton, Face, HandIcon, MicButton, NameTag, RoomMessage } from "./ui";
+import { Dock, DockButton, Face, HandIcon, MicButton, NameTag, RoomMessage, VoiceBar } from "./ui";
 import { useFaces, useRoom } from "./use-room";
 
 const loadLounge = () => import("./lounge-room").then((m) => m.loadLounge());
@@ -18,8 +18,7 @@ const centred = ({ x, y }: { x: number; y: number }) => `translate(${x}px,${y}px
 
 export function Lounge({
   look,
-  muted,
-  onToggleMute,
+  voice,
   onNextOutfit,
   onJoinClass,
 }: RoomProps & { onNextOutfit: () => void; onJoinClass: () => void }) {
@@ -29,7 +28,6 @@ export function Lounge({
   const door = useRef<HTMLButtonElement>(null);
   const { room, status } = useRoom(host, loadLounge);
   const [mySeat, setMySeat] = useState(SEATS[0]);
-  const [talking, setTalking] = useState(1);
   const [waves, setWaves] = useState(0);
   const face = useFaces();
 
@@ -66,16 +64,6 @@ export function Lounge({
     });
   }, [room, status, mySeat]);
 
-  // Sample talking until real voice exists
-  useEffect(() => {
-    const wait = muted && talking === 0 ? 0 : 2000 + Math.random() * 2000;
-    const timer = setTimeout(() => {
-      const others = PEOPLE.map((_, i) => i).filter((i) => i !== talking && !(muted && i === 0));
-      setTalking(others[Math.floor(Math.random() * others.length)]);
-    }, wait);
-    return () => clearTimeout(timer);
-  }, [talking, muted]);
-
   return (
     <div className="relative h-full w-full overflow-hidden">
       <div
@@ -86,7 +74,7 @@ export function Lounge({
       />
       <header className="campus-title dark pointer-events-none absolute inset-x-0 top-0 px-4 pb-6 pt-[max(1rem,env(safe-area-inset-top))] text-text-primary">
         <h1 className="font-display text-title-1-semibold">Recess</h1>
-        <p className="text-body-regular">{FRIENDS.length + 1} people in the lounge</p>
+        <p className="text-body-regular">{voice.status === "connected" ? voice.peers.length + 1 + " in voice" : "Study room"}</p>
       </header>
       <RoomMessage status={status} loading="Opening the lounge" />
 
@@ -125,18 +113,24 @@ export function Lounge({
               ref={(el) => {
                 tags.current[i] = el;
               }}
-              name={name}
+              name={i > 0 && i <= FRIENDS.length ? voice.peers[i - 1]?.name ?? name : name}
               you={i === 0}
-              muted={i === 0 && muted}
-              talking={i === talking}
+              muted={i === 0 ? voice.muted : i <= FRIENDS.length && voice.peers[i - 1]?.muted}
+              talking={i === 0 ? voice.talking : i <= FRIENDS.length && voice.peers[i - 1]?.talking}
             />
           ))}
         </>
       ) : null}
 
       <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-md px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <VoiceBar voice={voice} />
         <Dock label="Lounge controls">
-          <MicButton muted={muted} talking={talking === 0} onToggle={onToggleMute} />
+          <MicButton
+            muted={voice.muted}
+            talking={voice.talking}
+            disabled={voice.status !== "connected" || voice.busy}
+            onToggle={voice.toggle}
+          />
           <DockButton
             icon={<HandIcon waves={waves} />}
             label="Wave"

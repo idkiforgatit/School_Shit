@@ -4,7 +4,7 @@ import { RiDoorOpenLine, RiHand, RiMicOffLine, RiRobot2Line } from "@remixicon/r
 import { useEffect, useReducer, useRef, useState } from "react";
 import { BEATS, boardLines, lesson, START } from "./lesson";
 import { FRIENDS, type RoomProps } from "./people";
-import { AnswerButton, Dock, DockButton, HandIcon, MicButton, RoomMessage, TalkingBars, TouchButton } from "./ui";
+import { AnswerButton, Dock, DockButton, HandIcon, MicButton, RoomMessage, TalkingBars, TouchButton, VoiceBar } from "./ui";
 import { useFaces, useRoom } from "./use-room";
 
 const loadClassRoom = () => import("./class-room").then((m) => m.createClassRoom);
@@ -12,7 +12,7 @@ const loadClassRoom = () => import("./class-room").then((m) => m.createClassRoom
 const FRIEND_WAIT = 12_000;
 const readingTime = (text: string) => 1200 + text.length * 70;
 
-export function Classroom({ look, muted, onToggleMute, onLeave }: RoomProps & { onLeave: () => void }) {
+export function Classroom({ look, voice, onLeave }: RoomProps & { onLeave: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
   const { room, status } = useRoom(stage, loadClassRoom);
   const face = useFaces();
@@ -51,8 +51,14 @@ export function Classroom({ look, muted, onToggleMute, onLeave }: RoomProps & { 
   }, [room, status, talking, beat]);
 
   const students = [
-    { name: "You", look, hand: state.hand, muted, talking: yourTurn && !muted },
-    ...FRIENDS.map((f) => ({ ...f, hand: state.friend === f.name, muted: true, talking: false })),
+    { name: "You", look, hand: state.hand, muted: voice.muted, talking: voice.talking },
+    ...FRIENDS.map((f, i) => ({
+      ...f,
+      name: voice.peers[i]?.name ?? f.name,
+      hand: !voice.peers[i] && state.friend === f.name,
+      muted: voice.peers[i]?.muted ?? true,
+      talking: voice.peers[i]?.talking ?? false,
+    })),
   ];
 
   return (
@@ -85,7 +91,7 @@ export function Classroom({ look, muted, onToggleMute, onLeave }: RoomProps & { 
             <p className="text-title-3-medium text-text-primary">{state.say}</p>
             {yourTurn ? (
               <p className="mt-1 text-body-2-regular text-text-secondary">
-                Voice comes later, so tap an answer for now.
+                Tap an answer for Ada. Your voice is only shared with the group.
               </p>
             ) : null}
           </div>
@@ -132,8 +138,14 @@ export function Classroom({ look, muted, onToggleMute, onLeave }: RoomProps & { 
           ))}
         </ul>
 
+        <VoiceBar voice={voice} />
         <Dock label="Class controls">
-          <MicButton muted={muted} talking={yourTurn} onToggle={onToggleMute} />
+          <MicButton
+            muted={voice.muted}
+            talking={voice.talking}
+            disabled={voice.status !== "connected" || voice.busy}
+            onToggle={voice.toggle}
+          />
           <DockButton
             icon={<HandIcon up={state.hand} />}
             label={state.hand ? "Hand up" : "Raise hand"}

@@ -18,7 +18,7 @@ export const OUTFITS: Look[] = [
   { skin: "#e3a77f", hair: "#e6c069", top: "#2f7f86", pants: "#5a3a2c", shoes: "#f3ead8", style: "bun" },
 ];
 
-// Sample friends until real people can join by voice.
+// Sample avatars also serve as seats for the first three voice participants.
 export const FRIENDS: { name: string; look: Look }[] = [
   { name: "Maya", look: { skin: "#b87650", hair: "#2a1a1c", top: "#5f9f78", pants: "#3d4f7a", shoes: "#f3ead8", style: "long" } },
   { name: "Leo", look: { skin: "#f0c09a", hair: "#c2703a", top: "#4c8fd0", pants: "#33405f", shoes: "#f3ead8", hoodie: true, style: "cap", cap: "#e2654f" } },
@@ -28,6 +28,5 @@ export const FRIENDS: { name: string; look: Look }[] = [
 /** What both rooms get from the app. */
 export type RoomProps = {
   look: Look;
-  muted: boolean;
-  onToggleMute: () => void;
+  voice: import("./use-voice").Voice;
 };
