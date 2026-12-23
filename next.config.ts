@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  devIndicators: { position: "top-right" }, // bottom-left would cover the Mute button
+  devIndicators: false, // its badge covers a button in every corner; errors still show
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

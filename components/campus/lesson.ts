@@ -1,11 +1,11 @@
-// The scripted lesson, until Ada is a real AI. Plain data plus a pure reducer.
+// The scripted lesson, until Michael is a real AI. Plain data plus a pure reducer.
 
 /** An answer without a hint is the correct one. */
 type Answer = { label: string; hint?: string };
 
 type Beat = {
   say: string;
-  /** A line Ada adds to the board while she says this. */
+  /** A line Michael adds to the board while saying this. */
   board?: string;
   /** Makes this beat a question: the lesson waits here for the student. */
   answers?: Answer[];
@@ -14,7 +14,7 @@ type Beat = {
 };
 
 export const BEATS: Beat[] = [
-  { say: "Hi everyone. Today we find x. Here is our problem.", board: "3x + 5 = 20" },
+  { say: "Hi everyone, I'm Michael. Today we find x. Here is our problem.", board: "3x + 5 = 20" },
   {
     say: "What should we do first? Raise your hand if you know.",
     friend: "Maya",
@@ -37,7 +37,7 @@ export const BEATS: Beat[] = [
 
 export type LessonState = { beat: number; say: string; hand: boolean; friend?: string };
 
-/** `next` is Ada moving on by herself; `wait` is nobody raising a hand for a while. */
+/** `next` is Michael moving on unasked; `wait` is nobody raising a hand for a while. */
 export type LessonAction = "next" | "wait" | "hand" | "restart" | { answer: string };
 
 const at = (beat: number): LessonState => ({ beat, say: BEATS[beat].say, hand: false });
@@ -50,7 +50,7 @@ export function lesson(state: LessonState, action: LessonAction): LessonState {
   const { say, answers, friend } = BEATS[state.beat];
   if (action === "restart") return START;
   if (action === "next") {
-    // A hand raised early stays up, so the answers show as soon as she asks
+    // A hand raised early stays up, so the answers show as soon as Michael asks
     return answers || state.beat === BEATS.length - 1 ? state : { ...at(state.beat + 1), hand: state.hand };
   }
   if (action === "hand") {

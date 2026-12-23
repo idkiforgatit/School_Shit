@@ -1,0 +1,187 @@
+// The basketball: carrying, aiming, throwing and counting. How it flies is in ball.ts.
+import * as T from "three";
+import { type Ball, type Block, fly, HARD, helped, HOOP, RADIUS, SOFT, thrown } from "./ball";
+import { angleTo, type Person, type Vec3 } from "./kit";
+import { edges, TALL, wallSolids } from "./plan";
+import type { Near } from "./player";
+import { sounds } from "./sounds";
+import type { Stage } from "./stage";
+import type { Solid, Spot2 } from "./walk";
+import type { Walker } from "./walker";
+import { strike } from "./piano-sound";
+
+const DOTS = 18;
+const SWEEP = 1.5; // seconds from the softest throw to the hardest
+const START: Ball = { x: 16.55, y: RADIUS, z: -21, vx: 0, vy: 0, vz: 0 };
+const KEEP = "recess:hoops"; // your best streak
+
+export type Score = { streak: number; best: number };
+
+export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Person, onScore: (score?: Score) => void) {
+  const blocks: Block[] = [
+    ...[...edges(), ...wallSolids()].map((s) => ({ ...s, y0: 0, y1: TALL })),
+    // ponytail: every piece of furniture counts as this high; give Solid a height if balls on tables start to matter
+    ...solids.map((s) => ({ ...s, y0: 0, y1: 0.8 })),
+  ];
+
+  const skin = new T.MeshStandardMaterial({ map: leather(), roughness: 0.8 });
+  const mesh = new T.Mesh(new T.SphereGeometry(RADIUS, 24, 16), skin);
+  mesh.castShadow = true;
+  const dots = new T.InstancedMesh(new T.SphereGeometry(0.035, 8, 6), new T.MeshBasicMaterial({ color: "#fff6e0", toneMapped: false }), DOTS);
+  dots.visible = dots.frustumCulled = false;
+  stage.room.add(mesh, dots);
+
+  let ball: Ball = { ...START };
+  let holding = false;
+  let aiming = -1; // seconds since you started to aim
+  let since = 9; // seconds since the throw
+  let shot = false; // in the air, and not in yet
+  let bounced = 0; // half turns of the dribble
+  let streak = 0;
+  let best = Number(localStorage.getItem(KEEP)) || 0;
+  const hand = body.group.getObjectByName("handR")!;
+  const at = new T.Vector3();
+  const spot = new T.Matrix4();
+  const axis = new T.Vector3();
+  const lying: Near = { label: "Pick up", at: [0, 0, 0], act: () => ((holding = true), (shot = false), (bounced = 0)) };
+  const inHand: Near = {
+    label: "Throw",
+    at: [0, 0, 0],
+    hint: ["Hold E to aim, let go to throw", "Hold Throw to aim, let go to throw"],
+  };
+
+  /** The throw as it would be now. You throw where you look. */
+  function plan() {
+    const sweep = Math.abs(((aiming / SWEEP + 1) % 2) - 1); // up, and down again
+    hand.getWorldPosition(at);
+    const from = { x: at.x, y: at.y + 0.16, z: at.z };
+    return { from, ...helped(from, stage.yaw + Math.PI, SOFT + (HARD - SOFT) * sweep) };
+  }
+
+  return {
+    get holding() {
+      return holding;
+    },
+    get aiming() {
+      return aiming >= 0;
+    },
+    /** Whether the camera should show the hoop with you. */
+    get watching() {
+      return Math.hypot(HOOP.x - you.at.x, HOOP.z - you.at.z) < 11 && (aiming >= 0 || (shot && since < 2.5));
+    },
+    near(): Near | undefined {
+      if (holding) {
+        inHand.at = [you.at.x, -0.2, you.at.z]; // under your feet, out of the way of the throw
+        return inHand;
+      }
+      if (you.busy || you.seat || ball.y > 1.2 || since < 0.5 || Math.hypot(ball.x - you.at.x, ball.z - you.at.z) > 1.1) return;
+      lying.at = [ball.x, ball.y + 0.35, ball.z];
+      return lying;
+    },
+    drop() {
+      holding = false;
+      aiming = -1;
+      Object.assign(ball, { vx: 0, vy: 0, vz: 0 });
+    },
+    /** Press to aim, let go to throw. */
+    aim(down: boolean) {
+      if (down && holding) aiming = 0;
+      if (down || aiming < 0) return;
+      const { from, heading, speed } = plan();
+      ball = thrown(from, heading, speed);
+      holding = false;
+      aiming = -1;
+      since = 0;
+      shot = true;
+    },
+    /** Call every frame, after people have moved. */
+    tick(delta: number, people: Spot2[]) {
+      since += delta;
+      dots.visible = aiming >= 0;
+      if (aiming >= 0) {
+        aiming += delta;
+        const { from, heading, speed, sure } = plan();
+        you.at.turn = angleTo(you.at.turn, heading, Math.min(1, delta * 8));
+        stage.yaw = angleTo(stage.yaw, heading - Math.PI, Math.min(1, delta * 4));
+        Object.assign(ball, from);
+        // Where it would fly. The dots grow when it would go in
+        const path = thrown(from, heading, speed);
+        for (let i = 0; i < DOTS; i++) {
+          const t = (i + 1) * 0.075;
+          const size = sure ? 1.7 : 1;
+          spot.makeScale(size, size, size).setPosition(path.x + path.vx * t, path.y + path.vy * t - 4.9 * t * t, path.z + path.vz * t);
+          dots.setMatrixAt(i, spot);
+        }
+        dots.instanceMatrix.needsUpdate = true;
+      } else if (holding) {
+        const { x, z, turn, y } = you.at;
+        const before = Math.floor(bounced);
+        bounced += delta * 1.9;
+        if (y === 0 && Math.floor(bounced) !== before && !stage.calm) sounds.bounce(2.6);
+        const high = stage.calm || y > 0 ? 1 : Math.abs(Math.sin(bounced * Math.PI)) ** 0.8;
+        const [ahead, side] = [0.3, 0.27];
+        ball.x = x + Math.sin(turn) * ahead - Math.cos(turn) * side;
+        ball.z = z + Math.cos(turn) * ahead + Math.sin(turn) * side;
+        ball.y = y + RADIUS + high * 0.62;
+        mesh.rotation.x += delta * 3;
+      } else if (Math.hypot(ball.vx, ball.vz) > 0.03 || ball.y > RADIUS + 0.001 || people.some((p) => Math.hypot(p.x - ball.x, p.z - ball.z) < 0.5)) {
+        // A foot against it is a kick
+        if (since > 0.6 && ball.y < 0.6)
+          for (const p of people) {
+            const [x, z] = [ball.x - p.x, ball.z - p.z];
+            const far = Math.hypot(x, z);
+            if (far > 0.34 || far < 0.001) continue;
+            Object.assign(ball, { x: p.x + (x / far) * 0.34, z: p.z + (z / far) * 0.34 });
+            const pace = Math.max(2.4, Math.hypot(ball.vx, ball.vz));
+            Object.assign(ball, { vx: (x / far) * pace, vy: Math.max(ball.vy, 1.2), vz: (z / far) * pace });
+            sounds.bounce(2);
+          }
+        const news = fly(ball, delta, blocks);
+        if (news.ring) sounds.ring();
+        else if (news.hit > 0.7) sounds.bounce(news.hit);
+        if (shot && news.scored) {
+          shot = false;
+          streak++;
+          best = Math.max(best, streak);
+          localStorage.setItem(KEEP, String(best));
+          sounds.net();
+          strike(Math.min(24, 5 + streak * 2))(); // one note higher each time
+          onScore({ streak, best });
+        } else if (shot && news.floor) {
+          shot = false;
+          streak = 0;
+          onScore();
+        }
+        axis.set(ball.vz, 0, -ball.vx);
+        const roll = axis.length();
+        if (roll > 0.01) mesh.rotateOnWorldAxis(axis.divideScalar(roll), (roll / RADIUS) * delta * (ball.y < 0.2 ? 1 : 0.3));
+      }
+      mesh.position.set(ball.x, ball.y, ball.z);
+    },
+    hoop: [HOOP.x, HOOP.y + 0.35, HOOP.z] as Vec3,
+  };
+}
+
+/** Orange, with the black lines. */
+function leather() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#c8642c";
+  g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = "#2a1a16";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(0, 64);
+  g.lineTo(256, 64);
+  for (const x of [0, 128, 256]) {
+    g.moveTo(x, 0);
+    g.lineTo(x, 128);
+  }
+  for (const x of [64, 192]) g.ellipse(x, 64, 34, 46, 0, 0, Math.PI * 2);
+  g.stroke();
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}

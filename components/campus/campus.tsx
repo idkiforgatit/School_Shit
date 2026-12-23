@@ -1,32 +1,137 @@
 "use client";
 
-import { useState } from "react";
-import { Classroom } from "./classroom";
-import { Lounge } from "./lounge";
-import { OUTFITS } from "./people";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { Controls } from "./controls";
+import { Arrival, FloorPlan, Friends } from "./hud";
+import { lesson, START } from "./lesson";
+import { LessonPanel } from "./lesson-panel";
+import { FRIENDS, OUTFITS } from "./people";
+import { HandIcon, MicButton, NameTag, RoundButton } from "./ui";
+import { useFaces, useRoom } from "./use-room";
+import { StopUsing, UsePanel } from "./use-panels";
+import { useVoice, VOICES } from "./use-voice";
+import type { Kind } from "./things";
+import type { Area } from "./world";
 
-/** The whole place: which room you are in, and what you carry between rooms. */
+const loadBuilding = () => import("./world").then((m) => m.loadWorld());
+
+const PEOPLE = [...VOICES, "Michael, AI teacher"]; // same order as the world numbers them
+
+/** The whole app: the building fills the screen, and everything else floats over it. */
 export function Campus() {
-  const [inClass, setInClass] = useState(false);
+  const host = useRef<HTMLDivElement>(null);
+  const tags = useRef<(HTMLElement | null)[]>([]);
+  const { room: world, status } = useRoom(host, loadBuilding);
+  const face = useFaces();
+  const voice = useVoice();
+  const [area, setArea] = useState<Area>("yard");
+  const [inLesson, setInLesson] = useState(false);
+  const [using, setUsing] = useState<Kind>();
+  const [progress, send] = useReducer(lesson, START); // kept here, so standing up doesn't lose it
   const [outfit, setOutfit] = useState(0);
-  const [muted, setMuted] = useState(false);
-  const shared = {
-    look: OUTFITS[outfit],
-    muted,
-    onToggleMute: () => setMuted((m) => !m),
-  };
+  const [waves, setWaves] = useState(0);
+  const look = OUTFITS[outfit];
+  const talking = inLesson ? undefined : voice.talking;
+  const friendFaces = FRIENDS.map((f) => face(f.look));
+
+  useEffect(() => {
+    world.current?.on({ area: setArea, lesson: setInLesson, use: setUsing });
+  }, [world, status]);
+
+  // Layout effects, so the outfit and labels are right before they are first painted
+  useLayoutEffect(() => {
+    world.current?.setLook(look);
+  }, [world, status, look]);
+
+  useLayoutEffect(() => {
+    const lift = PEOPLE.map(() => 0);
+    return world.current?.onLabels(() => {
+      if (!world.current || !host.current) return;
+      const width = host.current.clientWidth;
+      const placed: { x: number; y: number; w: number }[] = [];
+      for (const [i, tag] of tags.current.entries()) {
+        if (!tag) continue;
+        const head = world.current.head(i);
+        tag.style.visibility = head.shown ? "visible" : "hidden";
+        if (!head.shown) continue;
+        const w = tag.offsetWidth;
+        const x = Math.max(6, Math.min(width - w - 6, head.x - w / 2));
+        const top = Math.max(6, head.y - 24);
+        // Slide up over a name this one would cover
+        let y = top;
+        for (const o of placed)
+          if (x < o.x + o.w + 4 && o.x < x + w + 4 && Math.abs(y - o.y) < 26) y = o.y - 26;
+        placed.push({ x, y, w });
+        lift[i] += (y - top - lift[i]) * 0.2;
+        tag.style.transform = `translate(${x}px,${top + lift[i]}px)`;
+      }
+    });
+  }, [world, status]);
 
   return (
-    <main className="h-dvh overflow-hidden bg-campus">
-      {inClass ? (
-        <Classroom {...shared} onLeave={() => setInClass(false)} />
-      ) : (
-        <Lounge
-          {...shared}
-          onNextOutfit={() => setOutfit((o) => (o + 1) % OUTFITS.length)}
-          onJoinClass={() => setInClass(true)}
-        />
-      )}
+    <main className="bg-campus relative h-dvh overflow-hidden">
+      <div
+        ref={host}
+        role="img"
+        aria-label="A school building with a lounge, a classroom and a yard. Walk with W, A, S and D or the arrow keys, or tap where you want to go. Space jumps, and E does what the button near you says. Drag to look round."
+        className="font-display absolute inset-0"
+      />
+
+      {status === "ready" ? (
+        <>
+          {PEOPLE.map((name, i) =>
+            i ? (
+              <NameTag
+                key={name}
+                ref={(el) => {
+                  tags.current[i] = el;
+                }}
+                name={name}
+                talking={name === talking}
+              />
+            ) : null,
+          )}
+          {using ? (
+            <UsePanel kind={using} world={world} outfits={{ faces: OUTFITS.map(face), worn: outfit, wear: setOutfit }} />
+          ) : (
+            <Controls world={world} lesson={inLesson}>
+              <RoundButton
+                label="Wave"
+                letter="Q"
+                onClick={() => {
+                  setWaves(waves + 1);
+                  world.current?.wave();
+                }}
+              >
+                <HandIcon waves={waves} />
+              </RoundButton>
+              <MicButton muted={voice.muted} talking={talking === "You"} onToggle={voice.toggleMute} />
+            </Controls>
+          )}
+
+          <header className="dark hud pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] flex items-start justify-between gap-3 *:pointer-events-auto lg:inset-x-4 lg:top-4">
+            <h1 className="sr-only">Recess</h1>
+            {using ? (
+              <StopUsing world={world} voice={voice} />
+            ) : inLesson ? (
+              <span />
+            ) : (
+              <FloorPlan world={world} area={area} faces={friendFaces} />
+            )}
+            <Friends
+              talking={talking}
+              hands={inLesson && progress.friend ? [progress.friend] : []}
+              faces={friendFaces}
+              onPick={(person) => world.current?.go(person)}
+            />
+          </header>
+
+          {using ? null : inLesson ? (
+            <LessonPanel world={world} voice={voice} state={progress} send={send} onLeave={() => world.current?.go("lounge")} />
+          ) : null}
+        </>
+      ) : null}
+      <Arrival status={status} />
     </main>
   );
 }

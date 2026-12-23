@@ -1,0 +1,216 @@
+// The renderer and the camera. What is in the scene comes from building.ts and world.ts.
+import * as T from "three";
+import { angleTo, disposeTree, type Point, type Vec3 } from "./kit";
+import { bakeContact, createOcclusion } from "./light";
+import { disposeSurfaces } from "./surface";
+import type { Spot2 } from "./walk";
+
+/**
+ * What the camera shows: a point, and how many metres round it must stay visible.
+ * With a `pitch` it is a set view, and dragging does nothing. `ease` is how fast to get there.
+ */
+export type View = { x: number; y: number; z: number; width: number; height: number; pitch?: number; yaw?: number; ease?: number };
+
+export type Stage = ReturnType<typeof createStage>;
+
+const LOW = 0.02; // the flattest and steepest you can look, in radians
+const HIGH = 1.1;
+
+export function createStage(host: HTMLElement) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true });
+  host.prepend(canvas);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  const room = new T.Scene();
+  const pmrem = new T.PMREMGenerator(renderer);
+
+  const camera = new T.PerspectiveCamera(42, 1, 0.3, 400);
+  /** A phone or something like it: fewer blades of grass, no effects. */
+  const light = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 600;
+  let occlusion = light ? undefined : createOcclusion(renderer, camera);
+  let slow = 0; // seconds that the frame rate has been low for
+  let width = 0;
+  let height = 0;
+  function fit() {
+    if (host.clientWidth === width && host.clientHeight === height) return;
+    width = host.clientWidth;
+    height = host.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.fov = camera.aspect < 0.8 ? 56 : 42; // a tall phone sees more up and down, instead of standing far back
+    camera.updateProjectionMatrix();
+  }
+
+  // Dragging looks round you, the wheel moves closer
+  let yaw = 0;
+  let pitch = 0.24;
+  let zoom = 1;
+  let drag: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
+  let looked = -9e9; // when you last looked round yourself
+  canvas.onpointerdown = (e) => {
+    drag = { x: e.clientX, y: e.clientY, yaw, pitch, moved: false };
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = (e) => {
+    if (!drag) return;
+    const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+    drag.moved ||= Math.hypot(dx, dy) > 6;
+    if (!drag.moved || wanted.pitch !== undefined) return;
+    looked = performance.now();
+    yaw = drag.yaw - dx * 0.007;
+    pitch = T.MathUtils.clamp(drag.pitch + dy * 0.005, LOW, HIGH);
+  };
+  canvas.onpointerup = (e) => {
+    if (drag && !drag.moved) stage.onTap(e.clientX, e.clientY);
+    drag = null;
+  };
+  canvas.onpointercancel = () => {
+    drag = null;
+  };
+  canvas.onwheel = (e) => {
+    zoom = T.MathUtils.clamp(zoom * Math.exp(e.deltaY * 0.001), 0.55, 2.2);
+  };
+
+  let wanted: View = { x: 0, y: 1, z: 0, width: 4, height: 5 };
+  let settle = 0; // 1 at a set view, then back to 0: how gently the camera turns
+  let seen: { x: number; y: number; z: number; away: number; pitch: number; yaw: number } | undefined;
+  const cover = { top: 0, right: 0, bottom: 0 }; // pixels that cards hide, eased
+  function aim(delta: number) {
+    const half = Math.tan((camera.fov * Math.PI) / 360);
+    const quick = calm || !seen ? 1 : 1 - Math.exp(-delta * 7);
+    for (const side of ["top", "right", "bottom"] as const) cover[side] += (stage.cover[side] - cover[side]) * quick;
+    camera.setViewOffset(width || 1, height || 1, cover.right / 2, (cover.bottom - cover.top) / 2, width || 1, height || 1);
+    const [across, down] = [width / Math.max(1, width - cover.right), height / Math.max(1, height - cover.bottom - cover.top)];
+    const fixed = wanted.pitch !== undefined;
+    const next = {
+      ...wanted,
+      away: Math.max((wanted.width * across) / (2 * half * camera.aspect), (wanted.height * down) / (2 * half)) * (fixed ? 1 : zoom),
+      pitch: wanted.pitch ?? pitch,
+      yaw: fixed ? (wanted.yaw ?? 0) : yaw,
+    };
+    const k = !seen || calm ? 1 : 1 - Math.exp(-delta * (wanted.ease ?? 9));
+    settle = fixed ? 1 : Math.max(0, settle - delta * 1.6);
+    const turn = !seen || calm ? 1 : 1 - Math.exp(-delta * T.MathUtils.lerp(24, wanted.ease ?? 9, settle)); // looking round follows your hand
+    const from = seen ?? next;
+    const mix = (key: "x" | "y" | "z" | "away" | "pitch", by = k) => from[key] + (next[key] - from[key]) * by;
+    seen = { x: mix("x"), y: mix("y"), z: mix("z"), away: mix("away"), pitch: mix("pitch", turn), yaw: angleTo(from.yaw, next.yaw, turn) };
+    const flat = Math.cos(seen.pitch) * seen.away;
+    camera.position.set(seen.x + Math.sin(seen.yaw) * flat, seen.y + Math.sin(seen.pitch) * seen.away, seen.z + Math.cos(seen.yaw) * flat);
+    camera.lookAt(seen.x, seen.y, seen.z);
+    camera.updateMatrixWorld();
+  }
+
+  const labels = new Set<() => void>();
+  const frees: (() => void)[] = [];
+  let unsettle: (() => void) | undefined;
+  const v = new T.Vector3();
+  const sight = new T.Ray();
+  const stage = {
+    /** The scene. */
+    room,
+    camera,
+    /** True when the person asked their device for less motion. */
+    calm,
+    light,
+    /** Turns a small scene into light for `environment` and `envMap`. Dispose of what you get. */
+    bake: (scene: T.Scene) => pmrem.fromScene(scene, 0.03, 0.1, 100),
+    /** Calls `free` when this stage goes. */
+    onDispose: (free: () => void) => void frees.push(free),
+    /** Finds out where things stand close to the ground, once all are in place. */
+    settle() {
+      unsettle?.();
+      unsettle = bakeContact(renderer, room, light ? 26 : 48);
+    },
+    /** How many pixels cards hide at the top, right and bottom: the picture is centred in the rest. */
+    cover: { top: 0, right: 0, bottom: 0 },
+    /** Whether the picture is taller than wide, like on a phone. */
+    get tall() {
+      return camera.aspect < 0.8;
+    },
+    /** Which way the camera faces: 0 looks towards -z. */
+    get yaw() {
+      return yaw;
+    },
+    set yaw(next: number) {
+      yaw = next;
+    },
+    /** Turns along with you while you walk, unless you just looked round yourself. */
+    follow(by: number) {
+      if (!drag?.moved && performance.now() - looked > 1500) yaw -= by;
+    },
+    /** Sets what the camera moves to. */
+    look(view: View) {
+      wanted = view;
+    },
+    /** Called every frame before the camera moves. */
+    onFrame: (() => {}) as (seconds: number, delta: number) => void,
+    /** Called every frame once the camera has moved, just before drawing. */
+    onView: (() => {}) as () => void,
+    /** A tap or click on the scene, in client pixels. */
+    onTap: (() => {}) as (x: number, y: number) => void,
+    /** Calls back every frame once the camera has moved: the time to place labels. Returns how to stop. */
+    onLabels(callback: () => void) {
+      labels.add(callback);
+      return () => void labels.delete(callback);
+    },
+    /** Where a point in the scene lands on the host element, in CSS pixels, and whether it is in view. */
+    project([x, y, z]: Vec3): Point & { shown: boolean } {
+      v.set(x, y, z).project(camera);
+      return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, shown: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 };
+    },
+    /** From the camera through a client pixel. The next call reuses the same object. */
+    ray(clientX: number, clientY: number) {
+      const { left, top } = canvas.getBoundingClientRect();
+      sight.origin.copy(camera.position);
+      sight.direction.set(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+      return sight;
+    },
+    /** The spot at height `y` under a client pixel, or nothing if that looks at the sky. */
+    spotUnder(clientX: number, clientY: number, y = 0): Spot2 | undefined {
+      const { origin, direction } = stage.ray(clientX, clientY);
+      const k = (y - origin.y) / direction.y;
+      return k > 0 ? { x: origin.x + direction.x * k, z: origin.z + direction.z * k } : undefined;
+    },
+    dispose() {
+      renderer.setAnimationLoop(null);
+      disposeTree(room);
+      for (const free of frees) free();
+      disposeSurfaces();
+      unsettle?.();
+      occlusion?.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      canvas.remove();
+    },
+  };
+  const start = performance.now();
+  let last = 0;
+  renderer.setAnimationLoop(() => {
+    const seconds = (performance.now() - start) / 1000;
+    const real = seconds - last;
+    const delta = Math.min(0.05, real) || 0.001; // a slow frame can't jump through furniture
+    if (occlusion && real < 0.5 && !document.hidden) {
+      slow = Math.max(0, slow + (real > 0.028 ? real : -real));
+      if (slow > 2.5) {
+        occlusion.dispose();
+        occlusion = undefined; // this computer has enough to do
+      }
+    }
+    last = seconds;
+    fit();
+    stage.onFrame(seconds, delta);
+    aim(delta);
+    stage.onView();
+    for (const place of labels) place();
+    if (occlusion) occlusion.render(room);
+    else renderer.render(room, camera);
+  });
+  return stage;
+}

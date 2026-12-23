@@ -87,7 +87,7 @@ export function Kit() {
   const [waves, setWaves] = useState(0);
   const [outfit, setOutfit] = useState(0);
   const [hand, setHand] = useState(false);
-  const [ada, setAda] = useState("What should we do first?");
+  const [line, setLine] = useState("What should we do first?");
   const [round, setRound] = useState(0);
   const mic = <MicButton muted={muted} talking onToggle={() => setMuted(!muted)} />;
 
@@ -122,7 +122,7 @@ export function Kit() {
             <DockButton icon={<RiDoorOpenLine aria-hidden />} label="Leave" />
           </Dock>
           <div className="flex flex-wrap justify-center gap-2 md:col-span-2">
-            <NameTag className="static" name="You" you talking muted={muted} />
+            <NameTag className="static" name="You" talking muted={muted} />
             <NameTag className="static" name="Maya" talking />
             <NameTag className="static" name="Leo" />
             <NameTag className="static" name="Noa" muted />
@@ -154,25 +154,25 @@ export function Kit() {
 
       <Section
         title="Answers"
-        note="A right answer turns lime. A wrong one just fades and Ada gives a hint. No red, no buzzer."
+        note="A right answer turns lime. A wrong one just fades and Michael gives a hint. No red, no buzzer."
       >
         <div className="flex max-w-md flex-col gap-4 rounded-3xl border border-border-button-default p-4">
           <p aria-live="polite" className="min-h-13 text-title-3-medium">
-            {ada}
+            {line}
           </p>
           <div key={round} className="grid grid-cols-2 gap-2">
             <AnswerButton
               label="Subtract 5"
               correct
               onPick={() => {
-                setAda("Yes. Take 5 away from both sides.");
+                setLine("Yes. Take 5 away from both sides.");
                 setRound(round + 1);
               }}
             />
             <AnswerButton
               label="Divide by 3"
               correct={false}
-              onPick={() => setAda("That can work, but it gives messy fractions. What undoes the + 5?")}
+              onPick={() => setLine("That can work, but it gives messy fractions. What undoes the + 5?")}
             />
           </div>
         </div>
@@ -222,7 +222,7 @@ export function Kit() {
           <div className="font-display flex flex-col gap-4">
             <p className="text-title-1-bold">Gabarito</p>
             <p className="text-title-1-semibold">Lounge</p>
-            <p className="text-title-2-semibold">Math with Ada</p>
+            <p className="text-title-2-semibold">Math class</p>
             <p className="text-title-2-semibold tabular-nums">3x + 5 = 20 and 25:00</p>
             <p className="text-headline-medium">Raise hand, Join class, Copy invite</p>
             <p className="text-body-2-medium">Maya, Leo, Noa, Mute, Wave</p>

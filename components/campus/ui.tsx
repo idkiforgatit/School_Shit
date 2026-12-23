@@ -1,10 +1,41 @@
 "use client";
 
 import { RiCheckLine, RiHand, RiMicOffLine } from "@remixicon/react";
-import { type ComponentProps, type ReactNode, type Ref, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { Kbd } from "@/components/base/kbd/kbd";
 import { Button, type ButtonProps, type IconOnlyAccessibleName } from "@/components/base/buttons/button";
 import { cx } from "@/utils/cx";
-import type { RoomStatus } from "./use-room";
+
+/** Calls back when a key goes down, and up again. Not while you type, or when the key is for a button you tabbed to. */
+export function useKey(code: string, press: (down: boolean) => void) {
+  const latest = useRef(press);
+  useEffect(() => {
+    latest.current = press;
+  });
+  useEffect(() => {
+    let held = false;
+    const onDown = (e: KeyboardEvent) => {
+      if (e.code !== code || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as Element | null)?.closest?.(code === "Space" ? "input, textarea, select, button, a" : "input, textarea, select")) return;
+      e.preventDefault();
+      held = true;
+      latest.current(true);
+    };
+    const onUp = (e: Event) => {
+      if (!held || (e instanceof KeyboardEvent && e.code !== code)) return;
+      held = false;
+      latest.current(false);
+    };
+    addEventListener("keydown", onDown);
+    addEventListener("keyup", onUp);
+    addEventListener("blur", onUp);
+    return () => {
+      removeEventListener("keydown", onDown);
+      removeEventListener("keyup", onUp);
+      removeEventListener("blur", onUp);
+    };
+  }, [code]);
+}
 
 /** BoardUI's button at thumb size: 48px, with the corner scaled up to match. */
 export function TouchButton({
@@ -19,25 +50,62 @@ export function TouchButton({
   );
 }
 
-/** The floating bar of controls at the bottom of both rooms. */
+/** One round button straight on the picture. `letter` is its key, shown where there is a keyboard. */
+export function RoundButton({ label, letter, off = false, className, children, onClick, ...props }: ComponentProps<"button"> & {
+  label: string;
+  letter: string;
+  /** Switched off, like a muted mic. */
+  off?: boolean;
+  onClick: () => void;
+}) {
+  useKey(`Key${letter}`, (down) => down && onClick());
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      onMouseDown={(e) => e.preventDefault()} // a click must not take the space bar away from jumping
+      className={cx(
+        "relative grid size-13 shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+        off
+          ? "bg-background-tertiary-error text-foreground-icon-error"
+          : "bg-background-primary-default text-text-primary hover:bg-background-primary-hover active:bg-background-tertiary-default",
+        className,
+      )}
+      {...props}
+    >
+      <span className="grid size-7 place-items-center [&>svg]:size-6">{children}</span>
+      <Kbd aria-hidden className="absolute -end-1 -bottom-1 hidden size-5 rounded-md pointer-fine:inline-flex">
+        {letter}
+      </Kbd>
+    </button>
+  );
+}
+
+/** A bar of tools at the bottom, for the board. */
 export function Dock({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div
       role="toolbar"
       aria-label={label}
       // 24px corner = the buttons' 16px + 8px padding, so the curves run parallel
-      className="flex w-full max-w-md gap-1.5 rounded-3xl bg-background-primary-default p-2 shadow-xl"
+      className="flex w-full max-w-md gap-1.5 rounded-3xl bg-background-primary-default p-2"
     >
       {children}
     </div>
   );
 }
 
+/** Where a dock goes: the bottom of the screen, clear of a phone's home bar. */
+export const atBottom =
+  "pointer-events-none absolute inset-x-0 bottom-0 mx-auto flex w-full flex-col items-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] *:pointer-events-auto";
+
 type DockButtonProps = Omit<ComponentProps<"button">, "children"> & {
   icon: ReactNode;
-  label: string;
-  /** `accent` is the one main action. `on` is a switched-on state. `off` is only for a muted mic. */
-  tone?: "default" | "accent" | "on" | "off";
+  label: ReactNode;
+  /** `accent` is the one main action. `on` is a switched-on state. */
+  tone?: "default" | "accent" | "on";
 };
 
 export function DockButton({ icon, label, tone = "default", className, ...props }: DockButtonProps) {
@@ -49,11 +117,10 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
         "button-press-motion [--button-transition-ms:0ms] font-display flex min-h-15 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-body-2-medium whitespace-nowrap outline-none select-none",
         "focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed",
         tone === "default" &&
-          "bg-background-secondary-default text-text-primary hover:bg-background-secondary-hover active:bg-background-tertiary-hover disabled:text-text-tertiary",
+          "text-text-primary hover:bg-background-secondary-hover active:bg-background-tertiary-hover disabled:text-text-tertiary",
         tone === "accent" &&
           "grow-[1.4] bg-button-primary text-text-white shadow-xs disabled:text-button-primary-disabled-foreground disabled:shadow-none",
         tone === "on" && "grow-[1.4] bg-button-ghost-background text-button-ghost-foreground hover:bg-button-ghost-hover",
-        tone === "off" && "bg-background-tertiary-error text-text-primary [&_svg]:text-foreground-icon-error",
         className,
       )}
       {...props}
@@ -65,33 +132,27 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
 }
 
 /** Fills while you talk, and draws a line through itself when you mute. */
-export function MicButton({ muted, talking, onToggle }: { muted: boolean; talking: boolean; onToggle: () => void }) {
+export function MicButton({ muted, talking, onToggle, className }: { muted: boolean; talking: boolean; onToggle: () => void; className?: string }) {
   return (
-    <DockButton
-      icon={
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          className="mic"
-          data-muted={muted}
-          data-talking={talking && !muted}
-          aria-hidden
-        >
-          <rect x="8" y="2" width="8" height="13" rx="4" />
-          <rect className="mic-level" x="10.25" y="4.25" width="3.5" height="8.5" rx="1.75" fill="currentColor" stroke="none" />
-          <path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22" />
-          <path className="mic-slash mic-slash-gap" d="M3.5 3.5l17 17" strokeWidth={6} />
-          <path className="mic-slash" d="M3.5 3.5l17 17" />
-        </svg>
-      }
-      label={muted ? "Muted" : "Mute"}
-      tone={muted ? "off" : "default"}
-      aria-pressed={muted}
-      onClick={onToggle}
-    />
+    <RoundButton label={muted ? "Unmute" : "Mute"} letter="M" off={muted} onClick={onToggle} className={muted ? undefined : className}>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        className="mic"
+        data-muted={muted}
+        data-talking={talking && !muted}
+        aria-hidden
+      >
+        <rect x="8" y="2" width="8" height="13" rx="4" />
+        <rect className="mic-level" x="10.25" y="4.25" width="3.5" height="8.5" rx="1.75" fill="currentColor" stroke="none" />
+        <path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22" />
+        <path className="mic-slash mic-slash-gap" d="M3.5 3.5l17 17" strokeWidth={6} />
+        <path className="mic-slash" d="M3.5 3.5l17 17" />
+      </svg>
+    </RoundButton>
   );
 }
 
@@ -147,14 +208,12 @@ export function AnswerButton({ label, correct, onPick }: { label: string; correc
 /** A name over someone's head. Position it by setting `style.transform` through `ref`. */
 export function NameTag({
   name,
-  you = false,
   talking = false,
   muted = false,
   className,
   ref,
 }: {
   name: string;
-  you?: boolean;
   talking?: boolean;
   muted?: boolean;
   className?: string;
@@ -164,8 +223,7 @@ export function NameTag({
     <div
       ref={ref}
       className={cx(
-        "font-display pointer-events-none absolute top-0 left-0 flex h-6 items-center gap-1.5 rounded-full px-2.5 text-body-2-medium whitespace-nowrap shadow-sm will-change-transform",
-        you ? "bg-accent-600 text-text-white" : "bg-background-primary-default text-text-primary",
+        "on-scene font-display pointer-events-none absolute top-0 left-0 flex h-6 items-center gap-1.5 text-headline-semibold whitespace-nowrap will-change-transform",
         className,
       )}
     >
@@ -183,18 +241,5 @@ export function TalkingBars() {
       <i />
       <i />
     </span>
-  );
-}
-
-/** Covers the room while it loads, or if the device can't show 3D. */
-export function RoomMessage({ status, loading }: { status: RoomStatus; loading: string }) {
-  if (status === "ready") return null;
-  return (
-    <p
-      role="status"
-      className="dark pointer-events-none absolute inset-0 grid place-content-center px-8 text-center text-body-medium text-text-primary"
-    >
-      {status === "loading" ? loading : "This device couldn't start the 3D room. Try another browser."}
-    </p>
   );
 }

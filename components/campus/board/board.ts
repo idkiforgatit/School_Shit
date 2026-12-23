@@ -1,0 +1,468 @@
+// The whiteboard on the wall: its canvas, and what a finger, pen or mouse does to it. The buttons are in panel.tsx.
+import * as T from "three";
+import { box, COLOR, drawn, group, merge, rod, type Vec3 } from "../kit";
+import { HOUSE } from "../plan";
+import type { Stage, View } from "../stage";
+import { bounds, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, MARKS, newId, read, rub, SHEET, shift, straight, type Wide, widthOf } from "./items";
+
+/** Where the board hangs, in metres. */
+export const BOARD = { x: 0.93, y: 1.53, z: HOUSE.z0 + 0.05, width: 2, height: 1.25 };
+/** All of it. */
+export const BOARD_VIEW: View = { x: BOARD.x, y: BOARD.y, z: BOARD.z, width: 2.2, height: 1.45, pitch: 0, yaw: 0, ease: 6 };
+const SAVED = "recess:board";
+const PAPER = "#fbfaf6";
+const PICKED = INKS.Blue;
+
+export type Tool = Kind | "move" | "rub";
+export type Action = "undo" | "redo" | "clear" | "remove" | "copy" | "highlight" | "edit";
+export type BoardState = {
+  tool: Tool;
+  /** The colour of pens and shapes, and the one of the highlighter and notes. */
+  ink: string;
+  mark: string;
+  size: number;
+  picked?: Item;
+  /** The text or note that is being typed. */
+  typing?: Item;
+  empty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+};
+export type Board = ReturnType<typeof createBoard>;
+
+type Act =
+  | { does: "draw"; item: Item }
+  | { does: "rub"; x: number; y: number }
+  | { does: "move"; item: Item; x: number; y: number }
+  | { does: "pull"; item: Item; end: number }
+  | { does: "pan"; x: number; y: number }
+  | { does: "pinch"; apart: number; zoom: number; x: number; y: number };
+
+export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
+  const { width, height } = BOARD;
+  const frame = group(wall, [BOARD.x, BOARD.y, 0]);
+  box(frame, [width + 0.1, height + 0.1, 0.04], COLOR.oak, [0, 0, 0.02], 0.012);
+  box(frame, [width * 0.7, 0.025, 0.1], COLOR.oak, [0, -height / 2 - 0.05, 0.08], 0.006);
+  for (const [i, ink] of Object.values(INKS).entries()) rod(frame, 0.012, 0.13, ink, [-0.55 + i * 0.17, -height / 2 - 0.028, 0.09], 0.012, 6).rotation.z = Math.PI / 2;
+  box(frame, [0.16, 0.05, 0.06], COLOR.teal, [0.45, -height / 2 - 0.014, 0.085], 0.01);
+  merge(frame);
+
+  let g!: CanvasRenderingContext2D;
+  const texture = drawn(SHEET.w, SHEET.h, (context) => {
+    g = context;
+  });
+  const sheet = new T.Mesh(new T.PlaneGeometry(width, height), new T.MeshBasicMaterial({ map: texture, color: "#f6f3ec", toneMapped: false }));
+  sheet.position.z = 0.05;
+  frame.add(sheet);
+
+  const wide: Wide = (text) => {
+    g.font = `600 100px ${font}`;
+    return g.measureText(text).width / 100;
+  };
+
+  /* ---------- drawing ---------- */
+
+  function path(points: number[], round = false) {
+    g.beginPath();
+    g.moveTo(points[0], points[1]);
+    if (round)
+      for (let i = 2; i < points.length - 2; i += 2) g.quadraticCurveTo(points[i], points[i + 1], (points[i] + points[i + 2]) / 2, (points[i + 1] + points[i + 3]) / 2);
+    else for (let i = 2; i < points.length - 2; i += 2) g.lineTo(points[i], points[i + 1]);
+    g.lineTo(points.at(-2)!, points.at(-1)!);
+    g.stroke();
+  }
+
+  function words(item: Item) {
+    const { font: size, lines, x, y, w } = layout(item, wide);
+    const note = item.kind === "note";
+    g.font = `600 ${size}px ${font}`;
+    const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText("x");
+    const base = (size * LEADING - up - down) / 2 + up; // the same line as in a textarea
+    for (const [i, line] of lines.entries()) {
+      const top = y + i * size * LEADING;
+      // Hebrew and Arabic start at the right
+      const right = /^[^A-Za-z]*[\u0590-\u08ff]/.test(line);
+      const long = wide(line) * size;
+      const left = right ? x + w - long : x;
+      if (item.mark && line) {
+        g.fillStyle = item.mark;
+        g.beginPath();
+        g.roundRect(left - size * 0.16, top + size * 0.1, long + size * 0.32, size * 1.04, size * 0.16);
+        g.fill();
+      }
+      if (item === state.typing) continue; // the textarea shows the letters
+      g.fillStyle = note ? INKS.Black : item.ink;
+      g.direction = right ? "rtl" : "ltr";
+      g.textAlign = right ? "right" : "left";
+      g.font = `600 ${size}px ${font}`;
+      g.fillText(line, right ? left + long : left, top + base);
+    }
+  }
+
+  function draw(item: Item) {
+    const { kind, points, ink } = item;
+    if (kind === "note") {
+      const [x0, y0, x1] = bounds(item, wide);
+      g.save();
+      g.shadowColor = "rgb(38 48 61 / 0.28)";
+      g.shadowBlur = 16;
+      g.shadowOffsetY = 7;
+      g.fillStyle = ink;
+      g.beginPath();
+      g.roundRect(x0, y0, x1 - x0, x1 - x0, 8);
+      g.fill();
+      g.restore();
+    }
+    if (isWritten(item)) return words(item);
+    g.save();
+    g.strokeStyle = ink;
+    g.lineWidth = widthOf(item);
+    g.lineCap = g.lineJoin = "round";
+    if (kind === "marker") g.globalCompositeOperation = "multiply"; // what is under it stays readable
+    path(hasEnds(item) ? corners(item) : points, kind === "pen" || kind === "marker");
+    if (kind === "arrow") {
+      const [ax, ay, bx, by] = points;
+      const turn = Math.atan2(by - ay, bx - ax);
+      const long = Math.min(22 + widthOf(item) * 2.2, Math.hypot(bx - ax, by - ay) * 0.6);
+      const tip = [-1, 1].map((s) => [bx - Math.cos(turn + s * 0.55) * long, by - Math.sin(turn + s * 0.55) * long]);
+      path([...tip[0], bx, by, ...tip[1]]);
+    }
+    g.restore();
+  }
+
+  function redraw() {
+    g.fillStyle = PAPER;
+    g.fillRect(0, 0, SHEET.w, SHEET.h);
+    if (!items.length) {
+      g.fillStyle = INKS.Blue;
+      g.font = `600 130px ${font}`;
+      g.textAlign = "center";
+      g.fillText("draw on me!", SHEET.w / 2, SHEET.h / 2 + 40);
+    }
+    // ponytail: draws everything again on each move; keep the finished part in a second canvas if a full board lags
+    for (const item of items) draw(item);
+    const { picked, typing } = state;
+    if (picked && !typing) {
+      g.save();
+      g.strokeStyle = PICKED;
+      g.lineWidth = 4;
+      if (hasEnds(picked)) {
+        g.fillStyle = PAPER;
+        for (const end of [0, 2]) {
+          g.beginPath();
+          g.arc(picked.points[end], picked.points[end + 1], 15, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+      } else {
+        const [x0, y0, x1, y1] = bounds(picked, wide);
+        const pad = 16 + (isWritten(picked) ? 0 : widthOf(picked) / 2);
+        g.setLineDash([14, 10]);
+        g.beginPath();
+        g.roundRect(x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2, 14);
+        g.stroke();
+      }
+      g.restore();
+    }
+    texture.needsUpdate = true;
+  }
+
+  /* ---------- what is on it ---------- */
+
+  let items: Item[] = [];
+  try {
+    items = read(localStorage.getItem(SAVED));
+  } catch {} // no storage: the board starts empty
+  let past: Item[][] = [];
+  let future: Item[][] = [];
+  let state: BoardState = { tool: "pen", ink: INKS.Black, mark: MARKS.Yellow, size: 1, empty: !items.length, canUndo: false, canRedo: false };
+  let tell: (state: BoardState) => void = () => {};
+
+  function set(change: Partial<BoardState> = {}) {
+    state = { ...state, ...change, empty: !items.length, canUndo: past.length > 0, canRedo: future.length > 0 };
+    redraw();
+    tell(state);
+  }
+  /** Ends a step that started from `before`, which undo goes back to. */
+  function commit(before: Item[], change?: Partial<BoardState>) {
+    if (before !== items) {
+      past = [...past.slice(-99), before];
+      future = [];
+      save();
+    }
+    set(change);
+  }
+  /** Keeps the board on this device. ponytail: only here until friends share one world; then send the items too. */
+  function save() {
+    try {
+      localStorage.setItem(SAVED, JSON.stringify(items));
+    } catch {} // storage full or blocked: it stays until the page closes
+  }
+  const swap = (next: Item) => void (items = items.map((item) => (item.id === next.id ? next : item)));
+
+  function edit(item: Item) {
+    before = items;
+    if (!items.some(({ id }) => id === item.id)) items = [...items, item];
+    set({ typing: item, picked: undefined });
+  }
+  /** Stops typing. Without letters it goes away. */
+  function finish() {
+    if (!state.typing) return;
+    const { id, text } = state.typing;
+    if (!text?.trim()) items = items.filter((item) => item.id !== id);
+    // Opened and closed without a change is not a step
+    const same = before.length === items.length && before.every((item, i) => JSON.stringify(item) === JSON.stringify(items[i]));
+    if (same) items = before;
+    commit(before, { typing: undefined });
+  }
+
+  /* ---------- fingers ---------- */
+
+  let act: Act | undefined;
+  let before = items; // the items when this step began
+  let zoom = { x: 0, y: 0, k: 1 }; // the middle of what you see, in metres from the middle of the board
+  const fingers = new Map<number, { x: number; y: number }>();
+  let again = false; // this tap is on what was already picked
+  let spent = false; // this tap does no more: it ended the typing, or was half of a pinch
+
+  function spot(clientX: number, clientY: number): [number, number] {
+    const { origin, direction } = stage.ray(clientX, clientY);
+    const k = (BOARD.z - origin.z) / direction.z;
+    return [((origin.x + direction.x * k - BOARD.x) / width + 0.5) * SHEET.w, (0.5 - (origin.y + direction.y * k - BOARD.y) / height) * SHEET.h];
+  }
+  const place = (x: number, y: number): Vec3 => [BOARD.x + (x / SHEET.w - 0.5) * width, BOARD.y + (0.5 - y / SHEET.h) * height, BOARD.z];
+  /** How many units of the board one pixel is. */
+  function perPixel() {
+    const [a, b] = [stage.project(place(0, 0)), stage.project(place(100, 0))];
+    return 100 / (b.x - a.x || 1);
+  }
+  /** Zooms to `k` so that board spot (x, y) stays under a client pixel. */
+  function zoomTo(k: number, x: number, y: number, clientX: number, clientY: number) {
+    const next = Math.max(1, Math.min(6, k));
+    const [ux, uy] = spot(clientX, clientY);
+    const [cx, cy] = [(zoom.x / width + 0.5) * SHEET.w, (0.5 - zoom.y / height) * SHEET.h];
+    const shrink = zoom.k / next;
+    look(x - (ux - cx) * shrink, y - (uy - cy) * shrink, next);
+  }
+  function look(x: number, y: number, k: number) {
+    const free = (1 - 1 / k) / 2;
+    const clamp = (n: number) => Math.max(-free, Math.min(free, n));
+    zoom = { x: clamp(x / SHEET.w - 0.5) * width, y: clamp(0.5 - y / SHEET.h) * height, k };
+  }
+
+  const start: Record<string, (x: number, y: number) => Act | undefined> = {
+    rub(x, y) {
+      items = rub(items, x, y, 34, wide);
+      return { does: "rub", x, y };
+    },
+    move(x, y) {
+      const reach = 14 * perPixel();
+      const { picked } = state;
+      const end = picked && hasEnds(picked) ? [0, 2].find((i) => Math.hypot(picked.points[i] - x, picked.points[i + 1] - y) < reach * 1.6) : undefined;
+      if (picked && end !== undefined) return { does: "pull", item: picked, end };
+      const item = find(items, x, y, reach, wide);
+      again = Boolean(item) && item === picked;
+      if (item !== picked) set({ picked: item });
+      return item ? { does: "move", item, x, y } : { does: "pan", x, y };
+    },
+  };
+
+  const board = {
+    /** Hears about every change; the last one who asks. Returns how to stop. */
+    watch(listener: (state: BoardState) => void) {
+      tell = listener;
+      listener(state);
+      return () => {
+        if (tell === listener) tell = () => {};
+      };
+    },
+    /** What the camera shows while you use the board. */
+    view: (): View => ({ ...BOARD_VIEW, x: BOARD_VIEW.x + zoom.x, y: BOARD_VIEW.y + zoom.y, width: BOARD_VIEW.width / zoom.k, height: BOARD_VIEW.height / zoom.k, ease: act?.does === "pinch" || act?.does === "pan" ? 40 : zoom.k > 1 ? 14 : 6 }),
+    /** Where the words of a text are on the screen, for the textarea on top: its corner in pixels, and pixels per unit. */
+    lines(item: Item) {
+      const words = layout(item, wide);
+      const { x, y } = stage.project(place(words.x, words.y));
+      return { ...words, left: x, top: y, scale: 1 / perPixel() };
+    },
+
+    /** Picks a tool, colour or size. With something picked, a colour or size is for that. */
+    choose({ tool, ink, size }: { tool?: Tool; ink?: string; size?: number }) {
+      if (state.typing && tool) finish();
+      const target = state.typing ?? state.picked;
+      const lit = Object.values(MARKS).includes(ink ?? "");
+      const change: Partial<BoardState> = { ...(tool && { tool, picked: undefined }), ...(ink && (lit ? { mark: ink } : { ink })), ...(size !== undefined && { size }) };
+      if (tool || !target) return set(change);
+      const next = { ...target, ink: ink ?? target.ink, size: size ?? target.size };
+      const was = items;
+      swap(next);
+      if (state.typing) set({ ...change, typing: next });
+      else commit(was, { ...change, picked: next });
+    },
+
+    down(id: number, clientX: number, clientY: number) {
+      spent = Boolean(state.typing);
+      finish();
+      fingers.set(id, { x: clientX, y: clientY });
+      const { tool, size, ink, mark } = state;
+      const [x, y] = spot(clientX, clientY);
+      if (fingers.size === 2) {
+        // Two fingers zoom, so what the first one began doesn't count
+        spent = true;
+        if (act) items = before;
+        const [a, b] = [...fingers.values()];
+        const [mx, my] = spot((a.x + b.x) / 2, (a.y + b.y) / 2);
+        act = { does: "pinch", apart: Math.hypot(a.x - b.x, a.y - b.y), zoom: zoom.k, x: mx, y: my };
+        return set({ picked: undefined });
+      }
+      if (fingers.size > 2) return;
+      before = items;
+      if (tool === "text" || tool === "note") return; // see tap()
+      if (tool === "move" || tool === "rub") act = start[tool](x, y);
+      else {
+        const item: Item = { id: newId(), kind: tool, ink: tool === "marker" ? mark : ink, size, points: [x, y] };
+        if (hasEnds(item)) item.points.push(x, y);
+        act = { does: "draw", item };
+        items = [...items, item];
+      }
+      redraw();
+    },
+
+    drag(id: number, clientX: number, clientY: number, even: boolean) {
+      const finger = fingers.get(id);
+      if (!finger) return;
+      fingers.set(id, { x: clientX, y: clientY });
+      if (!act) return;
+      if (act.does === "pinch") {
+        const [a, b] = [...fingers.values()];
+        if (b) zoomTo((act.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / act.apart, act.x, act.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        return;
+      }
+      const [x, y] = spot(clientX, clientY);
+      if (act.does === "pan") {
+        const [cx, cy] = [(zoom.x / width + 0.5) * SHEET.w, (0.5 - zoom.y / height) * SHEET.h];
+        look(cx - (x - act.x), cy - (y - act.y), zoom.k);
+      } else if (act.does === "rub") {
+        const steps = Math.ceil(Math.hypot(x - act.x, y - act.y) / 25);
+        for (let i = 1; i <= steps; i++) items = rub(items, act.x + ((x - act.x) * i) / steps, act.y + ((y - act.y) * i) / steps, 34, wide);
+        act = { does: "rub", x, y };
+        redraw();
+      } else if (act.does === "move") {
+        const next = shift(act.item, x - act.x, y - act.y);
+        swap(next);
+        state = { ...state, picked: next };
+        redraw();
+      } else if (act.does === "pull" || hasEnds(act.item)) {
+        const end = act.does === "pull" ? act.end : 2;
+        const points = [...act.item.points];
+        const [ox, oy] = points.slice(2 - end);
+        [points[end], points[end + 1]] = even ? straight(act.item.kind, ox, oy, x, y) : [x, y];
+        const next = { ...act.item, points };
+        swap(next);
+        if (act.does === "pull") state = { ...state, picked: next };
+        redraw();
+      } else {
+        const { points } = act.item;
+        if (Math.hypot(x - points.at(-2)!, y - points.at(-1)!) < 3) return;
+        points.push(x, y); // the one item that changes in place: nobody else has it yet
+        if (act.item.kind === "marker") return redraw();
+        g.strokeStyle = act.item.ink;
+        g.lineWidth = widthOf(act.item);
+        g.lineCap = "round";
+        path(points.slice(-4));
+        texture.needsUpdate = true;
+      }
+    },
+
+    up(id: number) {
+      if (!fingers.delete(id) || !act) return;
+      const { does } = act;
+      if (does === "pinch") {
+        if (!fingers.size) act = undefined;
+        return;
+      }
+      if (does === "draw") {
+        const { id: drawnId, kind } = act.item;
+        const item = items.find((i) => i.id === drawnId)!;
+        const [x0, y0, x1, y1] = bounds(item, wide);
+        const small = Math.max(x1 - x0, y1 - y0) < 8 * perPixel();
+        const beside = x1 < 0 || y1 < 0 || x0 > SHEET.w || y0 > SHEET.h;
+        if (beside || (small && kind !== "pen")) items = before; // not on the board, or a tap and not a line
+        const under = small && kind === "marker" && find(items.filter((i) => i.kind === "text"), x0, y0, 10 * perPixel(), wide);
+        if (under) swap({ ...under, mark: under.mark === state.mark ? undefined : state.mark });
+      }
+      act = undefined;
+      commit(before);
+    },
+
+    /** A click or tap that wasn't a drag. Typing has to start here, or a phone won't show its keyboard. */
+    tap(clientX: number, clientY: number) {
+      if (spent) return;
+      const { tool, picked, ink, mark, size } = state;
+      const [x, y] = spot(clientX, clientY);
+      if (tool === "move" && again && picked && isWritten(picked)) return edit(picked);
+      if (tool !== "text" && tool !== "note") return;
+      const under = find(items, x, y, 6 * perPixel(), wide);
+      if (under && isWritten(under)) return edit(under);
+      const item: Item = { id: newId(), kind: tool, ink: tool === "note" ? mark : ink, size, points: [x, y], text: "" };
+      const [x0, y0, x1, y1] = bounds(item, wide);
+      const least = tool === "note" ? x1 - x0 : 360; // room to write
+      const [left, top] = tool === "note" ? [x - least / 2, y - least / 2] : [x, y - (y1 - y0) / 2];
+      edit({ ...item, points: [Math.max(16, Math.min(SHEET.w - least - 16, left)), Math.max(16, Math.min(SHEET.h - (y1 - y0) - 16, top))] });
+    },
+    wheel(clientX: number, clientY: number, by: number) {
+      const [x, y] = spot(clientX, clientY);
+      zoomTo(zoom.k * Math.exp(-by * 0.0015), x, y, clientX, clientY);
+    },
+
+    write(text: string) {
+      if (!state.typing) return;
+      const next = { ...state.typing, text: text.slice(0, 2000) };
+      swap(next);
+      set({ typing: next });
+    },
+    finish,
+
+    do(action: Action) {
+      if (action !== "highlight") finish();
+      const target = state.typing ?? state.picked;
+      const was = items;
+      if (action === "undo" || action === "redo") {
+        const [from, to] = action === "undo" ? [past, future] : [future, past];
+        const next = from.pop();
+        if (!next) return;
+        to.push(items);
+        items = next;
+        save();
+        set({ picked: undefined });
+      } else if (action === "clear") {
+        if (items.length) items = [];
+        commit(was, { picked: undefined });
+      } else if (!target) return;
+      else if (action === "edit") edit(target);
+      else if (action === "remove") {
+        items = items.filter(({ id }) => id !== target.id);
+        commit(was, { picked: undefined });
+      } else if (action === "copy") {
+        const next = { ...shift(target, 40, 40), id: newId() };
+        items = [...items, next];
+        commit(was, { picked: next });
+      } else {
+        const next = { ...target, mark: target.mark ? undefined : state.mark };
+        swap(next);
+        if (state.typing) set({ typing: next });
+        else commit(was, { picked: next });
+      }
+    },
+    /** Puts the pen down, when you walk away from the board. */
+    leave() {
+      finish();
+      fingers.clear();
+      if (act) items = before;
+      act = undefined;
+      zoom = { x: 0, y: 0, k: 1 };
+      set({ picked: undefined });
+    },
+  };
+  redraw();
+  return board;
+}

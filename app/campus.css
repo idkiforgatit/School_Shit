@@ -5,14 +5,58 @@
   background-color: #4a2536;
 }
 
-/* Keeps the title readable where the room reaches under it, on short phones */
-.campus-title {
-  background: linear-gradient(#4a2536 45%, #4a253600);
-}
-
 /* Gabarito for what you tap, titles and numbers. Inter for what you read. */
 .font-display {
   font-family: var(--font-gabarito), var(--font-inter), sans-serif;
+}
+
+/* Everything that lies over the 3D world: dark plum, chalk white, and one yellow that only means
+   "you can do this now". Goes on one element together with `dark`, and re-colours BoardUI below it. */
+.hud {
+  --color-background-primary-default: #331a27;
+  --color-background-primary-hover: #472838;
+  --color-background-primary-active: #472838;
+  --color-background-primary-disabled: #331a27;
+  --color-background-secondary-default: #442635;
+  --color-background-secondary-hover: #523142;
+  --color-background-tertiary-default: #523142;
+  --color-background-tertiary-hover: #5f3b4d;
+  --color-background-tertiary-error: #7d2433;
+  --color-foreground-icon-error: #ffd9d4;
+  --color-text-primary: #fff8ea;
+  --color-text-secondary: #dcc8c4;
+  --color-text-tertiary: #b39a9c;
+  --color-text-white: #331a27; /* what is written on the yellow */
+  --color-border-button-default: #6a4657;
+  --color-border-button-hover: #8a6576;
+  --color-separator-border: #523142;
+  --color-kbd-background: #fff8ea;
+  --color-kbd-foreground: #331a27;
+  --color-accent-200: #fbe3a6;
+  --color-accent-300: #f8d580;
+  --color-accent-400: #f8ca62;
+  --color-accent-500: #f5bd40;
+  --color-accent-600: #f5bd40;
+  --color-accent-700: #dda32a;
+  --color-accent-800: #7a5820;
+  --color-accent-900: #64471f;
+  --color-border-focus-ring: #fff8ea;
+  --gradient-button-primary-default: linear-gradient(#f5bd40, #f5bd40);
+  --gradient-button-primary-hover: linear-gradient(#f8ca62, #f8ca62);
+  --gradient-button-primary-active: linear-gradient(#dda32a, #dda32a);
+}
+
+/* Words straight on the 3D picture. The dark edge keeps them readable on a white wall. */
+.on-scene {
+  color: #fff8ea;
+  text-shadow:
+    0 0 2px #331a27,
+    0 0 5px rgb(51 26 39 / 0.75),
+    0 1px 2px #331a27;
+}
+
+.on-scene kbd {
+  text-shadow: none;
 }
 
 /* Icons act out what the button does. One short move each, only when used. */
@@ -54,7 +98,8 @@
   animation: hand-wave 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.face {
+.face,
+.card-in {
   animation: face-in 200ms ease-out;
 }
 
@@ -121,10 +166,83 @@
   .hand,
   .hand-wave,
   .face,
+  .card-in,
   .answer-right svg,
   .talking-bars i,
   .mic-slash {
     animation: none;
     transition: none;
+  }
+}
+
+/* Recess OS, the laptop in the lounge. Its wallpapers and app icons use the colours of the 3D rooms,
+   as flat shapes, no pictures to load. */
+.recess-os {
+  --os-ink: #33202b;
+  --os-plum: #4a2536;
+  --os-berry: #b13e55;
+  --os-coral: #e2654f;
+  --os-peach: #f29a6b;
+  --os-yellow: #efb13c;
+  --os-butter: #f9d98a;
+  --os-cream: #f3e6d0;
+  --os-mint: #8cc9b5;
+  --os-teal: #2f7f86;
+  --os-sea: #1d5863;
+  --os-leaf: #7ab55c;
+  --os-green: #3f8a4f;
+  --os-wood: #8a5433;
+  --os-sky: #8ec9dd;
+  --os-lilac: #7c6bb0;
+  --os-stone: #8d8b9c;
+  --os-night: #2d3144;
+  --os-deep: #1a1c30;
+}
+
+/* BoardUI's dark fields and tiles sit on a dark page. Here they sit in windows, so windows take the page's grey. */
+.recess-os.dark {
+  --color-background-primary-default: var(--color-neutral-900);
+  --color-background-secondary-default: color-mix(in srgb, var(--color-neutral-800) 60%, var(--color-neutral-900));
+}
+/* Names under the icons, readable on any wallpaper, also on your own picture */
+.os-label {
+  /* Three tight ones make an edge, so white stays readable on a bright picture */
+  text-shadow: 0 0 2px var(--os-ink), 0 0 2px var(--os-ink), 0 1px 3px var(--os-ink);
+}
+.os-start {
+  background: var(--os-plum);
+  animation: os-start 700ms ease-in forwards;
+}
+@keyframes os-start {
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-start {
+    display: none;
+  }
+}
+
+/* The laptop you sit down at: the camera leans in first, then its screen takes over */
+.laptop-on {
+  animation: face-in 250ms ease-out 550ms both;
+}
+@media (min-width: 48rem) and (min-height: 40rem) {
+  .laptop-on {
+    pointer-events: none;
+    padding: 4.75rem 1.5rem 1.5rem;
+  }
+  .laptop-lid {
+    pointer-events: auto;
+    max-width: 76rem;
+    margin-inline: auto;
+    border: 10px solid var(--color-background-tertiary-default);
+    border-radius: 1.75rem;
+    box-shadow: var(--shadow-xl);
   }
 }
