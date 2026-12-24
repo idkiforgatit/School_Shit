@@ -120,6 +120,8 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
         said: room.said.filter((s) => s.seq > seen),
       };
     },
+    /** How many are in it. */
+    count: (id: string, now: number) => Array.from(rooms.get(id)?.members.values() ?? []).filter((m) => now - m.at <= AWAY).length,
     leave(id: string, key: unknown) {
       const room = rooms.get(id);
       if (room && typeof key === "string") remove(room, key, Date.now());

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "@/utils/cx";
-import { Campus } from "./campus";
 import { Arrival } from "./hud";
+import { Lobby } from "./lobby";
 
 const never = () => () => {};
 const isPhone = () => matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
@@ -12,7 +12,7 @@ const isPhone = () => matchMedia("(pointer: coarse)").matches && Math.min(screen
 export function Sideways() {
   const phone = useSyncExternalStore<boolean | undefined>(never, isPhone, () => undefined); // the server can't tell
   if (phone) return <Frame />;
-  if (phone === false) return <Campus />;
+  if (phone === false) return <Lobby />;
   return (
     <main className="bg-campus relative h-dvh overflow-hidden">
       <Arrival status="loading" name="" onName={() => {}} />

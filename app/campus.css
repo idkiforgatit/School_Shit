@@ -311,6 +311,18 @@ button.paper:focus-visible {
   }
 }
 
+/* The school at dusk, behind the lobby */
+.school-sky {
+  --color-background-primary-default: var(--ink);
+  --color-background-secondary-default: #14302b;
+  --color-background-tertiary-default: #1c4339;
+  --color-background-tertiary-hover: #2a5f86;
+  --color-accent-200: #ffe9ad;
+  --color-accent-300: var(--marigold);
+  --color-accent-400: #f2913d;
+  --color-accent-600: var(--marigold);
+}
+
 /* The way in: a marigold sheet over everything. It is cut back when the school is there, and gone when you are. */
 .arrival {
   --cut: polygon(0 0, 100% 0, 100% 100%, 0 100%);

@@ -500,6 +500,16 @@ export async function loadWorld() {
       const [x, y, z] = play.hoop;
       return { x: you.at.x + (x - you.at.x) * 0.4, y: 1.1 + (y - 1.1) * 0.4, z: you.at.z + (z - you.at.z) * 0.4, width, height: 5.4, ease: 4 };
     }
+    const pivot = new T.Vector3();
+    stage.onCamera = (delta) => {
+      if (under.below || under.crossing || flight || rink || using?.kind === "lockers") return;
+      const avatar = me.group;
+      pivot.copy(avatar.position);
+      pivot.y += 1.25;
+      const distance = building.constrainCamera(stage.camera.position, pivot, delta, calm);
+      // Switch to first person before the camera enters your own model.
+      if (distance <= 0.85) avatar.visible = false;
+    };
     stage.onView = () => {
       if (under.below) return under.tick(now, step, spots());
       const places: Parameters<typeof building.tick>[2] = haunt ? [you.at, haunt.blot] : spots();

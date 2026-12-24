@@ -1,7 +1,8 @@
 "use client";
 
 import type { LocalAudioTrack, RemoteTrack, Room } from "livekit-client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { Area } from "./plan";
 import { t } from "./say";
 
 type Speaker = { name: string; muted: boolean; talking: boolean };
@@ -15,33 +16,57 @@ type Call = {
 
 const initial: Call = { status: "connecting", blocked: false, muted: true, talking: false, peers: [] };
 
-/** Where everybody is who opens the plain link. An invite with another room in it is only for who has that invite. */
-// ponytail: one room, so 24 people (FULL in meet.ts). Let the server pick one with space when more come
-const EVERYBODY = "7d1f6c1e-52b8-4c0a-9f3e-2a64b8d0c915";
-/** The room in the address, or else the one for everybody. */
-function studyRoom() {
-  const url = new URL(window.location.href);
-  const invite = new URLSearchParams(url.hash.slice(1)).get("voice");
-  let old: string | null = null;
-  try {
-    old = localStorage.getItem("recess-room"); // everybody used to get a room of their own, and it is still in their address
-  } catch {} // storage is blocked
-  if (invite && invite !== old) return invite;
-  url.hash = "voice=" + EVERYBODY;
-  window.history.replaceState(window.history.state, "", url);
-  return EVERYBODY;
-}
-
-// One connection per Campus, even when the Three.js scene is replaced.
-export function useVoice() {
+// Each invite has one independent LiveKit room per area on the floor plan.
+export function useVoice(area: Area | null, invite: string) {
   const stop = useRef<() => void>(() => {});
   const current = useRef<Room | null>(null);
-  const [call, setCall] = useState(initial);
-  const [attempt, setAttempt] = useState(0);
+  const speakingInvite = useRef<string | null>(null);
+  const [call, setCall] = useState<Call>({ ...initial, status: "left" });
+  const [attempt, setAttempt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
+  const microphone = useCallback(async (session: Room, invite: string, enabled: boolean) => {
+    if (!enabled) speakingInvite.current = null;
+    setBusy(true);
+    setNotice("");
+    let pending: LocalAudioTrack | undefined;
+    try {
+      const me = session.localParticipant;
+      const { createLocalAudioTrack, Track } = await import("livekit-client");
+      if (current.current !== session) return;
+      const mic = me.getTrackPublication(Track.Source.Microphone)?.track;
+      if (mic) {
+        await me.setMicrophoneEnabled(enabled);
+        if (current.current !== session) mic.stop();
+      } else if (enabled) {
+        // A permission prompt may outlive a room. Never publish into an old session.
+        pending = await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true });
+        if (current.current !== session) return;
+        await me.publishTrack(pending, { source: Track.Source.Microphone });
+        if (current.current !== session) return;
+        pending = undefined;
+      }
+      if (current.current === session) {
+        speakingInvite.current = me.isMicrophoneEnabled ? invite : null;
+        setCall((prev) => ({ ...prev, muted: !me.isMicrophoneEnabled }));
+      }
+    } catch {
+      if (current.current === session) {
+        speakingInvite.current = null;
+        if (session.localParticipant.isMicrophoneEnabled) stop.current();
+        else setNotice(t("Check microphone access and try again."));
+      }
+    } finally {
+      pending?.stop();
+      if (current.current === session) setBusy(false);
+    }
+  }, []);
+
+  // Shut down the previous room before painting the new one. Leaving voice
+  // altogether persists across walks, lessons and changes to the invite.
+  useLayoutEffect(() => {
+    if (!area || attempt === null) return;
     let disposed = false;
     let room: Room | undefined;
     const controller = new AbortController();
@@ -61,18 +86,26 @@ export function useVoice() {
       audio.forEach((_, track) => detach(track));
       if (room) {
         room.removeAllListeners();
+        for (const { track } of room.localParticipant.audioTrackPublications.values()) track?.stop();
         void room.disconnect();
       }
       if (status) {
+        speakingInvite.current = null;
         setCall({ ...initial, status });
         setNotice("");
         setBusy(false);
       }
     }
-    async function connect() {
+    async function connect(location: Area) {
+      // Strict Mode or a rapid room change can cancel this setup immediately.
+      await Promise.resolve();
+      if (disposed) return;
+      setCall(initial);
+      setBusy(false);
+      setNotice("");
       const response = await fetch("/api/voice", {
         method: "POST",
-        headers: { "x-study-room": studyRoom() },
+        headers: { "x-study-room": invite, "x-study-area": location },
         signal: controller.signal,
       });
       if (!response.ok) return close(response.status === 503 ? "unconfigured" : "offline");
@@ -131,63 +164,34 @@ export function useVoice() {
         });
       }
       await session.connect(url, token);
+      if (disposed) return;
       sync();
+      if (speakingInvite.current === invite) await microphone(session, invite, true);
     }
 
-    function changeInvite() {
-      close("connecting");
-      setAttempt((n) => n + 1);
-    }
-    const leave = () => close("left");
+    const leave = () => {
+      close("left");
+      setAttempt(null);
+    };
     stop.current = leave;
-    window.addEventListener("hashchange", changeInvite);
     window.addEventListener("pagehide", leave);
-    void connect().catch(() => close("offline"));
+    void connect(area).catch(() => close("offline"));
     return () => {
-      window.removeEventListener("hashchange", changeInvite);
       window.removeEventListener("pagehide", leave);
       close();
     };
-  }, [attempt]);
+  }, [area, attempt, invite, microphone]);
 
   async function toggle() {
     const session = current.current;
     if (!session || call.status !== "connected" || busy) return;
-    setBusy(true);
-    setNotice("");
-    let pending: LocalAudioTrack | undefined;
-    try {
-      const me = session.localParticipant;
-      const { createLocalAudioTrack, Track } = await import("livekit-client");
-      if (current.current !== session) return;
-      const mic = me.getTrackPublication(Track.Source.Microphone)?.track;
-      if (mic) {
-        await me.setMicrophoneEnabled(!me.isMicrophoneEnabled);
-        if (current.current !== session) mic.stop();
-      } else {
-        // Wait for permission before announcing a publication to other participants.
-        pending = await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true });
-        if (current.current !== session) return;
-        await me.publishTrack(pending, { source: Track.Source.Microphone });
-        if (current.current !== session) return;
-        pending = undefined;
-      }
-      if (current.current === session) setCall((prev) => ({ ...prev, muted: !me.isMicrophoneEnabled }));
-    } catch {
-      if (current.current === session) {
-        if (session.localParticipant.isMicrophoneEnabled) stop.current();
-        else setNotice(t("Check microphone access and try again."));
-      }
-    } finally {
-      pending?.stop();
-      if (current.current === session) setBusy(false);
-    }
+    await microphone(session, invite, !session.localParticipant.isMicrophoneEnabled);
   }
 
   return {
-    ...call, busy, notice, toggle,
+    ...call, area, busy, notice, toggle,
     leave: () => stop.current(),
-    join: () => { setCall(initial); setAttempt((n) => n + 1); },
+    join: () => { setCall(initial); setAttempt((n) => (n ?? 0) + 1); },
     listen: async () => {
       setNotice("");
       try { await current.current?.startAudio(); }

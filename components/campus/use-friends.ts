@@ -42,7 +42,7 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
 
   useEffect(() => {
     if (!ready) return;
-    const room = new URLSearchParams(location.hash.slice(1)).get("voice") ?? ""; // useVoice has put it there
+    const room = new URLSearchParams(location.hash.slice(1)).get("voice") ?? ""; // lobby.tsx has put it there
     const here = latest.current;
     const friends = createFriends(ROOM.test(room) ? room : crypto.randomUUID(), here.me, {
       line: setLine,

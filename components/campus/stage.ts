@@ -1,5 +1,6 @@
 // The renderer and the camera. What is in the scene comes from building.ts and world.ts.
 import * as T from "three";
+import { NEAR } from "./camera";
 import { angleTo, disposeTree, type Point, type Vec3 } from "./kit";
 import { bakeContact, createOcclusion } from "./light";
 import { disposeSurfaces } from "./surface";
@@ -39,7 +40,7 @@ export function createStage(host: HTMLElement) {
   const room = new T.Scene();
   const pmrem = new T.PMREMGenerator(renderer);
 
-  const camera = new T.PerspectiveCamera(42, 1, 0.3, 400);
+  const camera = new T.PerspectiveCamera(42, 1, NEAR, 400);
   /** A phone or something like it: fewer blades of grass, no effects. */
   const light = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 600;
   let occlusion = light ? undefined : createOcclusion(renderer, camera);
@@ -133,7 +134,11 @@ export function createStage(host: HTMLElement) {
     seen = { x: mix("x"), y: mix("y"), z: mix("z"), away: mix("away"), pitch: mix("pitch", turn), yaw: angleTo(from.yaw, next.yaw, turn) };
     const flat = Math.cos(seen.pitch) * seen.away;
     camera.position.set(seen.x + Math.sin(seen.yaw) * flat, seen.y + Math.sin(seen.pitch) * seen.away, seen.z + Math.cos(seen.yaw) * flat);
-    camera.lookAt(seen.x, seen.y, seen.z);
+    stage.onCamera(delta);
+    // Keep the requested orbit direction even when a wall pushes the camera
+    // closer than the look-ahead offset. Set views still aim at their subject.
+    if (fixed) camera.lookAt(seen.x, seen.y, seen.z);
+    else camera.rotation.set(-seen.pitch, seen.yaw, 0, "YXZ");
     camera.updateMatrixWorld();
   }
 
@@ -196,6 +201,8 @@ export function createStage(host: HTMLElement) {
     },
     /** Called every frame before the camera moves. */
     onFrame: (() => {}) as (seconds: number, delta: number) => void,
+    /** Constrain the desired position before projection, picking and rendering. */
+    onCamera: (() => {}) as (delta: number) => void,
     /** Called every frame once the camera has moved, just before drawing. */
     onView: (() => {}) as () => void,
     /** A tap or click on the scene, in client pixels. */

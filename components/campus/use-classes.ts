@@ -30,7 +30,7 @@ const subscribe = (listener: () => void) => {
 };
 
 const call = (query = "", init?: RequestInit) =>
-  fetch(`/api/classes${query}`, { ...init, headers: { "x-study-room": new URLSearchParams(location.hash.slice(1)).get("voice") ?? "" } }); // useVoice has put it there
+  fetch(`/api/classes${query}`, { ...init, headers: { "x-study-room": new URLSearchParams(location.hash.slice(1)).get("voice") ?? "" } }); // lobby.tsx has put it there
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** Looks what there is. While something is being made it looks again by itself. */

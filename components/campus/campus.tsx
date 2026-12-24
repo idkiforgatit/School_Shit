@@ -15,7 +15,7 @@ import { MovePicker } from "./moves";
 import { isHebrew } from "./questions";
 import { FRIENDS, RIVAL } from "./people";
 import { t } from "./say";
-import { SettingsSheet, useOnPage, useSettings } from "./settings";
+import { SettingsSheet, useSettings } from "./settings";
 import { Invited, Picker, PileCall, useOpen } from "./together";
 import { HandIcon, MicButton, NameTag, Quick, useKey, VoiceBar } from "./ui";
 import { useClasses, useClassRoom } from "./use-classes";
@@ -32,17 +32,16 @@ const NAMES = 7; // over people's heads at once
 const loadBuilding = () => import("./world").then((m) => m.loadWorld());
 
 /** The whole app: the building fills the screen, and everything else floats over it. */
-export function Campus() {
+export function Campus({ invite, onExit }: { /** The room in the address: see lobby.tsx. */ invite: string; onExit: () => void }) {
   const settings = useSettings();
-  useOnPage(settings);
   const host = useRef<HTMLDivElement>(null);
   const tags = useRef<(HTMLElement | null)[]>([]);
   const { room: world, status } = useRoom(host, loadBuilding);
   const [me, change] = useMe();
-  const voice = useVoice();
+  const [area, setArea] = useState<Area>("yard");
+  const voice = useVoice(status === "ready" ? area : null, invite);
   const inside = status === "ready" && Boolean(me.name);
   const here = useFriends(world, inside, me, { talking: voice.talking, muted: voice.status === "connected" && voice.muted });
-  const [area, setArea] = useState<Area>("yard");
   const [inLesson, setInLesson] = useState(false);
   const [using, setUsing] = useState<Kind>();
   const [progress, send] = useReducer(lesson, START); // kept here, so standing up doesn't lose it
@@ -179,7 +178,7 @@ export function Campus() {
           ) : sheet === "classes" ? (
             <ClassSheet world={world} onDone={() => setArrived(true)} />
           ) : sheet === "menu" ? (
-            <Menu world={world} area={area} together={together} voice={voice} onSettings={() => setOpen("settings")} onDone={close} />
+            <Menu world={world} area={area} together={together} voice={voice} onSettings={() => setOpen("settings")} onRooms={onExit} onDone={close} />
           ) : sheet ? (
             <SettingsSheet world={world} onDone={close} />
           ) : (
@@ -236,7 +235,7 @@ export function Campus() {
           )}
         </>
       ) : null}
-      <Arrival status={status} name={me.name} onName={(name) => change((now) => ({ ...now, name: cleanName(name) }))} />
+      <Arrival status={status} name={me.name} onRooms={onExit} onName={(name) => change((now) => ({ ...now, name: cleanName(name) }))} />
     </main>
     </DirectionProvider>
   );

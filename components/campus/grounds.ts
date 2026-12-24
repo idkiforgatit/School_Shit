@@ -20,9 +20,6 @@ const TERRACE = -8.9; // where it ends
 /** Somebody, and how far they swing if they sit on a swing, in radians. */
 export type Swinger = Spot2 & { sway?: number };
 
-/** Something tall outside that disappears while it is between the camera and you, or the camera is nearer to it than `near`. */
-export type Tall = { show: (on: boolean) => void; box: T.Box3; near?: number };
-
 type Way = [x: number, z: number][];
 /** Where everybody walks: how wide, how worn from 0 to 1, and along which points. */
 const WAYS: [wide: number, worn: number, way: Way][] = [
@@ -278,7 +275,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   const flat = group(room, [0, 0, 0]); // what lies on the ground and needs none
   const lamps = group(room, [0, 0, 0]); // bulbs of the lamps outside
   const garden = planting(room, true);
-  const tall: Tall[] = [];
+  const tall: T.Box3[] = [];
   const pools: [x: number, z: number, radius: number][] = []; // lamplight on the ground
   const random = seeded(77);
   const pick = <X,>(from: readonly X[]) => from[Math.floor(random() * from.length)];
@@ -294,7 +291,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   };
   function hide(thing: T.Object3D) {
     merge(thing, paints.outside);
-    tall.push({ show: (on) => void (thing.visible = on), box: new T.Box3().setFromObject(thing) });
+    tall.push(new T.Box3().setFromObject(thing));
   }
   function lampPost(to: T.Object3D, x: number, z: number, side: number) {
     const l = group(to, [x, 0, z]);
@@ -591,14 +588,6 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
     gate ??= cutOut([...plots[0].children, ...wires.children], GATE); // only now, because `see` has sorted the triangles
     if (!camera) gate(true); // the coarse shadow has all of it
   };
-  tall.push({
-    show(on) {
-      gate?.(on);
-      spots.count = shine.length - (on ? 0 : 4); // the light on its board
-    },
-    box: GATE,
-    near: 3,
-  });
 
   // Pools of lamplight
   const glow = drawn(64, 64, (g) => {
@@ -615,8 +604,18 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   for (const [i, spot] of shine.entries()) spots.setMatrixAt(i, spot);
   room.add(spots);
 
+  const sight = new T.Line3();
+  const between = new T.Vector3();
   return {
+    /** What the camera stays in front of. */
     tall,
+    /** Hides the gate of the ramp while the camera is close to it, or it is between the camera and you: you walk through it, so it can't hold the camera back. */
+    gate(camera: T.Vector3 | undefined, { x, z }: Spot2) {
+      const long = camera ? sight.set(camera, between.set(x, 1, z)).distance() : 0;
+      const on = !camera || (GATE.distanceToPoint(camera) >= 3 && !Array.from({ length: Math.ceil(long / 0.3) }, (_, i) => sight.at((i * 0.3) / long, between)).some((at) => GATE.containsPoint(at)));
+      gate?.(on);
+      spots.count = shine.length - (on ? 0 : 4); // the light on its board
+    },
     grass: blades.material as T.MeshStandardMaterial,
     blades,
     dispose: () => map.dispose(),

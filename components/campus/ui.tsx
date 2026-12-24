@@ -168,31 +168,32 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
   );
 }
 
-/** Whether voice works, who is in it, and how to join and leave. */
+/** Who is in the call of the place where you are, and how to join and leave. It goes with you when you walk to another. */
 export function VoiceBar({ voice }: { voice: Voice }) {
-  if (voice.status === "unconfigured") return null; // nothing here you could do about it
-  const active = voice.status === "connected" || voice.status === "connecting" || voice.status === "reconnecting";
+  const { status, area } = voice;
+  const place = area && { yard: t("Yard"), hall: t("Hallway"), lounge: t("Lounge"), class: t("Class"), basement: t("Basement") }[area];
+  const active = status === "connected" || status === "connecting" || status === "reconnecting";
   const label = {
     connecting: t("Joining voice"),
-    connected: voice.peers.length ? t`${voice.peers.length + 1} in voice` : t("Only you in voice"),
+    connected: `${place ? `${place}: ` : ""}${voice.peers.length ? t`${voice.peers.length + 1} in voice` : t("Only you in voice")}`,
     reconnecting: t("Reconnecting"),
     offline: t("Voice unavailable"),
     unconfigured: t("Voice server is off"),
-    left: t("Voice off"),
-  }[voice.status];
+    left: "",
+  }[status];
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <span role="status" className="on-scene text-body-medium">{voice.notice || label}</span>
+      <span role="status" className="on-scene px-2 text-body-medium empty:hidden">{voice.notice || label}</span>
       {active && voice.blocked ? <Slab size="s" tone="tomato" onClick={voice.listen}>{t("Sound on")}</Slab> : null}
-      <Slab size="s" onClick={active ? voice.leave : voice.join}>{active ? t("Leave voice") : t("Join voice")}</Slab>
+      {status === "unconfigured" ? null : <Slab size="s" onClick={active ? voice.leave : voice.join}>{active ? t("Leave voice") : t("Join voice")}</Slab>}
     </div>
   );
 }
 
-/** Fills while you talk, and draws a line through itself when you mute. Can't be used while voice is not connected. */
+/** Fills while you talk, and draws a line through itself when you mute. Only there once you have joined voice. */
 export function MicButton({ voice, className }: { voice: Pick<Voice, "muted" | "talking" | "status" | "busy" | "toggle">; className?: string }) {
-  if (voice.status === "unconfigured") return null;
+  if (voice.status === "unconfigured" || voice.status === "left") return null;
   const { muted, talking } = voice;
   const disabled = voice.status !== "connected" || voice.busy;
   const off = muted && voice.status === "connected";

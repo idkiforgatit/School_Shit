@@ -60,12 +60,13 @@ export function StudyButton({ onOpen }: { onOpen: () => void }) {
 }
 
 /** The map and who is here, over the school. */
-export function Menu({ world, area, together, voice, onSettings, onDone }: {
+export function Menu({ world, area, together, voice, onSettings, onRooms, onDone }: {
   world: RefObject<World | null>;
   area: Area;
   together: Together;
   voice: Voice;
   onSettings: () => void;
+  onRooms: () => void;
   onDone: () => void;
 }) {
   const { mates, real, line } = together;
@@ -127,6 +128,7 @@ export function Menu({ world, area, together, voice, onSettings, onDone }: {
         <div className="flex flex-wrap items-center gap-1 px-4">
           <Slab tone={real ? "white" : "tomato"} onClick={invite}>{t("Invite")}</Slab>
           <Slab onClick={onSettings}>{t("Settings")}</Slab>
+          <Slab onClick={onRooms}>{t("Rooms")}</Slab>
           <VoiceBar voice={voice} />
         </div>
       </section>
@@ -214,7 +216,7 @@ const never = () => () => {};
 const barred = () => (navigator as { standalone?: boolean }).standalone === false && !document.fullscreenEnabled;
 
 /** Covers the screen until the building is there, and until your friends know what to call you. */
-export function Arrival({ status, name, onName }: { status: RoomStatus; name: string; onName: (name: string) => void }) {
+export function Arrival({ status, name, onName, onRooms }: { status: RoomStatus; name: string; onName: (name: string) => void; onRooms?: () => void }) {
   const here = useSyncExternalStore(never, () => true, () => false); // only the browser knows whether you have been here
   useSettings();
   const [typed, setTyped] = useState("");
@@ -230,6 +232,7 @@ export function Arrival({ status, name, onName }: { status: RoomStatus; name: st
       className={cx("arrival hud paper paper-marigold absolute inset-0 z-20 flex flex-col justify-center gap-5 px-[max(2.5rem,5vw)] portrait:justify-start portrait:pt-[8dvh]", status === "ready" && name && "pointer-events-none *:opacity-0")}
     >
       {asks ? <OtherLanguage className="absolute start-[max(2.5rem,5vw)] top-[max(0.75rem,env(safe-area-inset-top))]" /> : null}
+      {onRooms ? <Slab size="s" onClick={onRooms} className="absolute end-[max(2.5rem,5vw)] top-[max(0.75rem,env(safe-area-inset-top))]">{t("Rooms")}</Slab> : null}
       <p className="shout text-[min(44dvh,17vw,18rem)] portrait:text-[min(30dvh,34vw)]">{t("Recess")}</p>
       {asks ? (
         <form onSubmit={enter} className="flex w-[min(38vw,24rem)] flex-col gap-2 portrait:w-full">

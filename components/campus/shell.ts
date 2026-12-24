@@ -225,7 +225,7 @@ export type Wall = ReturnType<typeof buildWall>;
 
 /**
  * A wall with holes in it. Hang things on `inner` and `outer`, the two faces: x runs along the wall, y up and z away
- * from it. Call `finish` when it is full. `shade` gets its shape once more, to cast its shadow also while it is hidden.
+ * from it. Call `finish` when it is full. `shade` gets its shape once more, as a thinner shadow caster.
  */
 export function buildWall(
   to: T.Object3D,
@@ -248,6 +248,8 @@ export function buildWall(
   const random = seeded(Math.round(Math.abs(o.x * 31 + o.z * 17)) + 5);
   const panes: T.BufferGeometry[] = [];
   const leaves: { hinge: T.Object3D; open: number; wide: number }[] = [];
+  const headers: T.Box3[] = [];
+  whole.updateWorldMatrix(true, false);
   for (const hole of o.holes) {
     const { x, width, low, high } = hole;
     const middle = -o.thick / 2;
@@ -263,6 +265,11 @@ export function buildWall(
       block(inner, [width + 0.24, 0.07, 0.022], paint, [x, low - 0.055, 0.011]);
       continue;
     }
+    const clear = hole.kind === "door" ? LEAF : high - 0.09;
+    headers.push(new T.Box3(
+      new T.Vector3(x - width / 2, clear, -o.thick),
+      new T.Vector3(x + width / 2, TALL, 0),
+    ).applyMatrix4(whole.matrixWorld));
     for (const s of [-1, 1]) box(inner, [0.09, high, o.thick + 0.02], paint, [x + s * (width / 2 - 0.045), high / 2, middle], 0.004);
     box(inner, [width, 0.09, o.thick + 0.02], paint, [x, high - 0.045, middle], 0.004);
     architrave(outer, -x, hole, CREAM, o.back === "hall" ? 0.036 : 0);
@@ -293,7 +300,7 @@ export function buildWall(
     box(inner, [width - 0.16, 0.012, o.thick + 0.03], "wood #7d583d", [x, 0.004, middle], 0.004);
   }
   return {
-    whole, inner, outer, leaves, holes: o.holes,
+    whole, inner, outer, leaves, headers, holes: o.holes,
     finish(paints: Paints) {
       if (panes.length) add(whole, mergeGeometries(panes), paints.glass, [0, 0, 0]).castShadow = false;
       merge(inner, paints.inside).castShadow = false; // `shade` does it for the wall, and what stands against it hardly shows one
@@ -378,7 +385,7 @@ export function buildFloors(to: T.Object3D, paints: Paints) {
   }
 
   for (const [from, till] of [[x0, HALL.x0], [HALL.x1, x1]]) block(floor, [till - from, 0.14, z1 - z0], "wood #4f3726", [(from + till) / 2, -0.074, 0]);
-  for (const x of [HALL.x0 + INNER / 2, HALL.x1 - INNER / 2]) block(floor, [INNER + 0.02, 0.1, z1 - z0], "wood #7d583d", [x, -0.051, 0]); // under the walls, for when they are hidden
+  for (const x of [HALL.x0 + INNER / 2, HALL.x1 - INNER / 2]) block(floor, [INNER + 0.02, 0.1, z1 - z0], "wood #7d583d", [x, -0.051, 0]); // under the walls
   block(floor, [x1 - x0 + OUTER * 2 + 0.1, 0.1, z1 - z0 + OUTER * 2 + 0.1], "stone #a39a88", [(x0 + x1) / 2, -0.09, 0]);
   const mesh = merge(floor, paints.inside);
   mesh.castShadow = false;
@@ -413,7 +420,7 @@ export function buildCeilings(to: T.Object3D, paints: Paints) {
   }
 
   // The hall and the class: plaster, with beams that are boxed in
-  flat(HALL.x0, HALL.x1, "wall #ece4d0"); // over the walls too, for when they are hidden
+  flat(HALL.x0, HALL.x1, "wall #ece4d0"); // over the walls too
   flat(HALL.x1, x1, "wall #ece6d6");
   const white = "paint #ece4d2";
   for (const x of [CLASS_X - 1.85, CLASS_X + 1.85]) box(all, [0.24, 0.17, deep], white, [x, CEILING - 0.085, 0], 0.015);
@@ -630,7 +637,7 @@ export function entrance(outer: T.Object3D, font: string, paints: Paints) {
   sign(e, t("Recess"), font, [3.1, 0.56], [0, 3.41, 0.53], ["#4a2434", "#e9c987", BRASS]);
   for (const s of [-1, 1]) {
     lantern(e, lamps, s * 1.42, 2.15);
-    // Part of the wall, so they are gone with it when you look in from outside
+    // Potted trees on both sides of the entrance.
     const tree = [s * DOOR_TREES.x, DOOR_TREES.z - OUTER] as const;
     const pot = [[0, 0], [0.24, 0], [0.26, 0.03], [0.33, 0.34], [0.37, 0.35], [0.38, 0.42], [0.35, 0.43], [0.33, 0.38], [0, 0.38]].map(([r, y]) => new T.Vector2(r, y));
     add(e, new T.LatheGeometry(pot, 28), "stone #a8644a", [tree[0], 0, tree[1]]);

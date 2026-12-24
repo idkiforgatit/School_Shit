@@ -27,6 +27,7 @@ test("24 fit, and you only hear who is new, who changed and who left", () => {
   const keys = Array.from({ length: 24 }, () => randomUUID());
   const ids = keys.map((key, i) => (all.hello(room, hello(key, { profile: profile(`P${i}`) }), 1000 + i) as Reply<string>).you);
   assert.equal(new Set(ids).size, 24);
+  assert.deepEqual([all.count(room, 1100), all.count(room, 60_000), all.count(randomUUID(), 1100)], [24, 0, 0], "the lobby counts who is still there");
   const me = (version: number, seen: number, now: number) => all.hello(room, hello(keys[0], { version, seen }), now) as Reply<string>;
   const full = me(0, 0, 1100);
   assert.deepEqual([full.guests?.length, full.states.length], [23, 23]);
