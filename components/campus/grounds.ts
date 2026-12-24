@@ -20,9 +20,6 @@ const TERRACE = -8.9; // where it ends
 /** Somebody, and how far they swing if they sit on a swing, in radians. */
 export type Swinger = Spot2 & { sway?: number };
 
-/** Something tall outside that disappears while it is between the camera and you. */
-export type Tall = { thing: T.Object3D; box: T.Box3 };
-
 type Way = [x: number, z: number][];
 /** Where everybody walks: how wide, how worn from 0 to 1, and along which points. */
 const WAYS: [wide: number, worn: number, way: Way][] = [
@@ -252,7 +249,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   const flat = group(room, [0, 0, 0]); // what lies on the ground and needs none
   const lamps = group(room, [0, 0, 0]); // bulbs of the lamps outside
   const garden = planting(room, true);
-  const tall: Tall[] = [];
+  const tall: T.Box3[] = [];
   const pools: [x: number, z: number, radius: number][] = []; // lamplight on the ground
   const random = seeded(77);
   const pick = <X,>(from: readonly X[]) => from[Math.floor(random() * from.length)];
@@ -268,7 +265,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   };
   function hide(thing: T.Object3D) {
     merge(thing, paints.outside);
-    tall.push({ thing, box: new T.Box3().setFromObject(thing) });
+    tall.push(new T.Box3().setFromObject(thing));
   }
   function lampPost(to: T.Object3D, x: number, z: number, side: number) {
     const l = group(to, [x, 0, z]);

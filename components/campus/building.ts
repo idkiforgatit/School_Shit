@@ -1,5 +1,6 @@
 // The school as one 3D building with its surroundings. world.ts puts people in it.
 import * as T from "three";
+import { createCameraBoom, volume } from "./camera";
 import { furnishClass, furnishHall, lockerRow } from "./class-furniture";
 import { buildGrounds, type Swinger } from "./grounds";
 import { leafPaints, wind } from "./foliage";
@@ -9,7 +10,7 @@ import { furnishLounge } from "./lounge-furniture";
 import { createSky } from "./outdoors";
 import { areaAt, CLASS_X, edges, HALL, type Hole, HOLES, HOUSE, INNER, LOCKERS, OUTER, TALL, wallSolids } from "./plan";
 import { prop, scatter } from "./props";
-import { buildCeilings, buildFloors, buildRoof, buildWall, entrance, LAMPS, mural, outfit, type Paints, PILLARS, type Stretch, type Wall } from "./shell";
+import { buildCeilings, buildFloors, buildRoof, buildWall, entrance, LAMPS, LEAF, mural, outfit, type Paints, PILLARS, type Stretch } from "./shell";
 import type { Stage, View } from "./stage";
 import { shades, surfaced } from "./surface";
 import type { Solid, Spot2 } from "./walk";
@@ -33,7 +34,9 @@ export function createBuilding(stage: Stage, font: string) {
     lamps: new T.MeshBasicMaterial({ toneMapped: false, vertexColors: true }),
     bulbs: new T.MeshBasicMaterial({ color: "#ffe2a4", toneMapped: false }),
   } satisfies Paints;
-  const solids: Solid[] = [...edges(), ...wallSolids(), ...PILLARS];
+  const structure = [...wallSolids(), ...PILLARS];
+  const solids: Solid[] = [...edges(), ...structure];
+  const barriers = structure.map((s) => volume(s, 0, TALL));
 
   /* ---------- floors and walls ---------- */
   buildFloors(room, paints);
@@ -55,7 +58,6 @@ export function createBuilding(stage: Stage, font: string) {
   outfit(walls, paints);
   mural(walls.north.outer, CLASS_X);
   const { roof, setClock } = buildRoof(room, shade, paints);
-  // Walls and roof cast their shadow also while they are hidden, so turning the camera doesn't change the light
   merge(shade, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false })).receiveShadow = false;
 
   /* ---------- what is in it ---------- */
@@ -128,68 +130,21 @@ export function createBuilding(stage: Stage, font: string) {
   const trees = casting(outdoors);
   for (const thing of [sky, indoors, grounds]) stage.onDispose(thing.dispose);
 
-  /* ---------- what the camera may see ---------- */
-  const space = (x: [number, number], y: [number, number], z: [number, number]) => new T.Box3(new T.Vector3(x[0], y[0], z[0]), new T.Vector3(x[1], y[1], z[1]));
-  /** `way` is where the outer side of a wall is. */
-  const slab = (wall: Wall, axis: "x" | "z", from: number, to: number, way: 1 | -1) => {
-    const { whole, outer } = wall;
-    const inner = wall === walls.lounge || wall === walls.class ? wall.inner : undefined; // the others have blinds that show from outside
-    const thick: [number, number] = [from - 0.15, to + 0.15]; // a bit more, for when you look along it
-    return { whole, outer, inner, axis, way, plane: (from + to) / 2, box: axis === "x" ? space(thick, [-1, TALL], [z0, z1]) : space([x0, x1], [-1, TALL], thick) };
-  };
-  const hidable = [
-    slab(walls.north, "z", z0 - OUTER, z0, -1),
-    slab(walls.south, "z", z1, z1 + OUTER, 1),
-    slab(walls.west, "x", x0 - OUTER, x0, -1),
-    slab(walls.east, "x", x1, x1 + OUTER, 1),
-    slab(walls.lounge, "x", HALL.x0, HALL.x0 + INNER, 1),
-    slab(walls.class, "x", HALL.x1 - INNER, HALL.x1, -1),
-  ];
-  const house = space([x0 - OUTER, x1 + OUTER], [-1, 99], [z0 - OUTER, z1 + OUTER]);
-  const eaves = space([x0 - 1.1, x1 + 1.1], [-1, 99], [-6.7, 6.7]); // the camera under the edge of the roof would see only gutter
-  const above = [space([x0 - 0.8, x1 + 0.8], [TALL, 7.2], [-6.4, 6.4]), space([6.2, 11.8], [TALL, 11.2], [0, 6.6])];
-  const sight = new T.Ray();
-  const body = new T.Vector3();
-  const hit = new T.Vector3();
-  let far = 0;
-  let beds: ReturnType<typeof flowerBeds> = [];
-  /** Whether a box is between the camera and you. */
-  const covers = (box: T.Box3) =>
-    box.containsPoint(sight.origin) || (sight.intersectBox(box, hit) !== null && hit.distanceTo(sight.origin) < far);
-
-  /** Without `you`, for flying over it, everything shows. */
-  function cutaway(you?: Spot2) {
-    if (!you) {
-      for (const { whole, outer, inner } of hidable) {
-        whole.visible = outer.visible = true;
-        if (inner) inner.visible = true;
-      }
-      for (const { thing } of grounds.tall) thing.visible = true;
-      roof.visible = true;
-      ceiling.visible = false; // nobody looks up from up there
-      return;
-    }
-    sight.origin.copy(camera.position);
-    body.set(you.x, 1, you.z);
-    far = body.distanceTo(sight.origin);
-    sight.direction.copy(body).sub(sight.origin).normalize();
-    const out = areaAt(you.x, you.z) === "yard";
-    const through = !out || covers(house); // from outside to outside, past the building: show all of it
-    const inHall = areaAt(you.x, you.z) === "hall";
-    for (const { whole, outer, inner, axis, way, plane, box } of hidable) {
-      whole.visible = !((through && camera.position[axis] > plane !== you[axis] > plane) || covers(box));
-      const outside = (camera.position[axis] - plane) * way > 0;
-      outer.visible = inHall || outside; // nobody sees the back of it, but from the hall you look out at the porch
-      if (inner) inner.visible = !(out && outside); // what stands there shows through the arch
-    }
-    roof.visible = out && hidable.every(({ whole }) => whole.visible) && !eaves.containsPoint(sight.origin) && !above.some(covers);
-    ceiling.visible = camera.position.y < TALL - 0.1;
-    for (const { thing, box } of grounds.tall) thing.visible = !covers(box);
-  }
-
-  const doors = Object.values(walls).flatMap(({ whole, leaves }) =>
-    leaves.map(({ hinge, open, wide }) => ({ whole, hinge, open, wide, shut: hinge.rotation.y, at: hinge.getWorldPosition(new T.Vector3()), way: whole === walls.south.whole || whole === walls.class.whole ? -1 : 1, k: 0 })),
-  );
+  // Follow the player through doorways without crossing walls or the ceiling.
+  const house = volume({ x0: x0 - OUTER, x1: x1 + OUTER, z0: z0 - OUTER, z1: z1 + OUTER }, -1, 99);
+  barriers.push(volume(HOUSE, TALL - 0.27, TALL), new T.Box3().setFromObject(roof), ...grounds.tall);
+  const doors = Object.values(walls).flatMap(({ whole, leaves, headers }) => {
+    barriers.push(...headers);
+    const way = whole === walls.south.whole || whole === walls.class.whole ? -1 : 1;
+    return leaves.map(({ hinge, open, wide }) => {
+      const at = hinge.getWorldPosition(new T.Vector3());
+      // The new doors are instanced. Their hinges have no mesh of their own.
+      const local = new T.Box3(new T.Vector3(0, 0, -0.06), new T.Vector3(wide, LEAF, 0.06));
+      const box = local.clone().applyMatrix4(hinge.matrixWorld);
+      barriers.push(box);
+      return { hinge, open, wide, shut: hinge.rotation.y, at, way, local, box, k: 0 };
+    });
+  });
   // All of them are one mesh that is drawn once
   const leaves = scatter(room, "building/leaf", paints.inside, doors.map(() => ({ at: [0, 0, 0] })));
   for (const mesh of leaves) Object.assign(mesh, { frustumCulled: false, castShadow: false });
@@ -208,12 +163,10 @@ export function createBuilding(stage: Stage, font: string) {
       for (const thing of casts) thing.castShadow = area !== "yard" && here;
     }
     for (const thing of hung) thing.castShadow = area !== "yard";
-    for (const [i, bed] of beds.entries()) bed(hidable[i].whole.visible);
   }
 
   function setHour(next: number) {
     time = next;
-    for (const bed of beds) bed(true); // the coarse shadow is drawn again, with everything in it
     moved = true;
     const hour = power ? 23 : time;
     const { map, strength } = sky.setHour(hour);
@@ -237,7 +190,8 @@ export function createBuilding(stage: Stage, font: string) {
 
   return {
     solids,
-    /** The lounge side of two walls. What hangs on them hides with them: x runs along the wall, y up, z into the room. */
+    constrainCamera: createCameraBoom(barriers),
+    /** The lounge side of two walls. x runs along the wall, y up, z into the room. */
     walls: { north: walls.north.inner, west: walls.west.inner },
     /** Up to three lines, lined up at the equals sign, the newest in yellow. */
     setBoard,
@@ -253,7 +207,7 @@ export function createBuilding(stage: Stage, font: string) {
     tick(seconds: number, delta: number, people: Swinger[], flying = false) {
       if (!settled) stage.settle();
       settled = true;
-      cutaway(flying ? undefined : people[0]);
+      ceiling.visible = !flying && camera.position.y < TALL;
       if (power) for (const [i, { light, lamp }] of lamps.entries()) light.intensity = lamp[3] * 1.8 * (power[i] ?? 0);
       // Everybody else is lit by where you are
       const area = flying || areaAt(people[0].x, people[0].z) === "yard" ? "outside" : "inside";
@@ -268,7 +222,6 @@ export function createBuilding(stage: Stage, font: string) {
       for (const thing of trees) thing.castShadow = moved || (area === "outside" && (!thing.userData.still || thing.castShadow));
       moved = false;
       sky.tick(seconds, people[0]);
-      if (!beds.length) beds = flowerBeds(outdoors, hidable.slice(0, 4)); // only now, because the first look around sorts the triangles outside (grounds.ts)
       furnish(people[0], people.slice(1), flying);
       for (const [i, door] of doors.entries()) {
         const near = !(power && Math.abs(door.at.z) > 4) && people.some((p) => Math.hypot(p.x - door.at.x, p.z - door.at.z) < 2.4); // without power nobody gets out
@@ -277,7 +230,7 @@ export function createBuilding(stage: Stage, font: string) {
         door.hinge.updateWorldMatrix(true, false);
         const size = door.wide / 0.86; // it is made 86 cm wide
         place.makeScale(size, 1, 1).setPosition(door.wide / 2, 0, 0).premultiply(door.hinge.matrixWorld);
-        if (!door.whole.visible) place.makeScale(0, 0, 0);
+        door.box.copy(door.local).applyMatrix4(door.hinge.matrixWorld);
         for (const mesh of leaves) {
           mesh.setMatrixAt(i, place);
           mesh.instanceMatrix.needsUpdate = true;
@@ -286,40 +239,4 @@ export function createBuilding(stage: Stage, font: string) {
       if (!calm) cat.scale.y = 1 + Math.sin(seconds * 1.8) * 0.03;
     },
   };
-}
-
-/**
- * What stands outside near a wall has to hide with it, or a room that is cut open is full of bushes and branches. It is part of large
- * meshes, so its triangles are emptied in their index. Returns a switch for each wall.
- */
-function flowerBeds(roots: T.Object3D[], walls: { axis: "x" | "z"; way: 1 | -1; plane: number }[]) {
-  const parts = walls.map(() => [] as { index: T.BufferAttribute; at: number[]; corners: number[] }[]);
-  const spot = new T.Vector3();
-  const visit = (mesh: T.Object3D) => {
-    if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || !(mesh.material instanceof T.MeshStandardMaterial) || (mesh.userData.ground && mesh.material !== leafPaints().outside)) return;
-    const { position } = mesh.geometry.attributes;
-    if (!mesh.geometry.index) mesh.geometry.setIndex(Array.from({ length: position.count }, (_, i) => i));
-    const index = mesh.geometry.index!;
-    const found = walls.map(() => [] as number[]);
-    mesh.updateWorldMatrix(true, false);
-    for (let i = 0; i < index.count; i += 3) {
-      const { x, z } = spot.fromBufferAttribute(position, index.getX(i)).applyMatrix4(mesh.matrixWorld);
-      if (x < HOUSE.x0 - 5 || x > HOUSE.x1 + 5 || z < HOUSE.z0 - 5 || z > HOUSE.z1 + 5) continue; // as far as the camera goes
-      found[walls.findIndex(({ axis, way, plane }) => (spot[axis] - plane) * way > -0.4)]?.push(i, i + 1, i + 2); // some leaves poke into the wall
-    }
-    for (const [k, at] of found.entries()) if (at.length) parts[k].push({ index, at, corners: at.map((i) => index.getX(i)) });
-  };
-  for (const root of roots) root.traverse(visit);
-  return parts.map((part) => {
-    let shown = true;
-    return (show: boolean) => {
-      if (show === shown) return;
-      shown = show;
-      for (const { index, at, corners } of part) {
-        for (const [k, i] of at.entries()) index.setX(i, show ? corners[k] : 0);
-        index.addUpdateRange(at[0], at.at(-1)! - at[0] + 1);
-        index.needsUpdate = true;
-      }
-    };
-  });
 }

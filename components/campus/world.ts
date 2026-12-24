@@ -288,6 +288,16 @@ export async function loadWorld() {
       const [x, y, z] = play.hoop;
       return { x: you.at.x + (x - you.at.x) * 0.4, y: 1.1 + (y - 1.1) * 0.4, z: you.at.z + (z - you.at.z) * 0.4, width, height: 5.4, ease: 4 };
     }
+    const pivot = new T.Vector3();
+    stage.onCamera = (delta) => {
+      if (under.below || under.crossing || flight || rink) return;
+      const avatar = people[0].group;
+      pivot.copy(avatar.position);
+      pivot.y += 1.25;
+      const distance = building.constrainCamera(stage.camera.position, pivot, delta, calm);
+      // Switch to first person before the camera enters your own model.
+      if (distance <= 0.85) avatar.visible = false;
+    };
     stage.onView = () => {
       if (under.below) return under.tick(now, step, walkers.map((w) => w.at));
       const places: Parameters<typeof building.tick>[2] = haunt ? [you.at, haunt.blot] : walkers.map((w) => w.at);
@@ -419,7 +429,7 @@ export async function loadWorld() {
         if (person === people.length) v.set(at.x, 1.42 * michael.group.scale.x, at.z);
         else people[person].head.getWorldPosition(v).setY(v.y + 0.42);
         const spot = stage.project([v.x, v.y, v.z]);
-        return { ...spot, shown: spot.shown && !lesson && !using && !under.crossing && areaAt(at.x, at.z) === area && Math.abs(at.z - you.at.z) < 30 };
+        return { ...spot, shown: spot.shown && (person !== 0 || people[0].group.visible) && !lesson && !using && !under.crossing && areaAt(at.x, at.z) === area && Math.abs(at.z - you.at.z) < 30 };
       },
       dispose() {
         gone = true;
