@@ -1,12 +1,13 @@
 import { RiSearchLine, RiShuffleLine } from "@remixicon/react";
 import { useState } from "react";
+import { spoken, t } from "../say";
 import { TouchButton } from "../ui";
 import { type AppProps, Field, QuietButton, useWanted } from "./parts";
 
 /** Goes straight to the article if there is one, or lists what comes close. */
-const find = (words: string) => `https://en.wikipedia.org/wiki/Special:Search?go=Go&search=${encodeURIComponent(words)}`;
+const find = (words: string) => `https://${spoken()}.wikipedia.org/wiki/Special:Search?go=Go&search=${encodeURIComponent(words)}`;
 
-const SURPRISE = "https://en.wikipedia.org/wiki/Special:Random";
+const surprise = () => `https://${spoken()}.wikipedia.org/wiki/Special:Random`;
 
 export function Wikipedia({ wanted }: AppProps) {
   const [words, setWords] = useState("");
@@ -32,8 +33,8 @@ export function Wikipedia({ wanted }: AppProps) {
       >
         <Field
           autoFocus
-          aria-label="Search Wikipedia"
-          placeholder="Search Wikipedia"
+          aria-label={t("Search Wikipedia")}
+          placeholder={t("Search Wikipedia")}
           type="search"
           enterKeyHint="search"
           leadingIcon={RiSearchLine}
@@ -42,18 +43,18 @@ export function Wikipedia({ wanted }: AppProps) {
           className="min-w-0 flex-1"
         />
         <TouchButton type="submit" className="h-11 shrink-0">
-          Search
+          {t("Search")}
         </TouchButton>
-        <QuietButton icon={RiShuffleLine} label="Surprise me" onClick={() => go(SURPRISE)} />
+        <QuietButton icon={RiShuffleLine} label={t("Surprise me")} onClick={() => go(surprise())} />
       </form>
       <div className="relative min-h-0 flex-1 border-t border-separator-border">
         <p role="status" className="absolute inset-0 grid place-content-center p-6 text-center text-body-regular text-text-secondary">
-          {page ? "Opening Wikipedia" : "Look up anything you're learning about."}
+          {page ? t("Opening Wikipedia") : t("Look up anything you're learning about.")}
         </p>
         {page ? (
           <iframe
             key={page.visit} // the same search again starts over
-            title="Wikipedia"
+            title={t("Wikipedia")}
             src={page.url}
             // Its own scripts and storage, or the list of contents covers half the window. It's another site, so it
             // can't reach ours. It still can't open windows, download, or take the student out of Recess.

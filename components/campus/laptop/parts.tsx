@@ -1,8 +1,10 @@
-import { type ComponentType, type ReactNode, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { Button, type ButtonProps } from "@/components/base/buttons/button";
 import { Input, type InputProps } from "@/components/base/input/input";
+import { useDirection } from "@/components/foundations/direction/direction";
 import { ScrollFade, useScrollFade } from "@/components/foundations/scroll-fade/scroll-fade";
 import { cx } from "@/utils/cx";
+import { type Lang, t } from "../say";
 import { TouchButton } from "../ui";
 import type { AppId } from "./icons";
 
@@ -14,6 +16,8 @@ export type AppProps = {
   wanted?: { what: string };
   /** Opens an app, and in it a note, a deck or an article. */
   onOpen: (app: AppId, what?: string) => void;
+  /** Not to use: apps are `memo`, and another language has to draw them again. */
+  lang?: Lang;
 };
 
 export function useWanted(wanted: AppProps["wanted"], show: (what: string) => void) {
@@ -71,10 +75,17 @@ export function QuietButton({ icon, label, className, ...props }: Omit<ButtonPro
   );
 }
 
+/** What somebody wrote, cut off where it doesn't fit. It goes its own way, but starts on the side where the rest does. */
+export function Own({ className, ...props }: ComponentProps<"span">) {
+  return <span dir="auto" className={cx("truncate", useDirection() === "rtl" ? "text-right" : "text-left", className)} {...props} />;
+}
+
 /** BoardUI's input at thumb size, and all of it can be tapped. 16px text, or iPhones zoom in when you do. */
 export function Field({ fieldClassName, inputClassName, ...props }: InputProps) {
   return (
     <Input
+      // What you type goes its own way. An empty field goes the way of the page, for its hint.
+      inputDir={props.type === "date" ? "ltr" : props.value ? "auto" : undefined}
       fieldClassName={cx("h-11 rounded-xl px-2.5", fieldClassName)}
       inputClassName={cx(
         "h-11 text-headline-regular",
@@ -88,11 +99,11 @@ export function Field({ fieldClassName, inputClassName, ...props }: InputProps) 
 }
 
 /** Scrolls what doesn't fit, with a soft top edge. */
-export function Scroll({ className, children }: { className?: string; children: ReactNode }) {
+export function Scroll({ className, dir, children }: { className?: string; dir?: "ltr"; children: ReactNode }) {
   const fade = useScrollFade();
   return (
     <div className="relative min-h-0 flex-1">
-      <div onScroll={fade.onScroll} className={cx("h-full overflow-y-auto overscroll-contain", className)}>
+      <div dir={dir} onScroll={fade.onScroll} className={cx("h-full overflow-y-auto overscroll-contain", className)}>
         {children}
       </div>
       <ScrollFade progress={fade.progress} />
@@ -111,7 +122,7 @@ export function UndoBar({ text, onUndo, onGone }: { text: string; onUndo: () => 
     <div role="status" className="flex items-center gap-3 border-t border-separator-border p-1.5 ps-4">
       <span className="min-w-0 flex-1 truncate text-body-medium text-text-primary">{text}</span>
       <TouchButton variant="ghost" className="h-11" onClick={onUndo}>
-        Undo
+        {t("Undo")}
       </TouchButton>
     </div>
   );

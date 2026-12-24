@@ -36,12 +36,13 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
   let below: Solid[] = []; // what you jumped off: it can't stop you
   let landed = 1; // 0 when you touch the ground, 1 when you stand straight again
   let lean = 0;
+  let show: { pose: Pose; turn: number } | undefined; // a move on the spot, turned to who should see it
   body.pose(start.pose);
 
   function sit(place: Place) {
     seat = place.pose === "Stand" ? undefined : place;
     glide = { from: { ...at }, to: place, k: 0 };
-    goal = undefined;
+    goal = show = undefined;
     path = [];
     speed = rise = at.y = 0;
     body.pose(place.pose);
@@ -57,6 +58,18 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
   return {
     at,
     sit,
+    /** Puts you exactly there: somebody else moves you now. */
+    put(to: Spot3 & { y: number; sway?: number }, pose: Pose, fast = 0) {
+      seat = glide = goal = show = undefined;
+      path = [];
+      speed = rise = lean = 0;
+      landed = 1;
+      Object.assign(at, { x: to.x, z: to.z, turn: to.turn, y: to.y, sway: to.sway ?? 0 });
+      body.pose(pose, fast);
+      body.group.position.set(at.x, at.y + SWING_BAR * (1 - Math.cos(at.sway)), at.z - SWING_BAR * Math.sin(at.sway));
+      body.group.rotation.set(at.sway, at.turn, 0);
+      body.group.scale.y = 1;
+    },
     /** The seat you are in, or on your way to. */
     get seat() {
       return seat ?? goal;
@@ -67,6 +80,19 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
     },
     get flying() {
       return at.y > 0 || rise > 0;
+    },
+    /** Does a move on the spot, until you walk off or call it without one. Out of a seat first. */
+    emote(pose?: Pose, turn = at.turn) {
+      if (pose) {
+        path = [];
+        goal = undefined;
+        getUp();
+      }
+      show = pose && { pose, turn };
+    },
+    /** The move you are doing. */
+    get emoting() {
+      return show?.pose;
     },
     /** Off the ground, or out of a seat. From a swing you fly on the way it was going: `spin` is how fast it turned. */
     jump(spin = 0) {
@@ -116,6 +142,8 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
         if (glide.k === 1) glide = undefined;
       } else if (!seat) {
         const facing = at.turn;
+        if (steer || path.length || at.y > 0 || rise > 0) show = undefined;
+        if (show) at.turn = angleTo(at.turn, show.turn, Math.min(1, delta * 8));
         const wanted = steer?.speed ?? (path.length ? pace : 0);
         speed += (wanted - speed) * Math.min(1, delta * 10);
         if (steer) {
@@ -150,7 +178,7 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
         const bend = Math.atan2(Math.sin(at.turn - facing), Math.cos(at.turn - facing)) / delta;
         lean += (Math.max(-0.14, Math.min(0.14, bend * speed * -0.012)) - lean) * Math.min(1, delta * 8);
         // ponytail: the model has no jump of its own, so in the air it runs in slow motion
-        if (!glide) body.pose(at.y > 0 || speed > 2.6 ? "Run" : speed > 0.5 ? "Walk" : "Stand", at.y > 0 ? 0.1 : speed);
+        if (!glide) body.pose(at.y > 0 || speed > 2.6 ? "Run" : speed > 0.5 ? "Walk" : (show?.pose ?? "Stand"), at.y > 0 ? 0.1 : speed);
       } else lean = 0;
       body.group.position.set(at.x, at.y + SWING_BAR * (1 - Math.cos(at.sway)), at.z - SWING_BAR * Math.sin(at.sway));
       body.group.rotation.set(at.sway, at.turn, calm ? 0 : lean);

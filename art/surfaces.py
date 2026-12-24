@@ -243,6 +243,8 @@ if __name__ == "__main__":
         path = f"{OUT}/surface-{name}.webp"
         Image.fromarray((sheet.clip(0, 1) * 255 + 0.5).astype(np.uint8)).save(path, quality=quality, method=6)
         print(path, sheet.shape, os.path.getsize(path) // 1024, "kB")
+        if name == "shape":  # phones get by with half of it
+            Image.open(path).reduce(2).save(path.replace(".webp", "-small.webp"), quality=quality, method=6)
     if "--sheet" in sys.argv:
         rows = [np.concatenate([(np.minimum(a * a * 4 * 0.5, 1) ** (1 / 2.2)), b], 1) for a, b in layers]
         rows += [np.ones_like(rows[0])] * (-len(rows) % 4)

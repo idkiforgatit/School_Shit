@@ -12,6 +12,7 @@
     "test:voice": "node --experimental-strip-types --test scripts/voice.test.mjs app/api/voice/route.test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@remixicon/react": "^4.9.0",
     "livekit-client": "2.26.3",
     "livekit-server-sdk": "2.21.0",

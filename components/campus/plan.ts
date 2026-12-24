@@ -55,8 +55,15 @@ export const TREE = { x: -4.4, z: -14.2 };
 export const PICNIC = [{ x: 1.7, z: -18.4 }, { x: 5.9, z: -17.4 }];
 export const SWINGS = [{ x: -11, z: -19.6 }, { x: -9.4, z: -19.6 }];
 
-/** Where paper planes take off, in the yard behind the classroom. */
-export const LAUNCH: Place = { x: 12.4, z: -10.6, turn: Math.PI, pose: "Stand" };
+/** The big TV over the sideboard, on the wall to the west: the middle of its picture. */
+export const SCREEN = { x: HOUSE.x0 + 0.075, y: 1.27, z: -0.74, wide: 1.6, high: 0.9 };
+/** Where you stand to cook, between the bar and the stove. */
+export const COOK: Place = { x: 6.5, z: 0.05, turn: Math.PI / 2, pose: "Stand" };
+
+/** Where paper planes take off: in the open grass between the yard door and the tables, seen from the door, the windows and all over the yard. What is less than 5 m from a wall goes when the camera looks through it, so no nearer. */
+export const LAUNCH: Place = { x: 5.3, z: -10.95, turn: Math.PI, pose: "Stand" };
+/** The ramp in front of it, by its middle: it rises to -z, from `low` to `high` over `deep` metres. Made by art/props/garden.py. */
+export const RAMP = { x: LAUNCH.x, z: LAUNCH.z - 2.25, low: 0.09, high: 1.33, deep: 3.5 };
 
 /** Rows of lockers with their backs to a wall: the middle of the row at that wall, which way the doors face, and how many. */
 export const LOCKERS = {
@@ -145,6 +152,21 @@ export const SEATS: { lounge: Place[]; class: Place[]; yard: Place[]; basement: 
     ...[-1, 1].map((s): Place => ({ x: DRUM.x + s * 0.85, z: DRUM.z, turn: (-s * Math.PI) / 2, pose: "Desk" })),
   ],
 };
+
+/** Where you stand in class when all the desks are taken: in two rows behind them, the middle first. */
+export const BACK: Place[] = [
+  ...[0, -1, 1, -2, 2, -3, 3, -4, 4, 5].map((i) => [CLASS_X + i * 0.8, 2.35]),
+  ...[0.4, 1.2, 2, -2.1, 2.8, -2.9, 3.6, -3.7].map((x) => [CLASS_X + x, 3.1]), // a table stands in between
+].map(([x, z]) => ({ x, z, turn: Math.PI, pose: "Stand" }));
+
+/** Where the `i`-th of `n` stands to fight the Boss exam (exam.ts), clear of what is written on it: in rows of eight round it, like a choir. */
+export function examSpot(i: number, n: number): Place {
+  const row = Math.floor(i / 8);
+  const dx = ((i % 8) - (Math.min(8, n - row * 8) - 1) / 2 + (row % 2) / 2) * 0.55;
+  const dz = 1.3 - 0.19 * dx * dx;
+  const out = 1 + (row * 0.45) / Math.hypot(dx, dz);
+  return { x: CLASS_X + dx * out, z: dz * out - 4.35, turn: Math.atan2(-dx, -dz), pose: "Stand" };
+}
 
 export function areaAt(x: number, z: number): Area {
   if (x > 200) return "basement";

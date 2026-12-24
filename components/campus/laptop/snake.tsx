@@ -1,4 +1,5 @@
 import { type PointerEvent, type ReactNode, useEffect, useReducer, useRef } from "react";
+import { t } from "../say";
 import { TouchButton } from "../ui";
 import { C } from "./icons";
 import { useSaved } from "./saved";
@@ -63,7 +64,7 @@ export function Scores({ score, best, children }: { score: number; best: number;
   return (
     <div className="flex shrink-0 items-center justify-between gap-3 px-1 @xl:w-32 @xl:flex-col @xl:items-stretch @xl:justify-start">
       <dl className="font-display flex gap-4 text-title-3-medium text-text-primary @xl:flex-col @xl:gap-2">
-        {[["Score", score], ["Best", best]].map(([name, points]) => (
+        {[[t("Score"), score], [t("Best"), best]].map(([name, points]) => (
           <div key={name} className="flex gap-2">
             <dt className="text-text-secondary">{name}</dt>
             <dd className="tabular-nums">{points}</dd>
@@ -123,7 +124,7 @@ export function Snake() {
       data-focus-first
       tabIndex={0}
       role="application"
-      aria-label="Snake. Turn with the arrow keys or W, A, S and D. Space starts and pauses."
+      aria-label={t("Snake. Turn with the arrow keys or W, A, S and D. Space starts and pauses.")}
       onKeyDown={(e) => {
         const way = WAYS[e.code];
         if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -148,7 +149,7 @@ export function Snake() {
       onPointerCancel={() => {
         swipe.current = undefined;
       }}
-      className="flex h-full touch-none flex-col gap-2 p-3 pt-0 outline-none select-none @xl:flex-row"
+      className="flex h-full touch-none flex-col gap-2 rounded-2xl p-3 pt-0 outline-none select-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset @xl:flex-row"
     >
       <Scores score={score} best={best} />
       <div className="relative min-h-0 flex-1">
@@ -175,12 +176,12 @@ export function Snake() {
           <div className="absolute inset-0 grid place-items-center">
             <div className="card-in flex flex-col items-center gap-3 rounded-3xl bg-background-primary-default p-5 text-center shadow-xl">
               <p role="status" className="font-display text-title-2-medium text-text-primary">
-                {state === "ready" ? "Snake" : state === "paused" ? "Paused" : score > 0 && score === best ? `${score}, your best yet` : `You got ${score}`}
+                {state === "ready" ? t("Snake") : state === "paused" ? t("Paused") : score > 0 && score === best ? t`${score}, your best yet` : t`You got ${score}`}
               </p>
               <TouchButton className="min-w-32" onClick={start}>
-                {state === "ready" ? "Play" : state === "paused" ? "Go on" : "Play again"}
+                {state === "ready" ? t("Play") : state === "paused" ? t("Go on") : t("Play again")}
               </TouchButton>
-              <p className="text-body-regular text-text-secondary">Swipe, or use the arrow keys</p>
+              <p className="text-body-regular text-text-secondary">{t("Swipe, or use the arrow keys")}</p>
             </div>
           </div>
         )}

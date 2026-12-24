@@ -2,14 +2,14 @@
 
 import { RiHeart3Fill, RiHeart3Line, RiLightbulbFill, RiLightbulbLine } from "@remixicon/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { Kbd } from "@/components/base/kbd/kbd";
 import { cx } from "@/utils/cx";
 import { BigButton, Prompt, Stick } from "./controls";
 import { HEARTS, type Hunt, type News } from "./hunt";
 import type { Near } from "./player";
 import type { Question } from "./questions";
-import { Ended, Explained, place, type Quiz, Sheet, type Taken, Topics, type Tried, useQuiz, Way } from "./quiz-panel";
-import { TouchButton, useKey } from "./ui";
+import { Ended, Explained, place, type Quiz, Sheet, type Taken, type Tried, useQuiz, Way } from "./quiz-panel";
+import { t } from "./say";
+import { Answer, Slab, useKey } from "./ui";
 import { useCover } from "./use-room";
 import type { World } from "./world";
 
@@ -18,7 +18,7 @@ type WorldRef = RefObject<World | null>;
 type State = { question?: Question; out: number[]; read?: { question: Question; hint?: string; more: string }; hearts: number; lit: number; say: string; tone: "good" | "plain"; hurts: number; tried: Tried[]; over?: "won" | "lost" };
 
 const LAMPS = 6;
-const FRESH: State = { out: [], hearts: HEARTS, lit: 1, say: "Blot is in here somewhere. Get into a locker.", tone: "plain", hurts: 0, tried: [] };
+const fresh = (): State => ({ out: [], hearts: HEARTS, lit: 1, say: t("Blot is in here somewhere. Get into a locker."), tone: "plain", hurts: 0, tried: [] });
 
 /** The hunt: what it asks, the dark school, and what to look at again. */
 export function HuntPanel({ world }: { world: WorldRef }) {
@@ -52,7 +52,7 @@ export function HuntPanel({ world }: { world: WorldRef }) {
         });
       })
       .catch(() => setFailed(true));
-    if (on) setState(FRESH);
+    if (on) setState(fresh());
     setTimeout(() => setBlack(false), 400);
   }
 
@@ -71,17 +71,17 @@ function told(news: News, { asking, light, hearts, lit }: Hunt, was: State): Par
   const burning = lit.filter(Boolean).length;
   const again = asking && hearts < HEARTS && was.tried.findLast((t) => t.question.id === asking.question.id)?.right === false;
   switch (news.kind) {
-    case "seen": return { say: "It sees you. Run!", tone: "plain" };
-    case "lost": return { say: "It lost you.", tone: "plain" };
-    case "ask": return { say: again ? "You missed this one before. Now it's worth a heart." : asking?.tries === 2 ? "You have two tries." : asking?.where === "locker" ? "It saw you get in. One try." : "One try.", tone: "plain", read: undefined };
-    case "wrong": return { say: news.hint ?? "Too slow. Blot crossed one out for you.", tone: "plain" };
-    case "hurt": return { say: "", read: { question: news.question, hint: news.hint, more: was.lit - burning > 1 ? "It ate two lamps too." : burning < was.lit ? "It ate a lamp too." : "" } };
+    case "seen": return { say: t("It sees you. Run!"), tone: "plain" };
+    case "lost": return { say: t("It lost you."), tone: "plain" };
+    case "ask": return { say: again ? t("You missed this one before. Now it's worth a heart.") : asking?.tries === 2 ? t("You have two tries.") : asking?.where === "locker" ? t("It saw you get in. One try.") : t("One try."), tone: "plain", read: undefined };
+    case "wrong": return { say: news.hint ?? t("Too slow. Blot crossed one out for you."), tone: "plain" };
+    case "hurt": return { say: "", read: { question: news.question, hint: news.hint, more: was.lit - burning > 1 ? t("It ate two lamps too.") : burning < was.lit ? t("It ate a lamp too.") : "" } };
     case "right":
-      if (hearts > was.hearts) return { say: "You knew it this time. A heart is back.", tone: "good" };
-      return { say: !news.light ? "Right! It runs." : light ? "It burned! Get the light." : "It burned! It drops the light where it melts.", tone: "good" };
-    case "picked": return { say: "Bring it to a dark lamp.", tone: "good" };
-    case "dropped": return { read: was.read && { ...was.read, more: "You dropped the light." } };
-    case "lamp": return burning === LAMPS - 1 ? { say: "One lamp to go. Now it always knows where you are.", tone: "plain" } : { say: `${burning} of ${LAMPS} lamps burn.`, tone: "good" };
+      if (hearts > was.hearts) return { say: t("You knew it this time. A heart is back."), tone: "good" };
+      return { say: !news.light ? t("Right! It runs.") : light ? t("It burned! Get the light.") : t("It burned! It drops the light where it melts."), tone: "good" };
+    case "picked": return { say: t("Bring it to a dark lamp."), tone: "good" };
+    case "dropped": return { read: was.read && { ...was.read, more: t("You dropped the light.") } };
+    case "lamp": return burning === LAMPS - 1 ? { say: t("One lamp to go. Now it always knows where you are."), tone: "plain" } : { say: t`${burning} of ${LAMPS} lamps burn.`, tone: "good" };
     default: return {};
   }
 }
@@ -93,15 +93,9 @@ function Choose({ world, quiz, failed, onGo }: { world: WorldRef; quiz: Quiz; fa
   // Loads while you read
   useEffect(() => void Promise.all([import("./haunt"), import("./blot").then((m) => m.loadBlot())]).catch(() => {}), []);
   return (
-    <Sheet ref={panel} label="The hunt" actions={<TouchButton onClick={onGo} className="h-14 text-title-3-semibold">Turn off the lights</TouchButton>}>
-      <div className="flex flex-col gap-1">
-        <h2 className="font-display text-title-1-semibold text-text-primary">Blot eats the lights</h2>
-        <p className="text-headline-regular text-text-secondary">
-          It is made of wrong answers, so a right one burns it: it spits out a light and runs. Carry the light to a dark lamp. In a locker you get the most time to think.
-        </p>
-      </div>
-      <Topics quiz={quiz} />
-      <p role="status" className="text-body-regular text-text-tertiary">{failed ? "Blot didn't load. Check your connection and try again." : "It's better with sound on. You hear where it is."}</p>
+    <Sheet ref={panel} label={t("The hunt")} title={t("Blot")} tone="ink" shape="drip" quiz={quiz} actions={<Slab size="l" tone="marigold" letter="E" onClick={onGo}>{t("Lights out")}</Slab>}>
+      <p className="text-title-3-medium">{t("It eats the lights. Right answers burn it, and then it drops one. Bring that to a dark lamp.")}</p>
+      <p role="status" className="text-headline-regular text-text-secondary">{failed ? t("Blot didn't load. Check your connection and try again.") : t("Sound on: you hear where it is.")}</p>
     </Sheet>
   );
 }
@@ -155,16 +149,16 @@ function Hunted({ world, state }: { world: WorldRef; state: State }) {
   useKey("Digit3", (down) => down && answer(2));
 
   // In a locker it says whether Blot is there, once you know how your answer went
-  const words = near?.hint && (tone !== "good" || near.hint[0].startsWith("It is")) ? near.hint[0] : say;
+  const words = near?.hint && (tone !== "good" || near.hint[0].startsWith("It is")) ? t(near.hint[0]) : say;
 
   return (
     <>
       {question || reading ? null : <Stick hint={!walked} onSteer={(x, y) => world.current?.steer(x, y)} />}
       {hurts ? <Ink key={hurts} /> : null}
 
-      <div ref={mark} className={cx("on-scene font-display group pointer-events-none invisible absolute top-0 left-0 text-headline-semibold whitespace-nowrap", near?.act && !near.hint && "opacity-0")}>
-        <span className={cx("dark hud flex items-center gap-1", goal !== "Locker" && "text-accent-500")}>
-          {goal}
+      <div ref={mark} className={cx("on-scene group pointer-events-none invisible absolute top-0 left-0 text-headline-semibold whitespace-nowrap", near?.act && !near.hint && "opacity-0")}>
+        <span className={cx("flex items-center gap-1", goal !== "Locker" && "text-accent-500")}>
+          {t(goal)}
           <Way />
         </span>
       </div>
@@ -173,54 +167,45 @@ function Hunted({ world, state }: { world: WorldRef; state: State }) {
       </div>
       {near && !near.hint ? (
         near.act ? (
-          <Prompt ref={(element) => void (label.current = element)} label={near.label} onPress={act} className="absolute top-0 left-0" />
+          <Prompt ref={(element) => void (label.current = element)} label={t(near.label)} onPress={act} className="absolute top-0 left-0" />
         ) : (
-          <p ref={(element) => void (label.current = element)} className="on-scene font-display pointer-events-none absolute top-0 left-0 text-title-3-semibold whitespace-nowrap pointer-coarse:sr-only">{near.label}</p>
+          <p ref={(element) => void (label.current = element)} className="on-scene pointer-events-none absolute top-0 left-0 text-title-3-semibold whitespace-nowrap pointer-coarse:sr-only">{t(near.label)}</p>
         )
       ) : null}
 
-      <div ref={top} className="dark hud on-scene font-display pointer-events-none absolute inset-x-4 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.75rem)] flex flex-col items-center gap-2 text-center lg:top-4 landscape:top-3">
+      <div ref={top} className="hud on-scene pointer-events-none absolute inset-x-4 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.75rem)] flex flex-col items-center gap-2 text-center lg:top-4 landscape:top-3">
         <div className="flex items-center gap-5">
-          <Count label={`${hearts} of ${HEARTS} hearts`} full={hearts} of={HEARTS} on={RiHeart3Fill} off={RiHeart3Line} />
-          <Count label={`${lit} of ${LAMPS} lamps burn`} full={lit} of={LAMPS} on={RiLightbulbFill} off={RiLightbulbLine} yellow />
+          <Count label={t`${hearts} of ${HEARTS} hearts`} full={hearts} of={HEARTS} on={RiHeart3Fill} off={RiHeart3Line} />
+          <Count label={t`${lit} of ${LAMPS} lamps burn.`} full={lit} of={LAMPS} on={RiLightbulbFill} off={RiLightbulbLine} yellow />
         </div>
         <p role="status" className={cx("max-w-xl text-title-2-semibold text-balance", tone === "good" && "text-accent-500")}>{question || reading ? "" : words}</p>
       </div>
 
       {question ? (
-        <section aria-label="Blot asks" className="dark hud font-display absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div role="alert" className="on-scene flex flex-col items-center gap-1 text-center">
+        <section aria-label={t("Blot asks")} className="hud absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-4xl flex-col pb-[env(safe-area-inset-bottom)]">
+          <div role="alert" className="paper paper-ink flex flex-col items-center gap-1 px-6 py-3 text-center">
             <p className={cx("text-balance", question.ask.length > 34 ? "text-title-1-bold" : "text-display-3-bold landscape:max-lg:text-title-1-bold")}>{question.ask}</p>
             {say ? <p className="max-w-xl text-title-3-semibold text-balance">{say}</p> : null}
             <p className="sr-only">{question.options.map(({ text }, i) => `${i + 1}: ${text}`).join(", ")}</p>
           </div>
-          <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-background-tertiary-default">
-            <span ref={time} className="block h-full origin-left rounded-full bg-accent-500 rtl:origin-right" />
+          <div aria-hidden className="h-2 bg-(--ink)">
+            <span ref={time} className="block h-full origin-left bg-(--marigold) rtl:origin-right" />
           </div>
-          <div className="grid gap-2 sm:grid-cols-3 landscape:grid-cols-3">
+          <div className="grid sm:grid-cols-3 landscape:grid-cols-3">
             {question.options.map(({ text }, i) => (
-              <TouchButton
-                key={question.id + i}
-                variant="secondary"
-                disabled={out.includes(i)}
-                onClick={() => answer(i)}
-                className={cx("h-auto min-h-14 bg-background-primary-default py-2 text-title-3-semibold whitespace-normal *:shrink", out.includes(i) && "line-through")}
-              >
-                <Kbd aria-hidden className="me-1 hidden size-6 rounded-md pointer-fine:inline-flex">{i + 1}</Kbd>
-                {text}
-              </TouchButton>
+              <Answer key={question.id + i} n={i + 1} state={out.includes(i) ? "out" : undefined} disabled={out.includes(i)} onClick={() => answer(i)} className="min-h-17">{text}</Answer>
             ))}
           </div>
         </section>
       ) : reading && read ? (
-        <Explained question={read.question} words={[read.hint ?? "Too slow.", read.more].filter(Boolean).join(" ")} onGo={hearts ? () => act(true) : undefined} />
+        <Explained question={read.question} words={[read.hint ?? t("Too slow."), read.more].filter(Boolean).join(" ")} onGo={hearts ? () => act(true) : undefined} />
       ) : (
         <>
-          <div className="dark hud on-scene font-display pointer-events-none absolute inset-x-4 bottom-6 flex items-center justify-center gap-3 text-headline-medium pointer-coarse:hidden">
-            {near?.hint ? <Prompt label={near.label} onPress={act} className="pointer-events-auto" /> : walked ? null : "W A S D walk, Shift runs. Blot hears you run."}
+          <div className="hud on-scene pointer-events-none absolute inset-x-4 bottom-6 flex items-center justify-center gap-3 text-headline-medium pointer-coarse:hidden">
+            {near?.hint ? <Prompt label={t(near.label)} onPress={act} className="pointer-events-auto" /> : walked ? null : t("W A S D walk, Shift runs. Blot hears you run.")}
           </div>
-          <div className="dark hud font-display pointer-events-none absolute end-0 bottom-0 hidden pe-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] select-none pointer-coarse:block">
-            <BigButton label={near?.act && near.label} idle={near?.label ?? "Hide"} onPress={act} className={cx("pointer-events-auto", !near && "invisible")} />
+          <div dir="ltr" className="hud pointer-events-none absolute end-0 bottom-3 hidden select-none pointer-coarse:block">
+            <BigButton label={near?.act && t(near.label)} idle={t(near?.label ?? "Hide")} onPress={act} className={cx("pointer-events-auto", !near && "invisible")} />
           </div>
         </>
       )}
@@ -234,7 +219,7 @@ function Count({ label, full, of, on: On, off: Off, yellow }: { label: string; f
       <span className="sr-only">{label}</span>
       {Array.from({ length: of }, (_, i) => {
         const Icon = i < full ? On : Off;
-        return <Icon key={i} aria-hidden className={cx("size-6", yellow && i < full && "text-accent-500", i >= full && "opacity-60")} />;
+        return <Icon key={i} aria-hidden className={cx("size-6", i < full && (yellow ? "text-accent-500" : "text-(--tomato)"), i >= full && "opacity-60")} />;
       })}
     </span>
   );
@@ -272,8 +257,10 @@ function Result({ world, state, cards, onAgain }: { world: WorldRef; state: Stat
   return (
     <Ended
       ref={panel}
-      title={state.over === "won" ? "The lights are back on" : `Blot got you with ${state.lit} of ${LAMPS} lamps burning`}
-      none="It never got an answer out of you."
+      tone={state.over === "won" ? "marigold" : "ink"}
+      title={state.over === "won" ? t("Lights on") : t("Blot got you")}
+      note={state.over === "won" ? t("All six lamps burn.") : t`${state.lit} of ${LAMPS} lamps were burning.`}
+      none={t("It never got an answer out of you.")}
       tried={state.tried}
       cards={cards}
       onDone={() => world.current?.stop()}

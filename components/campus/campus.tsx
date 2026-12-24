@@ -1,64 +1,139 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { DirectionProvider } from "@/components/foundations/direction/direction";
+import { cx } from "@/utils/cx";
+import { isOn, MICHAEL } from "./calls";
 import { Controls } from "./controls";
-import { Arrival, FloorPlan, Friends } from "./hud";
-import { lesson, START } from "./lesson";
+import { ClassSheet } from "./class-sheet";
+import { Arrival, Menu, MenuButton, StudyButton } from "./hud";
+import { lesson, ourBeats, START } from "./lesson";
 import { LessonPanel } from "./lesson-panel";
-import { FRIENDS, OUTFITS, RIVAL } from "./people";
-import { HandIcon, MicButton, NameTag, RoundButton, VoiceBar } from "./ui";
+import { cleanName } from "./meet";
+import { MovePicker } from "./moves";
+import { isHebrew } from "./questions";
+import { FRIENDS, RIVAL } from "./people";
+import { t } from "./say";
+import { SettingsSheet, useOnPage, useSettings } from "./settings";
+import { Invited, Picker, PileCall, useOpen } from "./together";
+import { HandIcon, MicButton, NameTag, Quick, useKey, VoiceBar } from "./ui";
+import { useClasses, useClassRoom } from "./use-classes";
+import { useFriends, useMe } from "./use-friends";
 import { useFaces, useRoom } from "./use-room";
 import { StopUsing, UsePanel } from "./use-panels";
 import { useVoice } from "./use-voice";
 import type { Kind } from "./things";
-import type { Area } from "./world";
+import type { Area, Ask } from "./world";
+import { AskCard } from "./ask";
 
+const LearnPanel = dynamic(() => import("./learn-panel").then((m) => m.LearnPanel), { ssr: false });
+const NAMES = 7; // over people's heads at once
 const loadBuilding = () => import("./world").then((m) => m.loadWorld());
 
 /** The whole app: the building fills the screen, and everything else floats over it. */
 export function Campus() {
+  const settings = useSettings();
+  useOnPage(settings);
   const host = useRef<HTMLDivElement>(null);
   const tags = useRef<(HTMLElement | null)[]>([]);
   const { room: world, status } = useRoom(host, loadBuilding);
-  const face = useFaces();
+  const [me, change] = useMe();
   const voice = useVoice();
+  const inside = status === "ready" && Boolean(me.name);
+  const here = useFriends(world, inside, me, { talking: voice.talking, muted: voice.status === "connected" && voice.muted });
   const [area, setArea] = useState<Area>("yard");
   const [inLesson, setInLesson] = useState(false);
   const [using, setUsing] = useState<Kind>();
   const [progress, send] = useReducer(lesson, START); // kept here, so standing up doesn't lose it
-  const [outfit, setOutfit] = useState(0);
+  useClassRoom(inside);
+  const { known, classes, place, study } = useClasses();
+  const [learning, setLearning] = useState<{ unit?: string }>(); // the study page
+  const [arrived, setArrived] = useState(false); // you said what you came to learn
+  if (!arrived && known && !classes.length) setArrived(true); // there was nothing to pick from, and a class that is made later doesn't ask
+  const [turn, setTurn] = useState(0); // which lesson of the class
+  const lessons = study?.lessons.length ? study.lessons : undefined;
+  const beats = lessons ? lessons[turn % lessons.length].beats : ourBeats();
+  /** What this lesson is about, to practise. A lesson of your own class can be about more than one part. */
+  const about = lessons && lessons.length === study?.course.units.length ? study.course.units[turn % lessons.length].key : undefined;
+  useEffect(() => send({ learn: beats }), [beats]);
   const [waves, setWaves] = useState(0);
-  const look = OUTFITS[outfit];
-  const friendFaces = FRIENDS.map((f) => face(f.look));
-  // The first people in voice take the seats of the sample friends
-  const friends = FRIENDS.map(({ name }, i) => ({
-    name: voice.peers[i]?.name ?? name,
-    muted: voice.peers[i]?.muted ?? false,
-    talking: voice.peers[i]?.talking ?? false,
-    hand: inLesson && !voice.peers[i] && progress.friend === name,
-  }));
-  const tagged = [...friends, { name: "Michael, AI teacher", muted: false, talking: false }]; // the world counts you as 0, so these start at 1
+  const [heaped, setHeaped] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [moving, setMoving] = useState(false); // choosing a move
+  const moved = useCallback(() => setMoving(false), []);
+  const wave = () => {
+    setMoving(false);
+    setWaves(waves + 1);
+    world.current?.wave();
+  };
+  const picked = useCallback(() => setPicking(false), []);
+  const [open, setOpen] = useState<"menu" | "settings">();
+  const close = useCallback(() => setOpen(undefined), []);
+  const [ask, setAsk] = useState<Ask>(); // something in the room asks you
+  const free = inside && !learning && !using && !heaped && !inLesson;
+  // One that takes the place of the buttons
+  const sheet = !free ? undefined : !arrived && classes.length ? "classes" : open;
+  const call = () => {
+    if (piling) return;
+    setMoving(false);
+    setPicking(!picking);
+  };
+  const piling = useOpen(here.calls.pile, here.now, isOn); // one at a time
+  if (piling && picking) setPicking(false); // or you wouldn't see that it is on you
+  if (piling && moving) setMoving(false);
+  useKey(free && !sheet ? "KeyK" : "", (down) => down && call());
+  // In class the computer's friends raise a hand now and then
+  const mates = here.mates.map((m) => (inLesson && m.id < 0 && progress.friend === FRIENDS[-m.id - 1].name ? { ...m, hand: true } : m));
+  const together = { ...here, mates };
+  const [face, rival] = useFaces([me.look, FRIENDS[RIVAL].look]);
+  const tagged = [...mates, { number: MICHAEL, name: t("Michael, AI teacher"), muted: false, talking: false }];
+
+  // Who doesn't fit in the room doesn't listen in either
+  const full = here.line === "full";
+  const hush = useEffectEvent(() => voice.leave());
+  useEffect(() => {
+    if (full) hush();
+  }, [full]);
 
   useEffect(() => {
-    world.current?.on({ area: setArea, lesson: setInLesson, use: setUsing });
+    world.current?.on({ area: setArea, lesson: setInLesson, use: setUsing, heap: setHeaped, ask: setAsk });
   }, [world, status]);
+
+  // What everybody walking past the class sees on its board
+  const subject = place?.name;
+  useEffect(() => {
+    if (!inLesson) world.current?.setBoard(subject ? [isHebrew(subject) ? "היום:" : "Today:", subject] : [t("Today:"), t("find x")]);
+    world.current?.board.say();
+  }, [world, status, subject, inLesson, settings.lang]);
+
+  // The news on TV and the books on the shelves are about what you learn
+  const topic = study?.topic;
+  useEffect(() => {
+    world.current?.tv.teach(topic);
+    world.current?.pokes.teach(topic);
+  }, [world, status, topic]);
 
   // Layout effects, so the outfit and labels are right before they are first painted
   useLayoutEffect(() => {
-    world.current?.setLook(look);
-  }, [world, status, look]);
+    world.current?.setLook(me.look);
+  }, [world, status, me.look]);
 
   useLayoutEffect(() => {
-    const lift = Array.from({ length: FRIENDS.length + 2 }, () => 0);
+    const lift: number[] = [];
     return world.current?.onLabels(() => {
       if (!world.current || !host.current) return;
       const width = host.current.clientWidth;
       const placed: { x: number; y: number; w: number }[] = [];
+      const heads = tags.current.map((tag, i) => (tag ? world.current!.head(i) : undefined));
+      // In a crowd only the ones next to you, or you'd see nothing but names
+      const near = heads.flatMap((head) => (head?.shown ? [head.far] : [])).sort((a, b) => a - b)[NAMES - 1] ?? Infinity;
       for (const [i, tag] of tags.current.entries()) {
-        if (!tag) continue;
-        const head = world.current.head(i);
-        tag.style.visibility = head.shown ? "visible" : "hidden";
-        if (!head.shown) continue;
+        const head = heads[i];
+        if (!tag || !head) continue;
+        const shown = head.shown && head.far <= near;
+        tag.style.visibility = shown ? "visible" : "hidden";
+        if (!shown) continue;
         const w = tag.offsetWidth;
         const x = Math.max(6, Math.min(width - w - 6, head.x - w / 2));
         const top = Math.max(6, head.y - 24);
@@ -67,28 +142,32 @@ export function Campus() {
         for (const o of placed)
           if (x < o.x + o.w + 4 && o.x < x + w + 4 && Math.abs(y - o.y) < 26) y = o.y - 26;
         placed.push({ x, y, w });
-        lift[i] += (y - top - lift[i]) * 0.2;
+        lift[i] = (lift[i] ?? 0) * 0.8 + (y - top) * 0.2;
         tag.style.transform = `translate(${x}px,${top + lift[i]}px)`;
       }
     });
   }, [world, status]);
 
   return (
+    <DirectionProvider locale={settings.lang}>
     <main className="bg-campus relative h-dvh overflow-hidden">
       <div
         ref={host}
         role="img"
-        aria-label="A school building with a lounge, a classroom, a yard and a basement with an underground railway. Walk with W, A, S and D or the arrow keys. Space jumps, and E does what the button near you says. Drag to look round."
+        inert={Boolean(learning)}
+        aria-label={t("A school building with a lounge, a classroom, a yard and a basement with an underground railway. Walk with W, A, S and D or the arrow keys. Space jumps, and E does what the button near you says. Drag to look round.")}
         className="font-display absolute inset-0"
       />
 
-      {status === "ready" ? (
+      {inside && learning && !using && !heaped ? (
+        <LearnPanel world={world} voice={voice} unit={learning.unit} say={here.say} onDone={() => setLearning(undefined)} />
+      ) : inside ? (
         <>
-          {tagged.map(({ name, muted, talking }, i) => (
+          {sheet ? null : tagged.map(({ number, name, muted, talking }) => (
             <NameTag
-              key={i}
+              key={number}
               ref={(el) => {
-                tags.current[i + 1] = el;
+                tags.current[number] = el;
               }}
               name={name}
               muted={muted}
@@ -96,44 +175,69 @@ export function Campus() {
             />
           ))}
           {using ? (
-            <UsePanel kind={using} world={world} outfits={{ faces: OUTFITS.map(face), worn: outfit, wear: setOutfit, pair: [face(look), friendFaces[RIVAL]] }} />
+            <UsePanel kind={using} world={world} me={me} change={change} faces={[face, rival]} together={together} />
+          ) : sheet === "classes" ? (
+            <ClassSheet world={world} onDone={() => setArrived(true)} />
+          ) : sheet === "menu" ? (
+            <Menu world={world} area={area} together={together} voice={voice} onSettings={() => setOpen("settings")} onDone={close} />
+          ) : sheet ? (
+            <SettingsSheet world={world} onDone={close} />
           ) : (
-            <Controls world={world} lesson={inLesson}>
-              <RoundButton
-                label="Wave"
+            <Controls world={world} lesson={inLesson} heaped={heaped}>
+              <Quick
+                label={t("Moves")}
                 letter="Q"
+                aria-expanded={moving}
                 onClick={() => {
-                  setWaves(waves + 1);
-                  world.current?.wave();
+                  if (heaped || moving) return wave();
+                  setPicking(false);
+                  setMoving(true);
                 }}
               >
                 <HandIcon waves={waves} />
-              </RoundButton>
+              </Quick>
               <MicButton voice={voice} />
             </Controls>
           )}
 
-          <header className="dark hud pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] flex items-start justify-between gap-3 *:pointer-events-auto lg:inset-x-4 lg:top-4">
-            <h1 className="sr-only">Recess</h1>
+          <header className={cx("hud pointer-events-none absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] flex items-start justify-between gap-3 *:pointer-events-auto", inLesson && !using && "landscape:pe-[min(28rem,max(42%,21rem))]")}>
+            <h1 className="sr-only">{t("Recess")}</h1>
             {using ? (
               <StopUsing world={world} voice={voice} />
             ) : inLesson ? (
               <VoiceBar voice={voice} />
-            ) : (
-              <FloorPlan world={world} area={area} faces={friendFaces} />
-            )}
-            <div className="flex flex-col items-end gap-2.5">
-              {using && using !== "board" && using !== "piano" && using !== "lockers" ? null : <Friends friends={friends} faces={friendFaces} onPick={(person) => world.current?.go(person)} />}
-              {using || inLesson ? null : <VoiceBar voice={voice} />}
-            </div>
+            ) : free && !sheet ? (
+              <>
+                <MenuButton real={here.real} onOpen={() => setOpen("menu")} />
+                <div className="flex flex-col items-end gap-1">
+                  <StudyButton onOpen={() => setLearning({})} />
+                  {/* Once it works it is in the menu */}
+                  {voice.status === "connected" && !voice.blocked && !voice.notice ? null : <VoiceBar voice={voice} />}
+                </div>
+              </>
+            ) : null}
           </header>
 
-          {using ? null : inLesson ? (
-            <LessonPanel world={world} voice={voice} state={progress} send={send} onLeave={() => world.current?.go("lounge")} onFly={() => world.current?.use("planes")} />
+          {!using && inLesson ? (
+            <LessonPanel world={world} voice={voice} real={here.real} state={progress} title={place?.name} send={send} onNext={lessons && lessons.length > 1 ? () => setTurn(turn + 1) : undefined} onLearn={() => setLearning({ unit: about })} onLeave={() => world.current?.go("lounge")} onExam={() => world.current?.use("boss")} />
           ) : null}
+
+          {using || inLesson || sheet ? null : moving ? (
+            <MovePicker world={world} look={me.look} onWave={wave} onKatla={piling ? undefined : call} onDone={moved} />
+          ) : ask ? (
+            <AskCard ask={ask} onDone={() => setAsk(undefined)} />
+          ) : picking ? (
+            <Picker together={together} world={world} onDone={picked} />
+          ) : (
+            <>
+              <PileCall together={together} world={world} me={me.look} />
+              {piling ? null : <Invited together={together} world={world} />}
+            </>
+          )}
         </>
       ) : null}
-      <Arrival status={status} />
+      <Arrival status={status} name={me.name} onName={(name) => change((now) => ({ ...now, name: cleanName(name) }))} />
     </main>
+    </DirectionProvider>
   );
 }

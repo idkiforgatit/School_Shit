@@ -1,62 +1,336 @@
 /* Recess additions on top of BoardUI (styles/ stays as BoardUI ships it) */
 
-/* Same plum as the 3D rooms' background, so there is no seam around the canvas */
+/* What is left beside the game, like the strip at a phone's camera */
 .bg-campus {
-  background-color: #4a2536;
+  background-color: #1b1719;
 }
 
-/* Gabarito for what you tap, titles and numbers. Inter for what you read. */
+/* The laptop, and the signs in the 3D rooms */
 .font-display {
-  font-family: var(--font-gabarito), var(--font-inter), sans-serif;
+  font-family: var(--font-gabarito), var(--font-rubik), var(--font-inter), sans-serif;
 }
 
-/* Everything that lies over the 3D world: dark plum, chalk white, and one yellow that only means
-   "you can do this now". Goes on one element together with `dark`, and re-colours BoardUI below it. */
+/* ---------- cut paper ----------
+   All that lies over the 3D school is cut from coloured paper, like a school noticeboard. The colours have jobs:
+   tomato is what you do next, marigold is yours, green is right, pink is a קטלה, white is everything else.
+   Each game has a poster in its own colour and shape. */
+:root {
+  --ink: #1b1719;
+  --white: #f7f7f2;
+  --tomato: #d42d19;
+  --marigold: #ffc31f;
+  --pink: #ff93ba;
+  --sky: #a8dcf2;
+  --blue: #1f4fe0;
+  --green: #0e5a45;
+}
+
+/* Rubik for what you read or work out. It has Hebrew too. */
+.hud,
+.on-scene,
+.hud :is(button, input, textarea, kbd, .font-sans, .font-display) {
+  font-family: var(--font-rubik), var(--font-inter), sans-serif;
+}
+
+/* Karantina shouts: names of games and places, and what a button does. Always capitals, always big. */
+.shout,
+.hud .shout {
+  font-family: var(--font-karantina), var(--font-rubik), sans-serif;
+  font-weight: 700;
+  line-height: 0.82;
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+  /* From the top of the capitals to their feet, so it is really in the middle */
+  text-box: trim-both cap alphabetic;
+}
+@supports not (text-box: trim-both cap alphabetic) {
+  .shout {
+    padding-block-start: 0.13em;
+  }
+}
+.shout.truncate {
+  overflow-x: clip; /* or the ל in קטלה loses its top */
+  overflow-y: visible;
+}
+.shout-xl {
+  font-size: min(42dvh, 34vw, 17rem);
+}
+.shout-lg {
+  font-size: min(24dvh, 25vw, 9.5rem);
+}
+.shout-md {
+  font-size: min(16dvh, 13vw, 5rem);
+}
+.shout-sm {
+  font-size: 2.125rem;
+}
+.shout-xs {
+  font-size: 1.625rem;
+}
+/* What you can do on a study page: all the same size, and three fit side by side on a phone */
+.page-do .shout {
+  font-size: min(2.75rem, 10vw);
+}
+
+/* BoardUI's own parts on paper: fields, switches, keys */
 .hud {
-  --color-background-primary-default: #331a27;
-  --color-background-primary-hover: #472838;
-  --color-background-primary-active: #472838;
-  --color-background-primary-disabled: #331a27;
-  --color-background-secondary-default: #442635;
-  --color-background-secondary-hover: #523142;
-  --color-background-tertiary-default: #523142;
-  --color-background-tertiary-hover: #5f3b4d;
-  --color-background-tertiary-error: #7d2433;
-  --color-foreground-icon-error: #ffd9d4;
-  --color-text-primary: #fff8ea;
-  --color-text-secondary: #dcc8c4;
-  --color-text-tertiary: #b39a9c;
-  --color-text-white: #331a27; /* what is written on the yellow */
-  --color-border-button-default: #6a4657;
-  --color-border-button-hover: #8a6576;
-  --color-separator-border: #523142;
-  --color-kbd-background: #fff8ea;
-  --color-kbd-foreground: #331a27;
-  --color-accent-200: #fbe3a6;
-  --color-accent-300: #f8d580;
-  --color-accent-400: #f8ca62;
-  --color-accent-500: #f5bd40;
-  --color-accent-600: #f5bd40;
-  --color-accent-700: #dda32a;
-  --color-accent-800: #7a5820;
-  --color-accent-900: #64471f;
-  --color-border-focus-ring: #fff8ea;
-  --gradient-button-primary-default: linear-gradient(#f5bd40, #f5bd40);
-  --gradient-button-primary-hover: linear-gradient(#f8ca62, #f8ca62);
-  --gradient-button-primary-active: linear-gradient(#dda32a, #dda32a);
+  --color-background-primary-default: var(--white);
+  --color-background-primary-hover: #e9e8df;
+  --color-background-primary-active: #dedcd1;
+  --color-background-primary-disabled: #dedcd1;
+  --color-background-secondary-default: #e9e8df;
+  --color-background-secondary-hover: #dedcd1;
+  --color-background-tertiary-default: #dedcd1;
+  --color-background-tertiary-hover: #cfccc0;
+  --color-text-primary: var(--ink);
+  --color-text-secondary: #474042;
+  --color-text-tertiary: #655d5f;
+  --color-text-placeholder: #655d5f;
+  --color-text-error-primary: #b0230f;
+  --color-state-success-text: var(--green);
+  --color-text-white: var(--white);
+  --color-foreground-icon-primary: var(--ink);
+  --color-foreground-icon-secondary: #474042;
+  --color-border-button-default: #8d8582;
+  --color-border-button-hover: var(--ink);
+  --color-separator-border: #cfccc0;
+  --color-border-focus-ring: var(--blue);
+  --color-kbd-background: var(--ink);
+  --color-kbd-foreground: var(--white);
+  --color-accent-500: var(--tomato);
+  --color-accent-600: var(--tomato);
+  --color-accent-700: #b0230f;
+  --gradient-button-primary-default: linear-gradient(var(--tomato), var(--tomato));
+  --gradient-button-primary-hover: linear-gradient(#c12a17, #c12a17);
+  --gradient-button-primary-active: linear-gradient(#b0230f, #b0230f);
+}
+
+/* What a class learns can be in Hebrew: every line goes the way its first letter does */
+.hud :is(p, h2, h3, li, span, button, label) {
+  unicode-bidi: plaintext;
+}
+/* ...but in Hebrew an equation still stands on the right, under the rest */
+@layer base {
+  [dir="rtl"] .hud :is(p, h2, h3, li, span, label) {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+}
+/* The dot on a switch, in the colour of the switch */
+.hud {
+  --color-switch-on-chip-start: var(--tomato);
+  --color-switch-on-chip-end: var(--tomato);
 }
 
 /* Words straight on the 3D picture. The dark edge keeps them readable on a white wall. */
 .on-scene {
-  color: #fff8ea;
+  --color-text-primary: var(--white);
+  --color-text-secondary: var(--white);
+  --color-accent-500: var(--marigold);
+  --color-kbd-background: var(--white);
+  --color-kbd-foreground: var(--ink);
+  color: var(--white);
   text-shadow:
-    0 0 2px #331a27,
-    0 0 5px rgb(51 26 39 / 0.75),
-    0 1px 2px #331a27;
+    0 0 2px var(--ink),
+    0 0 5px rgb(27 23 25 / 0.75),
+    0 1px 2px var(--ink);
+}
+.on-scene :is(kbd, .paper) {
+  text-shadow: none;
 }
 
-.on-scene kbd {
-  text-shadow: none;
+.paper-white,
+.paper-marigold,
+.paper-pink,
+.paper-sky {
+  --color-text-primary: var(--ink);
+  --color-text-secondary: color-mix(in srgb, var(--ink) 84%, var(--paper));
+  --color-text-tertiary: color-mix(in srgb, var(--ink) 72%, var(--paper));
+  --color-accent-500: var(--ink);
+  --color-kbd-background: var(--ink);
+  --color-kbd-foreground: var(--white);
+}
+.paper-tomato,
+.paper-blue,
+.paper-green,
+.paper-ink {
+  --color-text-primary: var(--white);
+  --color-text-secondary: color-mix(in srgb, var(--white) 90%, var(--paper));
+  --color-text-tertiary: color-mix(in srgb, var(--white) 86%, var(--paper));
+  --color-accent-500: var(--marigold);
+  --color-kbd-background: var(--white);
+  --color-kbd-foreground: var(--ink);
+}
+.paper-white {
+  --paper: var(--white);
+  --color-accent-500: var(--tomato);
+}
+/* White on white would be gone */
+.paper-white .paper-white {
+  --paper: #dedcd1;
+}
+.paper-marigold {
+  --paper: var(--marigold);
+}
+.paper-pink {
+  --paper: var(--pink);
+}
+.paper-sky {
+  --paper: var(--sky);
+}
+.paper-tomato {
+  --paper: var(--tomato);
+  --color-text-secondary: var(--white);
+  --color-text-tertiary: var(--white);
+}
+.paper-blue {
+  --paper: var(--blue);
+}
+.paper-green {
+  --paper: var(--green);
+}
+.paper-ink {
+  --paper: var(--ink);
+}
+
+/* In a layer, so that Tailwind's own classes can still change them */
+@layer components {
+  .shout {
+    display: block;
+  }
+  .paper {
+    position: relative;
+    color: var(--color-text-primary);
+  }
+}
+.paper {
+  --shade: 0%;
+  --color-background-primary-default: var(--paper);
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+/* The paper itself, so that the scissors don't cut off what sticks out */
+.paper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--paper), var(--ink) var(--shade));
+  clip-path: var(--cut);
+  transition: clip-path 120ms ease-out;
+}
+/* In Hebrew everything is the other way round, also how it is cut */
+.paper:dir(rtl)::before {
+  scale: -1 1;
+}
+/* No two pieces are cut the same. :where, so that a poster's own shape wins. */
+:where(.paper) {
+  --cut: polygon(0 0, 100% 3px, calc(100% - 8px) 100%, 3px calc(100% - 2px));
+}
+:where(.paper:nth-child(3n + 2), li:nth-child(3n + 2) > .paper) {
+  --cut: polygon(8px 2px, 100% 0, calc(100% - 2px) calc(100% - 4px), 0 100%);
+}
+:where(.paper:nth-child(3n + 3), li:nth-child(3n + 3) > .paper) {
+  --cut: polygon(2px 4px, calc(100% - 7px) 0, 100% 100%, 5px calc(100% - 3px));
+}
+button.paper:not(:disabled):hover {
+  --shade: 9%;
+}
+/* It lies flat for a moment */
+button.paper:not(:disabled):active {
+  --shade: 18%;
+  --cut: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+}
+/* The right answer stays green when you can no longer press it */
+button.paper:disabled:not([data-right]) {
+  --paper: #c9c6bb;
+  --color-text-primary: #5d5557;
+  --color-kbd-background: #5d5557;
+  --color-kbd-foreground: #c9c6bb;
+}
+button.paper:focus-visible {
+  outline: 3px solid var(--color-text-primary);
+  outline-offset: -7px;
+  box-shadow: none;
+}
+
+/* A poster lies along the bottom, or beside you when the screen is wide */
+.poster {
+  --cut: polygon(0 28px, 100% 0, 100% 100%, 0 100%);
+  animation: slap 220ms cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+@keyframes slap {
+  from {
+    translate: 0 40px;
+    rotate: 1deg;
+    opacity: 0;
+  }
+}
+@media (orientation: landscape) {
+  .poster {
+    --cut: polygon(8% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  /* The wing of a paper plane */
+  .poster-wing {
+    --cut: polygon(44% 0, 100% 0, 100% 100%, 11% 100%, 0 72%);
+  }
+  /* The mouth of a tunnel */
+  .poster-tunnel {
+    --cut: inset(0 0 0 0 round 26% 0 0 0 / 52% 0 0 0);
+  }
+  /* Out of an exercise book, with its holes */
+  .poster-torn {
+    --cut: polygon(8% 0, 100% 0, 100% 100%, 3% 100%, 6% 84%, 2% 66%, 6% 47%, 3% 29%, 7% 13%);
+  }
+  .poster-torn::before {
+    mask:
+      radial-gradient(circle at 12.5% 18%, transparent 10px, #000 10.5px),
+      radial-gradient(circle at 12.5% 50%, transparent 10px, #000 10.5px),
+      radial-gradient(circle at 12.5% 82%, transparent 10px, #000 10.5px);
+    mask-composite: intersect;
+  }
+  /* Ink that runs */
+  .poster-drip {
+    --cut: polygon(3% 0, 100% 0, 100% 100%, 9% 100%, 7% 93%, 10% 80%, 8% 71%, 2% 66%, 2% 61%, 9% 57%, 7% 44%, 10% 34%, 6% 27%, 0 24%, 0 17%, 7% 13%);
+  }
+  /* The corner of a rink */
+  .poster-rink {
+    --cut: inset(0 0 0 0 round 5.5rem 0 0 5.5rem);
+  }
+  .poster:dir(rtl) {
+    --slap: -60px;
+  }
+  @keyframes slap {
+    from {
+      translate: var(--slap, 60px) 0;
+      rotate: 1.5deg;
+      opacity: 0;
+    }
+  }
+}
+
+/* The way in: a marigold sheet over everything. It is cut back when the school is there, and gone when you are. */
+.arrival {
+  --cut: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+}
+.arrival::before {
+  transition: clip-path 700ms cubic-bezier(0.7, 0, 0.2, 1);
+}
+.arrival[data-open="half"] {
+  --cut: polygon(0 0, 58% 0, 46% 100%, 0 100%);
+}
+.arrival[data-open="all"] {
+  --cut: polygon(0 0, -4% 0, -16% 100%, 0 100%);
+}
+@media (orientation: portrait) {
+  .arrival[data-open="half"] {
+    --cut: polygon(0 0, 100% 0, 100% 56%, 0 66%);
+  }
+  .arrival[data-open="all"] {
+    --cut: polygon(0 0, 100% 0, 100% -16%, 0 -4%);
+  }
 }
 
 /* Ink on the picture when Blot got you: it hides the room for a moment, then runs off */
@@ -112,10 +386,7 @@
   transition-delay: 0ms;
 }
 .mic-slash-gap {
-  stroke: var(--color-background-tertiary-error);
-}
-button:disabled .mic-slash-gap {
-  stroke: var(--color-background-primary-default);
+  stroke: var(--paper);
 }
 
 .hand {
@@ -134,9 +405,12 @@ button:disabled .mic-slash-gap {
 .card-in {
   animation: face-in 200ms ease-out;
 }
-
-.answer-right svg {
-  animation: face-in 200ms ease-out;
+.face {
+  clip-path: polygon(0 4%, 97% 0, 100% 96%, 5% 100%);
+}
+:nth-child(2n) > .face,
+.face:nth-child(2n) {
+  clip-path: polygon(5% 0, 100% 5%, 95% 100%, 0 96%);
 }
 
 .talking-bars {
@@ -190,6 +464,20 @@ button:disabled .mic-slash-gap {
   }
 }
 
+/* What settings.tsx puts on the page */
+html[data-big] {
+  font-size: 115%;
+}
+html[data-calm] :is(*, ::before, ::after) {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+}
+html[data-calm] .ink {
+  animation: ink 1.2s step-end forwards !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ink {
     animation: ink 1.2s step-end forwards;
@@ -202,7 +490,8 @@ button:disabled .mic-slash-gap {
   .hand-wave,
   .face,
   .card-in,
-  .answer-right svg,
+  .poster,
+  .paper::before,
   .talking-bars i,
   .mic-slash {
     animation: none;
@@ -232,6 +521,12 @@ button:disabled .mic-slash-gap {
   --os-stone: #8d8b9c;
   --os-night: #2d3144;
   --os-deep: #1a1c30;
+}
+
+/* Inter has no Hebrew letters */
+.recess-os:lang(he) {
+  --font-sans: var(--font-rubik), sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* BoardUI's dark fields and tiles sit on a dark page. Here they sit in windows, so windows take the page's grey. */

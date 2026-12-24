@@ -1,10 +1,13 @@
 import { memo, type ReactNode, useId } from "react";
+import { useDirection } from "@/components/foundations/direction/direction";
 import { cx } from "@/utils/cx";
+import { later } from "../say";
 import { C } from "./icons";
 
 /**
  * Drawn scenes, 1600 × 1000, cut off at the sides to fit. A phone sees only the middle third, so that has to be worth
- * looking at. Everything is dark on the left, where the names of the apps are.
+ * looking at. Everything is dark on the left, where the names of the apps are. In Hebrew those are on the right, and it is
+ * drawn the other way round.
  */
 
 /** The same "random" number between 0 and 1 for the same n, so a picture never changes. */
@@ -306,22 +309,23 @@ function Space({ id }: { id: string }) {
 }
 
 export const WALLPAPERS: { id: string; name: string; Scene: (props: { id: string }) => ReactNode }[] = [
-  { id: "sunset", name: "Hill school", Scene: Sunset },
-  { id: "lake", name: "Night lake", Scene: Lake },
-  { id: "beach", name: "Beach day", Scene: Beach },
-  { id: "forest", name: "Misty forest", Scene: Forest },
-  { id: "city", name: "City lights", Scene: City },
-  { id: "space", name: "Space", Scene: Space },
+  { id: "sunset", name: later("Hill school"), Scene: Sunset },
+  { id: "lake", name: later("Night lake"), Scene: Lake },
+  { id: "beach", name: later("Beach day"), Scene: Beach },
+  { id: "forest", name: later("Misty forest"), Scene: Forest },
+  { id: "city", name: later("City lights"), Scene: City },
+  { id: "space", name: later("Outer space"), Scene: Space },
 ];
 
 /** Redrawn only when you pick another one. */
 export const Wallpaper = memo(function Wallpaper({ id, picture, className }: { id: string; picture: string; className?: string }) {
   const sky = useId();
+  const turned = useDirection() === "rtl";
   // eslint-disable-next-line @next/next/no-img-element -- the student's own picture, kept in this browser
   if (id === "own" && picture) return <img src={picture} alt="" className={cx("size-full object-cover", className)} />;
   const { Scene } = WALLPAPERS.find((w) => w.id === id) ?? WALLPAPERS[0];
   return (
-    <svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden className={cx("size-full", className)}>
+    <svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden className={cx("size-full", turned && "-scale-x-100", className)}>
       <Scene id={sky} />
     </svg>
   );

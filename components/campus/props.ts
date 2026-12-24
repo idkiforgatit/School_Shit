@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Vec3 } from "./kit";
 import { finishOf, flat, surfaced } from "./surface";
 
-const ZONES = ["lounge", "school", "building", "yard", "town"]; // from the start. under.ts loads its own
+const ZONES = ["lounge", "school", "building", "yard", "town", "pokes"]; // from the start. under.ts loads its own
 
 /** The shape of a prop: what has its picture in the atlas, and what is painted like the rest of the world. */
 type Piece = { atlas?: T.BufferGeometry; paint?: T.BufferGeometry };

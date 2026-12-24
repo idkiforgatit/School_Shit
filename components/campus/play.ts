@@ -4,6 +4,7 @@ import { type Ball, type Block, fly, HARD, helped, HOOP, RADIUS, SOFT, thrown } 
 import { angleTo, type Person, type Vec3 } from "./kit";
 import { edges, TALL, wallSolids } from "./plan";
 import type { Near } from "./player";
+import { later } from "./say";
 import { sounds } from "./sounds";
 import type { Stage } from "./stage";
 import type { Solid, Spot2 } from "./walk";
@@ -19,7 +20,8 @@ export type Score = { streak: number; best: number };
 
 export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Person, onScore: (score?: Score) => void) {
   const blocks: Block[] = [
-    ...[...edges(), ...wallSolids()].map((s) => ({ ...s, y0: 0, y1: TALL })),
+    ...edges().map((s) => ({ ...s, y0: 0, y1: 99 })), // nobody gets it back from out there
+    ...wallSolids().map((s) => ({ ...s, y0: 0, y1: TALL })),
     // ponytail: every piece of furniture counts as this high; give Solid a height if balls on tables start to matter
     ...solids.map((s) => ({ ...s, y0: 0, y1: 0.8 })),
   ];
@@ -38,16 +40,21 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
   let shot = false; // in the air, and not in yet
   let bounced = 0; // half turns of the dribble
   let streak = 0;
-  let best = Number(localStorage.getItem(KEEP)) || 0;
+  let best = 0;
+  try {
+    best = Number(localStorage.getItem(KEEP)) || 0;
+  } catch {
+    // Storage is blocked: you start from nothing
+  }
   const hand = body.group.getObjectByName("handR")!;
   const at = new T.Vector3();
   const spot = new T.Matrix4();
   const axis = new T.Vector3();
-  const lying: Near = { label: "Pick up", at: [0, 0, 0], act: () => ((holding = true), (shot = false), (bounced = 0)) };
+  const lying: Near = { label: later("Pick up"), at: [0, 0, 0], act: () => ((holding = true), (shot = false), (bounced = 0)) };
   const inHand: Near = {
-    label: "Throw",
+    label: later("Throw"),
     at: [0, 0, 0], // `hint` puts it at the bottom of the screen
-    hint: ["hold to aim, let go when the dots turn yellow", "Hold to aim, let go when the dots turn yellow"],
+    hint: [later("hold to aim, let go when the dots turn yellow"), later("Hold to aim, let go when the dots turn yellow")],
   };
 
   /** The throw as it would be now. You throw where you look. */
@@ -98,6 +105,9 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
     /** Call every frame, after people have moved. */
     tick(delta: number, people: Spot2[]) {
       since += delta;
+      // It may have rolled where nobody gets it: once you have left it, it lies at the hoop again
+      const left = (spot: Spot2) => Math.hypot(spot.x - you.at.x, spot.z - you.at.z) > 9;
+      if (!holding && since > 45 && left(ball) && left(START)) ball = { ...START };
       dots.visible = aiming >= 0;
       if (aiming >= 0) {
         aiming += delta;
@@ -145,7 +155,11 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
           shot = false;
           streak++;
           best = Math.max(best, streak);
-          localStorage.setItem(KEEP, String(best));
+          try {
+            localStorage.setItem(KEEP, String(best));
+          } catch {
+            // Only for today, then
+          }
           sounds.net();
           strike(Math.min(24, 5 + streak * 2))(); // one note higher each time
           onScore({ streak, best });

@@ -8,6 +8,7 @@ import { createRoomLight } from "./light";
 import { areaAt, FOOT, type Flight, OLD_FOOT, PLATFORMS, STAIRS, STREET } from "./plan";
 import type { Near } from "./player";
 import { createRide } from "./ride";
+import { later, t } from "./say";
 import { sounds } from "./sounds";
 import type { Stage, View } from "./stage";
 import { shades } from "./surface";
@@ -27,10 +28,10 @@ const ahead = ({ x, z, turn }: { x: number; z: number; turn: number }, far: numb
 const top = (flight: Flight, off = 0): Place => ({ ...ahead(flight, -0.35 - off), turn: flight.turn, pose: "Stand" });
 const away = (place: Place): Place => ({ ...place, turn: place.turn + Math.PI });
 const WAYS: Way[] = [
-  { from: top(STAIRS), to: FOOT, down: true, label: "Basement" },
-  { from: away(FOOT), to: away(top(STAIRS, 0.5)), down: false, label: "Lounge" },
-  { from: top(STREET), to: OLD_FOOT, down: true, label: "Underground" },
-  { from: away(OLD_FOOT), to: away(top(STREET, 0.5)), down: false, label: "Street" },
+  { from: top(STAIRS), to: FOOT, down: true, label: later("Basement") },
+  { from: away(FOOT), to: away(top(STAIRS, 0.5)), down: false, label: later("Lounge") },
+  { from: top(STREET), to: OLD_FOOT, down: true, label: later("Underground") },
+  { from: away(OLD_FOOT), to: away(top(STREET, 0.5)), down: false, label: later("Street") },
 ];
 const isBelow = ({ x, z }: Spot2) => areaAt(x, z) === "basement";
 const isOld = ({ z }: Spot2) => z < -30;
@@ -133,7 +134,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
   let warm: ReturnType<typeof createRoomLight> | undefined;
   let glow: T.Texture | undefined;
   let below = false;
-  let crossing: { way: Way; gone: number; busy: boolean } | undefined;
+  let crossing: { way: Way; gone: number; busy: boolean; hop?: boolean } | undefined;
   let gone = false;
   let ride: ReturnType<typeof createRide> | undefined;
   const fog = () => room.fog as T.FogExp2;
@@ -142,8 +143,10 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
   /** Loads the rooms down there, once. */
   function load() {
     loading ??= (async () => {
-      const [basement, tunnel, { loadProps }] = await Promise.all([import("./basement"), import("./tunnel"), import("./props")]);
-      await loadProps(["basement", "rails"]);
+      const [basement, tunnel, { loadProps, propNames }] = await Promise.all([import("./basement"), import("./tunnel"), import("./props")]);
+      const zones = ["basement", "rails"];
+      await loadProps(zones);
+      if (zones.some((zone) => !propNames(zone).length)) throw new Error("no connection"); // or it stays empty until you reload
       if (gone) throw new Error("left");
       const made = { basement: [basement.createBasement(stage, font), tunnel.createBasementPlatform(font)], street: [tunnel.createOldStation(stage, font)], tunnel };
       for (const part of [...made.basement, ...made.street]) {
@@ -156,7 +159,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       glow = warm.at(new T.Color("#ffcf9a"), 1);
       return (rooms = made);
     })().catch((error) => {
-      loading = undefined; // so the next try loads again
+      setTimeout(() => (loading = undefined), 2000); // so the next try loads again, but not in every frame
       throw error;
     });
     return loading;
@@ -185,6 +188,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
     if (below) {
       fog().color.set(ride ? "#050405" : "#120d0c");
       fog().density = ride ? 0.012 : 0.004;
+      stage.renderer.toneMappingExposure = ride ? 1.4 : 1.9;
       room.environment = glow!;
       room.environmentIntensity = ride ? 0.1 : 0.45;
       for (const { paints, lamps } of isOld(at) ? rooms!.street : rooms!.basement) {
@@ -192,7 +196,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
           if (!envs.has(paint)) envs.set(paint, [paint.envMap, paint.envMapIntensity]);
           Object.assign(paint, { envMap: glow, envMapIntensity: 0.45 });
         }
-        lamps?.forEach(({ at: spot, strength, color = "#ffd9b0" }, i) => {
+        lamps?.forEach(({ at: spot, strength, color = "#ffe8d0" }, i) => {
           const { light } = building.lamps[i];
           light.position.set(...spot);
           light.intensity = strength;
@@ -225,6 +229,8 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
   return {
     load,
     lists,
+    /** Somebody new, who is not hidden with the rest either. */
+    keep: (person: T.Object3D) => void own.add(person),
     /** At the far end of the railway. */
     old: isOld,
     get below() {
@@ -260,6 +266,13 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       crossing ??= { way, gone: 0, busy: false };
       void load().catch(() => {});
     },
+    /** Takes you right there in the dark, without the stairs. */
+    hop(you: Walker["at"], to: Place) {
+      if (crossing) return;
+      crossing = { way: { ...WAYS[0], from: { ...you, pose: "Stand" }, to }, gone: 0.76, busy: false, hop: true };
+      black(true);
+      void load().catch(() => {});
+    },
     /** Every frame while you are on the stairs, instead of walking. Gives what the camera shows then. */
     cross(delta: number, walker: Walker, person: Person): View | undefined {
       if (!crossing) return;
@@ -268,17 +281,17 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       if (!crossing.busy) {
         const before = crossing.gone;
         crossing.gone += delta;
-        const far = crossing.gone * PACE;
+        const far = crossing.hop ? 0 : crossing.gone * PACE;
         const line = ahead(way.from, far);
         const k = Math.min(1, crossing.gone * 5);
         at.x += (line.x - at.x) * k;
         at.z += (line.z - at.z) * k;
         at.turn = way.from.turn;
         at.y = Math.max(0, far - 0.35) * STEEP * (way.down ? -1 : 1);
-        person.pose("Walk", PACE);
+        person.pose(crossing.hop ? "Stand" : "Walk", PACE);
         person.group.position.set(at.x, at.y, at.z);
         person.group.rotation.set(0, at.turn, 0);
-        if (Math.floor(crossing.gone / 0.4) !== Math.floor(before / 0.4)) sounds.step(false);
+        if (!crossing.hop && Math.floor(crossing.gone / 0.4) !== Math.floor(before / 0.4)) sounds.step(false);
         if (crossing.gone > 0.75) black(true);
         if (crossing.gone > 0.8 + DARK) {
           crossing.busy = true;
@@ -287,7 +300,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
             () => way.from, // no connection: you stay where you were
           ).then((to) => {
             if (gone) return;
-            const place = to === way.from ? { ...away(to), ...ahead(to, -0.5) } : to;
+            const place = to === way.from && !crossing?.hop ? { ...away(to), ...ahead(to, -0.5) } : to;
             Object.assign(at, { x: place.x, z: place.z, turn: place.turn, y: 0 });
             walker.sit(place);
             stage.yaw = place.turn - Math.PI;
@@ -308,14 +321,19 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       const { tunnel } = await load();
       black(true);
       await new Promise((ready) => setTimeout(ready, DARK * 1000 + 50));
-      if (gone || !still()) return void black(false);
+      if (gone || !still()) {
+        black(false);
+        return false;
+      }
       this.leave(you); // the last ride, if you go again
       const up = !isOld(you.at);
-      const names: [string, string] = up ? ["Recess", "Old Street"] : ["Old Street", "Recess"];
-      ride = createRide(stage, tunnel.createTunnel(stage, font), building.lamps.map(({ light }) => light), person, blot, { ...more, names, up }, tell);
+      const names: [string, string] = up ? [t("Recess"), t("Old Street")] : [t("Old Street"), t("Recess")];
+      ride = createRide(stage, tunnel.createTunnel(stage, font), building.lamps.map(({ light }) => light), person, blot, { ...more, names }, tell);
       show(you.at);
-      setTimeout(() => black(false), 150);
-      return ride;
+      const mine = ride;
+      await mine.ready;
+      setTimeout(() => black(false), 50);
+      return mine === ride;
     },
     /** Gets you out of the cart: at the other end if you made it. */
     leave(you: Walker) {
@@ -338,7 +356,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
         cutaway(hides, you);
         tick?.(calm ? 0 : seconds, delta);
       }
-      for (const [i, foot] of shades.feet.value.entries()) if (people[i]) foot.set(people[i].x, people[i].z);
+      for (const [i, foot] of shades.feet.value.entries()) foot.set(people[i]?.x ?? 999, people[i]?.z ?? 999); // far away when nobody has it
     },
     dispose() {
       gone = true;

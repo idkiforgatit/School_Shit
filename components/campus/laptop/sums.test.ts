@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+// @ts-expect-error newer than its types here
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-// @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { work, write } from "./sums.ts";
+// The app leaves out the ".ts" that Node needs
+registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\.?\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
+const { carryOn, work, write } = await import("./sums");
 
 const sums = (pairs: Record<string, string>) => {
   for (const [sum, answer] of Object.entries(pairs)) assert.equal(write(work(sum)), answer, sum);
@@ -40,11 +43,32 @@ test("x, for graphs", () => {
   assert.throws(() => work("1 ÷ x", 0), /divide by zero/);
 });
 
+test("sin and the others go on to the next sign", () => {
+  sums({ "sin 30 × 2": "1", "sin −30": "−0.5", "sin(30)^2": "0.25", "sin 900": "0", "cos 60 + 1": "1.5", "1 − 0.9 − 0.1": "0" });
+  assert.equal(work("sin 2x", Math.PI / 4), 1);
+  assert.equal(work("cos 2π", 0), 1);
+  assert.equal(work("sin -x", Math.PI / 2), -1);
+});
+
+test("a sum can carry on from the last answer", () => {
+  const then = (first: string, more: (text: string) => string) => {
+    const value = work(first);
+    const text = write(value);
+    return write(carryOn(more(text), { text, value }));
+  };
+  assert.equal(then("1 ÷ 3", (a) => `${a}×3`), "1");
+  assert.equal(then("√2", (a) => `${a}^2`), "2");
+  assert.equal(then("3 − 7", (a) => `${a}^2`), "16"); // the calculator writes it as (−4)^2
+  assert.equal(then("10^30", (a) => `${a}^2`), "1×10^60");
+  assert.equal(then("1 + 2", (a) => `${a}4`), "34");
+  assert.equal(then("1 ÷ 3", (a) => a), "0.333333333333");
+});
+
 test("mistakes get a plain answer", () => {
   const wrong: Record<string, RegExp> = {
     "": /at the end/, "3 +": /at the end/, "× 3": /before “×”/, "2 3": /before “3”/, "(2 3)": /before “3”/, "2)": /too many/, "()": /before “\)”/,
     "3x + 5": /can't read “x”/, "1,5": /can't read “,”/, "5 ÷ 0": /divide by zero/, "1 ÷ cos(90)": /divide by zero/, "tan(90)": /no answer at 90/,
-    "√(−4)": /square root/, "(−8)^0.5": /no answer/, "9^999": /too big/, "constructor": /can't read “c”/,
+    "1 ÷ (0.1 + 0.2 − 0.3)": /divide by zero/, "√(−4)": /square root/, "(−8)^0.5": /no answer/, "9^999": /too big/, "constructor": /can't read “c”/,
   };
   for (const [sum, message] of Object.entries(wrong)) assert.throws(() => work(sum), message, sum);
 });

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+// @ts-expect-error newer than its types here
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-// @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { answer, dayOf, isDue, nextInLine } from "./leitner.ts";
 import type { Card } from "./leitner";
+// The app leaves out the ".ts" that Node needs
+registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\.?\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
+const { answer, dayOf, isDue, nextInLine } = await import("./leitner");
+const { inWords } = await import("./decks");
 
 const card: Card = { id: "a", front: "x + 7 = 12", back: "x = 5", box: 1, due: 0 };
 
@@ -31,6 +35,15 @@ test("a missed card starts over and comes back in the same round", () => {
 
 test("cards without a front or a back are left out", () => {
   assert.equal(isDue({ ...card, back: " " }, 100), false);
+});
+
+test("our own cards follow the language, and what you wrote in them doesn't", () => {
+  const gold = { ...card, id: "symbol-Au", front: "Au", back: "Gold" };
+  const deck = { id: "symbols", name: "Chemical symbols", cards: [gold, { ...gold, id: "symbol-Ag", back: "shiny" }, { ...gold, id: "mine" }] };
+  const hebrew = inWords(deck, "he");
+  assert.deepEqual([hebrew.name, ...hebrew.cards.map((c) => c.back)], ["סמלים כימיים", "זהב", "shiny", "Gold"]);
+  assert.deepEqual(inWords(hebrew, "en"), deck);
+  assert.equal(inWords({ ...deck, id: "mine" }, "he").name, deck.name);
 });
 
 test("the day changes at midnight where you are", () => {

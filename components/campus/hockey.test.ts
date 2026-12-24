@@ -46,6 +46,22 @@ const many = (how: Parameters<typeof play>[0], games = 24) => {
   return { wins: all.filter((g) => g.won).length / games, seconds: mean("t"), asks: mean("asks"), goals: mean("goals") };
 };
 
+test("a quick hand doesn't jump over the puck, also on a slow phone", () => {
+  let through = 0;
+  for (let i = 0; i < 40; i++) {
+    const game = createHockey(() => question, 0);
+    const at = { x: 0, z: 0.35 + i / 200 }; // where the puck lies
+    Object.assign(game.mallets[0], { x: 0, z: 0.95 });
+    for (let t = 0; t < 8; t++) {
+      if (t < 2) Object.assign(game.puck, { ...at, vx: 0, vz: 0 });
+      const before = game.puck.z;
+      game.tick(1 / 20, { x: 0, z: 0.1 });
+      if (game.mallets[0].z < game.puck.z && before < game.mallets[0].z + 0.5) through++;
+    }
+  }
+  assert.equal(through, 0);
+});
+
 test("knowing wins against a better player, and playing well alone doesn't", () => {
   const [knows, plays] = [many({ good: 0.2, knows: 0.9 }), many({ good: 0.9, knows: 0.33 })];
   if (process.env.SHOW) for (const skill of [0, 0.3, 0.6, 1]) for (const how of [{}, { good: 0.1 }, { knows: 0.6 }, { knows: 0.33 }]) console.log(skill, JSON.stringify(how), JSON.stringify(many({ ...how, skill })));

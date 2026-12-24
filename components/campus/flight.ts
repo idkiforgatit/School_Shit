@@ -32,7 +32,8 @@ const SCRAPS = 48;
 
 export function createFlight(stage: Stage, next: () => Question, skill: number, tell: (news: News) => void) {
   const { room, calm } = stage;
-  const duel = createDuel(next, skill, roofs(stage), { x: LAUNCH.x, y: 4.2, z: LAUNCH.z - 1.5 });
+  const high = roofs(stage);
+  const duel = createDuel(next, skill, high, { x: LAUNCH.x, y: 4.2, z: LAUNCH.z - 1.5 });
   const all = new T.Group();
   const [you, rival] = duel.planes;
 
@@ -177,6 +178,13 @@ export function createFlight(stage: Stage, next: () => Question, skill: number, 
     const k = (speed: number) => 1 - Math.exp(-delta * speed);
     v.set(you.x - way.x * back, you.y - way.y * back * 0.75 + 2, you.z - way.z * back);
     eye.lerp(v, k(9));
+    // No building comes between you and the camera
+    for (let i = 1; i <= 10; i++) {
+      v.set(you.x, you.y, you.z).lerp(eye, i / 10);
+      if (high(v.x, v.z) + 0.4 < v.y) continue;
+      eye.set(you.x, you.y, you.z).lerp(v, (i - 1) / i);
+      break;
+    }
     goal.lerp(v.set(you.x + way.x * 12, you.y + way.y * 12 + 0.6, you.z + way.z * 12), k(12));
     roll += ((calm ? 0 : -you.turning * 0.3) - roll) * k(5);
     shake = Math.max(0, shake - delta * 2);
@@ -189,7 +197,8 @@ export type Flight = ReturnType<typeof createFlight>;
 /* ---------- how high the town is ---------- */
 
 const SPAN = 160; // metres
-const CELLS = 128;
+const CELLS = 256;
+const WING = 3; // cells: so far a plane stays away from a wall
 
 /** Looks down on the world once, so that planes fly over whatever stands there. */
 function roofs({ renderer, room }: Stage) {
@@ -213,6 +222,7 @@ function roofs({ renderer, room }: Stage) {
       }`,
     fragmentShader: "varying float vHigh; void main() { gl_FragColor = vec4(clamp(vHigh / 60.0, 0.0, 1.0), 0.0, 0.0, 1.0); }",
   });
+  room.userData.onlySeen(); // also what is behind you now, or you could fly through it later
   const { overrideMaterial, background } = room;
   Object.assign(room, { overrideMaterial: measure, background: null });
   renderer.setRenderTarget(target);
@@ -225,13 +235,14 @@ function roofs({ renderer, room }: Stage) {
   target.dispose();
   measure.dispose();
 
-  // The highest of a cell and those round it, so that a wing doesn't touch a wall either
-  const high = new Float32Array(CELLS * CELLS);
-  for (let row = 0; row < CELLS; row++)
-    for (let column = 0; column < CELLS; column++)
-      for (const r of [row - 1, row, row + 1])
-        for (const c of [column - 1, column, column + 1])
-          if (r >= 0 && c >= 0 && r < CELLS && c < CELLS) high[row * CELLS + column] = Math.max(high[row * CELLS + column], (pixels[(r * CELLS + c) * 4] / 255) * 60);
+  // The highest of a cell and those round it, so that a wing doesn't touch a wall either: first along the rows, then along the columns
+  let high = Float32Array.from({ length: CELLS * CELLS }, (_, i) => (pixels[i * 4] / 255) * 60);
+  for (const step of [1, CELLS])
+    high = high.map((_, i) => {
+      let top = 0;
+      for (let k = -WING; k <= WING; k++) top = Math.max(top, high[i + k * step] ?? 0);
+      return top;
+    });
   return (x: number, z: number) => {
     const column = Math.floor(((x - MIDDLE.x) / SPAN + 0.5) * CELLS);
     const row = Math.floor((0.5 - (z - MIDDLE.z) / SPAN) * CELLS); // the picture's first row is its lower edge

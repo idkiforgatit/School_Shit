@@ -1,35 +1,48 @@
 "use client";
 
-import { RiArrowLeftLine, RiArrowLeftSLine, RiArrowRightSLine, RiMicLine, RiMicOffLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine } from "@remixicon/react";
 import dynamic from "next/dynamic";
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "@/utils/cx";
 import { BoardPanel } from "./board/panel";
+import { BossPanel } from "./boss-panel";
 import { DuelPanel } from "./duel-panel";
 import { HockeyPanel } from "./hockey-panel";
 import { HuntPanel } from "./hunt-panel";
 import { strike } from "./piano-sound";
 import { RidePanel } from "./ride-panel";
+import { t } from "./say";
 import { isBlack, type Kind, NOTES } from "./things";
-import { atBottom, Face, TouchButton } from "./ui";
+import { atBottom, MicButton, Slab, TouchButton } from "./ui";
+import type { Together } from "./use-friends";
 import { useCover } from "./use-room";
 import type { Voice } from "./use-voice";
+import { type Me, Wardrobe } from "./wardrobe";
 import type { World } from "./world";
 
 type WorldRef = RefObject<World | null>;
 
-type Outfits = { faces: (string | undefined)[]; worn: number; wear: (outfit: number) => void; pair: [you?: string, rival?: string] };
-
 /** What is on screen while you use a thing. */
-export function UsePanel({ kind, world, outfits }: { kind: Kind; world: WorldRef; outfits: Outfits }) {
+export function UsePanel({ kind, world, me, change, faces, together }: {
+  kind: Kind;
+  world: WorldRef;
+  me: Me;
+  change: (to: (me: Me) => Me) => void;
+  /** Yours, and your rival's. */
+  faces: [you?: string, rival?: string];
+  together: Together;
+}) {
   if (kind === "board") return <BoardPanel world={world} />;
   if (kind === "piano") return <PianoPanel world={world} />;
-  if (kind === "lockers") return <LockerPanel world={world} {...outfits} />;
+  if (kind === "lockers") return <Wardrobe world={world} me={me} change={change} />;
   if (kind === "hunt") return <HuntPanel world={world} />;
-  if (kind === "planes") return <DuelPanel world={world} faces={outfits.pair} />;
-  if (kind === "rails") return <RidePanel world={world} />;
-  if (kind === "hockey") return <HockeyPanel world={world} faces={outfits.pair} />;
+  if (kind === "planes") return <DuelPanel world={world} faces={faces} />;
+  if (kind === "rails") return <RidePanel world={world} together={together} me={me} />;
+  if (kind === "boss") return <BossPanel world={world} together={together} me={me} />;
+  if (kind === "hockey") return <HockeyPanel world={world} faces={faces} />;
   if (kind === "arcade") return <ArcadePanel world={world} />;
+  if (kind === "tv") return <TvPanel world={world} />;
+  if (kind === "kitchen") return <KitchenPanel world={world} />;
   return <LaptopPanel world={world} />;
 }
 
@@ -44,48 +57,9 @@ export function StopUsing({ world, voice }: { world: WorldRef; voice: Voice }) {
   }, [world]);
 
   return (
-    <div className="flex gap-2">
-      <TouchButton variant="secondary" leadingIcon={RiArrowLeftLine} onClick={() => world.current?.stop()} className="rounded-full border-0">
-        Done
-      </TouchButton>
-      <TouchButton
-        variant="secondary"
-        iconOnly
-        leadingIcon={voice.muted ? RiMicOffLine : RiMicLine}
-        aria-label={voice.muted ? "Unmute" : "Mute"}
-        disabled={voice.status !== "connected" || voice.busy}
-        onClick={voice.toggle}
-        className={cx("rounded-full border-0", voice.muted && voice.status === "connected" && "bg-background-tertiary-error text-foreground-icon-error")}
-      />
-    </div>
-  );
-}
-
-/* ---------- the lockers ---------- */
-
-/** What you wear. You see it on yourself, in the room. */
-function LockerPanel({ world, faces, worn, wear }: { world: WorldRef } & Outfits) {
-  const panel = useRef<HTMLDivElement>(null);
-  useCover(world, panel);
-  return (
-    <div ref={panel} className={cx(atBottom, "dark hud")}>
-      <div role="group" aria-label="Clothes" className="flex gap-4 pb-3">
-        {faces.map((src, i) => (
-          <button
-            key={i}
-            type="button"
-            aria-label={`Outfit ${i + 1}`}
-            aria-pressed={worn === i}
-            onClick={() => wear(i)}
-            className={cx(
-              "cursor-pointer rounded-full outline-4 outline-transparent focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-4",
-              worn === i ? "outline-accent-500" : "hover:outline-text-primary",
-            )}
-          >
-            <Face src={src} className="size-17" />
-          </button>
-        ))}
-      </div>
+    <div className="flex">
+      <Slab onClick={() => world.current?.stop()} className="ps-5">{t("Done")}</Slab>
+      <MicButton voice={voice} />
     </div>
   );
 }
@@ -151,12 +125,12 @@ function PianoPanel({ world }: { world: WorldRef }) {
     <span
       data-note={note}
       className={cx(
-        "font-display flex items-end justify-center pb-2 text-body-2-medium",
+        "flex items-end justify-center pb-2 text-body-2-medium",
         black
-          ? "dark absolute top-0 end-0 z-10 h-3/5 w-3/5 translate-x-1/2 rounded-b-lg bg-background-primary-default text-text-secondary"
-          : "h-full rounded-b-xl bg-background-primary-default text-text-tertiary shadow-xs",
+          ? "absolute top-0 end-0 z-10 h-3/5 w-3/5 translate-x-1/2 bg-(--ink) text-(--white)"
+          : "h-full bg-(--white) text-(--ink)",
         note === 13 && !high && "max-sm:hidden", // belongs to the other octave
-        down.includes(note) && "hud bg-accent-500 text-text-white",
+        down.includes(note) && "bg-(--marigold) text-(--ink)",
       )}
     >
       <span className="hidden pointer-fine:inline">{PLAY[note]?.letter}</span>
@@ -164,19 +138,19 @@ function PianoPanel({ world }: { world: WorldRef }) {
   );
 
   return (
-    <div ref={panel} className={atBottom}>
-      <div className="flex w-full max-w-3xl items-stretch gap-1.5 rounded-2xl bg-campus p-2">
+    <div ref={panel} dir="ltr" className={atBottom}>
+      <div className="hud paper paper-ink flex w-full max-w-3xl items-stretch gap-1.5 p-3">
         <TouchButton
           variant="secondary"
           iconOnly
           leadingIcon={high ? RiArrowLeftSLine : RiArrowRightSLine}
-          aria-label={high ? "Lower notes" : "Higher notes"}
+          aria-label={high ? t("Lower notes") : t("Higher notes")}
           onClick={() => setHigh(!high)}
-          className="h-auto w-10 shrink-0 sm:hidden"
+          className="h-auto w-10 shrink-0 rounded-none border-0 bg-(--marigold) text-(--ink) shadow-none sm:hidden"
         />
         <div
           role="application"
-          aria-label="Piano keys. Play with the keys A to L, and W, E, T, Y, U, O and P for the black ones."
+          aria-label={t("Piano keys. Play with the keys A to L, and W, E, T, Y, U, O and P for the black ones.")}
           className="flex h-40 flex-1 touch-none gap-0.5 select-none landscape:max-lg:h-28"
           onPointerDown={(e) => {
             if (e.button) return;
@@ -207,6 +181,8 @@ function PianoPanel({ world }: { world: WorldRef }) {
 /* ---------- the laptop ---------- */
 
 const ArcadePanel = dynamic(() => import("./arcade-panel").then((m) => m.ArcadePanel), { ssr: false });
+const TvPanel = dynamic(() => import("./tv-panel").then((m) => m.TvPanel), { ssr: false });
+const KitchenPanel = dynamic(() => import("./kitchen-panel").then((m) => m.KitchenPanel), { ssr: false });
 const Laptop = dynamic(() => import("./laptop/laptop").then((m) => m.Laptop), { ssr: false });
 
 /** Fills a phone. On a bigger screen it is the lid of the laptop, with your friends still above it. */

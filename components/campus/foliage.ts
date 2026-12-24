@@ -411,14 +411,14 @@ export function plant(to: T.Object3D, at: Vec3, scale = 1) {
 
 /** Blades of grass round you. They grow as high as the first colour of `map` says, a picture of the WORLD from above, and not where there is earth or gravel, the other two. */
 export function lawn(to: T.Object3D, map: T.Texture, color: string, few: boolean) {
-  const reach = few ? 7 : 10;
-  const count = few ? 3000 : 4200;
+  const reach = few ? 9 : 12;
+  const count = few ? 5000 : 9000;
   const random = seeded(8);
   const [spots, tips]: number[][] = [[], []];
-  for (let blade = 0; blade < 6; blade++) {
-    const a = blade * 1.05 + random();
-    const [x, z] = [Math.cos(a * 2.3) * 0.045, Math.sin(a * 2.3) * 0.045];
-    const [lean, high, half] = [0.035 + random() * 0.05, 0.75 + random() * 0.5, 0.008];
+  for (let blade = 0; blade < 7; blade++) {
+    const a = blade * 0.9 + random();
+    const [x, z] = [Math.cos(a * 2.3) * 0.07, Math.sin(a * 2.3) * 0.07];
+    const [lean, high, half] = [0.04 + random() * 0.07, 0.7 + random() * 0.6, 0.0105];
     for (const [s, t] of [[-1, 0], [1, 0], [0, 1]]) {
       spots.push(x + Math.cos(a) * half * s + Math.sin(a) * lean * t, high * t, z + Math.sin(a) * half * s - Math.cos(a) * lean * t);
       tips.push(t);
@@ -442,7 +442,7 @@ export function lawn(to: T.Object3D, map: T.Texture, color: string, few: boolean
         float grows = here.r * 1.25 * (1.0 - smoothstep(0.15, 0.5, here.g)) * (1.0 - smoothstep(0.1, 0.4, here.b));
         grows *= 1.0 - smoothstep(${(reach * 0.6).toFixed(1)}, ${reach.toFixed(1)}, distance(at, you.xz));
         float a = offset.z * 6.28;
-        vec3 transformed = vec3(position.x * cos(a) - position.z * sin(a), position.y * grows * (0.09 + 0.08 * fract(offset.z * 7.0)), position.x * sin(a) + position.z * cos(a));
+        vec3 transformed = vec3(position.x * cos(a) - position.z * sin(a), position.y * grows * (0.1 + 0.13 * fract(offset.z * 7.0)), position.x * sin(a) + position.z * cos(a));
         if (grows < 0.08 || at.y < -30.5) transformed = vec3(0.0, -9.0, 0.0);
         transformed.xz += at + tip * grows * vec2(sin(wind * 1.4 + at.x * 0.7 + at.y * 0.4), cos(wind * 1.1 + at.y * 0.8)) * 0.018;
         vBlade = mix(vec3(0.62, 0.72, 0.5), vec3(1.25, 1.22, 0.95), tip) * (0.82 + 0.36 * fract(offset.z * 31.0));`);

@@ -9,10 +9,14 @@ import { prop } from "./props";
 import type { Stage } from "./stage";
 import { finishOf, read, surfaced } from "./surface";
 import type { Solid } from "./walk";
+import { isHebrew } from "./questions";
+import { later, t } from "./say";
 
-export type Look = "brick" | "rock" | "cavern" | "pipes";
-/** What lies on the line: a block shuts a track, a light is a paper lantern to collect. */
-export type Item = { at: number; lane: 0 | 1 | 2; kind: "block" | "light"; gone?: boolean };
+export type Look = "brick" | "rock" | "cavern" | "pipes" | "crystal" | "lava";
+/** What is on the line: a block shuts a track, a light is a paper lantern to collect, a train comes towards you and meets you at `at`. */
+export type Item = { at: number; lane: 0 | 1 | 2; kind: "block" | "light" | "train"; gone?: boolean };
+/** Where the tracks are missing: from `at` on, `long` metres. */
+export type Jump = { at: number; long: number };
 
 const STEP = 6; // how long a piece of tunnel is
 const BEHIND = 7; // pieces that you see in the mirror
@@ -43,7 +47,182 @@ const VAULT = arc(0, SPRING, 3.8, 2.55, Math.PI, 0, 22);
 /** The doorways of a gate: half their width, and where they become round. */
 const DOOR = { half: 0.85, spring: 1.55 };
 
-/* ---------- light and bends, in the materials ---------- */
+/* ---------- the course of the line ---------- */
+
+const EACH = 1.5; // metres from one station of the course to the next
+const COLUMNS = 124; // stations that the graphics card knows
+const AFTER = 48; // metres of it behind the cart
+const BEFORE = 72; // metres of it before the first station
+const RAMP = { long: 4.5, high: 0.4 }; // up to where the tracks are missing
+const { smoothstep, lerp } = T.MathUtils;
+
+/** From 0 to 1, as the heading of a curve goes that begins and ends softly. It is never steeper than 4/3. */
+const swing = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.25 ? (8 / 3) * t * t : t < 0.75 ? (4 / 3) * (t - 0.125) : 1 - (8 / 3) * (1 - t) ** 2);
+
+/**
+ * Where the line really goes: how it turns, climbs and dives, how its tracks lean, and the ramps before the gaps. Everything else thinks that
+ * it is straight. The frame is that of the cart, so what is at the cart stays where it is.
+ */
+function createCourse(calm: boolean) {
+  const table = new Float32Array(COLUMNS * 12);
+  const picture = (data: Float32Array<ArrayBuffer>) => {
+    const texture = new T.DataTexture(data, COLUMNS, 3, T.RGBAFormat, T.FloatType);
+    texture.needsUpdate = true;
+    return texture;
+  };
+  const bent = picture(table);
+  const level = new Float32Array(COLUMNS * 12);
+  for (let i = 0; i < COLUMNS; i++) {
+    level[i * 4 + 2] = -i * EACH;
+    level[(COLUMNS + i) * 4] = level[(COLUMNS * 2 + i) * 4 + 1] = 1;
+  }
+  const straight = picture(level); // for the mirror
+  const map = { value: bent };
+  const stand = { value: new T.Vector4() };
+  let count = COLUMNS;
+  let [turn, climb, lift, x, y, z] = Array.from({ length: 6 }, () => new Float32Array(COLUMNS));
+  let gaps: Jump[] = [];
+  /** How high the tracks are over their bed: they rise before a gap, and come down again behind it. */
+  const ramp = (at: number) => {
+    for (const { at: from, long } of gaps) {
+      const t = 1 - Math.max(from - at, at - from - long, 0) / RAMP.long;
+      if (t > 0) return RAMP.high * t * t;
+    }
+    return 0;
+  };
+  const read = (list: Float32Array, at: number) => {
+    const k = T.MathUtils.clamp((at + BEFORE) / EACH, 0, count - 1.001);
+    return lerp(list[Math.floor(k)], list[Math.floor(k) + 1], k % 1);
+  };
+  /** How much it curves on the next metres. */
+  const curve = (list: Float32Array, at: number, long = 9) => (read(list, at + long) - read(list, at)) / long;
+
+  /**
+   * `still` are the parts where it is straight and level, because you read an answer there or jump. `blocked` is what must be seen in time:
+   * before it the line curves less.
+   */
+  function plan(long: number, still: [from: number, till: number][], jumps: Jump[], blocked: number[]) {
+    count = Math.ceil((long + BEFORE + 170) / EACH);
+    [turn, climb, lift, x, y, z] = Array.from({ length: 6 }, () => new Float32Array(count));
+    const bow = (list: Float32Array, from: number, till: number, by: number) => {
+      for (let i = Math.max(0, Math.floor((from + BEFORE) / EACH)); i < count; i++) list[i] += by * swing((i * EACH - BEFORE - from) / (till - from)) * (calm ? 0.4 : 1);
+    };
+    const sees = (from: number, till: number) => !blocked.some((at) => at > from && at < till);
+    const free: [number, number][] = [];
+    let open = -BEFORE;
+    for (const [from, till] of still.toSorted((a, b) => a[0] - b[0])) {
+      if (from > open) free.push([open, from]);
+      open = Math.max(open, till);
+    }
+    let [ups, sides] = [0, 0];
+    for (const [from, till] of free) {
+      // Down and up: a plunge, or over a hump. The crest is what you can't see over
+      const crest = (a: number, b: number, by: number) => {
+        const k = sees(a - 2, b + 24) ? 1 : 0.5;
+        bow(climb, a, b, -by * k);
+        return k;
+      };
+      let rest = till - from;
+      for (let a = from; rest >= 38; ) {
+        const long = rest > 96 ? 48 : rest > 62 ? rest / 2 : rest;
+        if (ups++ % 3 === 1 && long > 44) {
+          bow(climb, a, a + 13, 0.3);
+          const k = crest(a + 11, a + long - 15, 0.74);
+          bow(climb, a + long - 16, a + long, 0.74 * k - 0.3);
+        } else {
+          const k = crest(a, a + long * 0.48, 0.56);
+          bow(climb, a + long * 0.48, a + long, 0.56 * k);
+        }
+        a += long;
+        rest -= long;
+      }
+      // Left and right, in curves of their own length
+      const curves = Math.floor((till - from) / 44);
+      for (let i = 0; i < curves; i++) {
+        const long = (till - from) / curves;
+        const a = from + i * long;
+        const round = sees(a, a + long + 12) ? 46 : 70; // metres
+        bow(turn, a, a + long, ((sides++ % 2 ? -1 : 1) * 0.75 * long) / round);
+      }
+    }
+    gaps = jumps;
+    for (let i = 0; i < count; i++) lift[i] = ramp(i * EACH - BEFORE);
+    for (let i = 1; i < count; i++) {
+      const [a, b] = [(turn[i] + turn[i - 1]) / 2, (climb[i] + climb[i - 1]) / 2];
+      x[i] = x[i - 1] + EACH * Math.sin(a) * Math.cos(b);
+      y[i] = y[i - 1] + EACH * Math.sin(b);
+      z[i] = z[i - 1] - EACH * Math.cos(a) * Math.cos(b);
+    }
+  }
+
+  /** Works out what is to be seen from here. */
+  function set(at: number) {
+    const first = T.MathUtils.clamp(Math.floor((at - AFTER + BEFORE) / EACH), 0, count - COLUMNS);
+    stand.value.w = first * EACH - BEFORE;
+    const [a, b] = [read(turn, at), read(climb, at)];
+    const [x0, y0, z0] = [read(x, at), read(y, at), read(z, at)];
+    const [sa, ca, sb, cb] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b)];
+    const put = (row: number, i: number, px: number, py: number, pz: number, w: number) => {
+      const n = (row * COLUMNS + i) * 4;
+      table[n] = px * ca + pz * sa;
+      table[n + 1] = -px * sa * sb + py * cb + pz * ca * sb;
+      table[n + 2] = -px * sa * cb - py * sb + pz * ca * cb;
+      table[n + 3] = w;
+    };
+    for (let i = 0; i < COLUMNS; i++) {
+      const n = first + i;
+      const [st, ct, sc, cc] = [Math.sin(turn[n]), Math.cos(turn[n]), Math.sin(climb[n]), Math.cos(climb[n])];
+      const bend = n > 1 && n < count - 2 ? (turn[n + 2] - turn[n - 2]) / EACH / 4 : 0;
+      put(0, i, x[n] - x0, y[n] - y0, z[n] - z0, bend * 8.5);
+      table[i * 4 + 2] += stand.value.w - at;
+      put(1, i, ct, 0, st, lift[n]);
+      put(2, i, -st * sc, cc, ct * sc, 0);
+    }
+    bent.needsUpdate = true;
+  }
+
+  const spot = new T.Vector3();
+  const axes = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+  return {
+    map,
+    stand,
+    plan,
+    set,
+    /** Straight, for the mirror: whoever is behind you is looked for on a straight line. */
+    level(on: boolean) {
+      map.value = on ? straight : bent;
+    },
+    /** Which way it curves on the next metres, to the right and up. */
+    bend: (at: number): [number, number] => [curve(turn, at), curve(climb, at)],
+    ramp,
+    /** What moves a stiff thing that stands on the straight tracks at `at` to where the line really goes. */
+    carry(at: number, to: T.Matrix4) {
+      if (map.value === straight) return to.identity();
+      // Beyond what is worked out it goes straight on
+      const k = T.MathUtils.clamp((at - stand.value.w) / EACH, 0, COLUMNS - 1.001);
+      const i = Math.floor(k);
+      at = stand.value.w + k * EACH;
+      const at3 = (row: number, c: number) => lerp(table[(row * COLUMNS + i) * 4 + c], table[(row * COLUMNS + i + 1) * 4 + c], k - i);
+      const [right, up, back] = axes;
+      right.set(at3(1, 0), at3(1, 1), at3(1, 2)).normalize();
+      up.set(at3(2, 0), at3(2, 1), at3(2, 2)).normalize();
+      back.crossVectors(right, up);
+      const lean = at3(0, 3);
+      spot.copy(right);
+      right.multiplyScalar(Math.cos(lean)).addScaledVector(up, -Math.sin(lean));
+      up.multiplyScalar(Math.cos(lean)).addScaledVector(spot, Math.sin(lean));
+      to.makeBasis(right, up, back);
+      spot.set(at3(0, 0), at3(0, 1), at3(0, 2) - stand.value.w).addScaledVector(back, at);
+      return to.setPosition(spot);
+    },
+    dispose() {
+      bent.dispose();
+      straight.dispose();
+    },
+  };
+}
+
+/* ---------- light, in the materials ---------- */
 
 /**
  * One row of lamps along z: x and y of all of them, z of one, and how far to the next; and what they give. `round` is what the walls throw
@@ -52,34 +231,75 @@ const DOOR = { half: 0.85, spring: 1.55 };
 type Row = { lamps: T.Vector4; color: T.Color; haze: T.Color; round: T.Vector4 };
 type Way = ReturnType<typeof createWay>;
 
-const BEND = `
-  vFar = -mvPosition.z;
-  gl_Position = projectionMatrix * (mvPosition + vec4(bend * pow(max(0.0, vFar - 9.0), 2.0), 0.0, 0.0));`;
+/**
+ * Everything is built straight, and put where the line really goes by the graphics card: `course` has the line for every metre and a half,
+ * from `stand.w` metres on. What has a `stuck` of 1 leans with the tracks, with -1 it never does; else what is near them does: 0 in a tunnel,
+ * 0.5 on a trestle.
+ */
+const FOLLOW = `
+  uniform sampler2D course;
+  uniform vec4 stand;
+  varying float vFar;
+  vec3 follow(vec3 spot, float stuck) {
+    vec3 p = spot - stand.xyz;
+    float k = (-p.z - stand.w) / ${EACH.toFixed(2)};
+    int i = int(clamp(floor(k), 0.0, ${COLUMNS.toFixed(1)} - 2.0));
+    float t = k - float(i);
+    vec4 middle = mix(texelFetch(course, ivec2(i, 0), 0), texelFetch(course, ivec2(i + 1, 0), 0), t);
+    vec4 right = mix(texelFetch(course, ivec2(i, 1), 0), texelFetch(course, ivec2(i + 1, 1), 0), t);
+    vec4 up = mix(texelFetch(course, ivec2(i, 2), 0), texelFetch(course, ivec2(i + 1, 2), 0), t);
+    float edge = 3.1 + 2.6 * stuck; // half on the ground there is a bank beside the tracks, a trestle leans as a whole
+    float on = stuck < 0.0 ? 0.0 : stuck > 0.9 ? 1.0 : (1.0 - smoothstep(edge, edge + 0.6, abs(p.x))) * (1.0 - smoothstep(1.7, 3.0, p.y)) * smoothstep(-8.0, -1.0, p.y);
+    float lean = middle.w * on;
+    vec2 q = vec2(p.x * cos(lean) + p.y * sin(lean), p.y * cos(lean) - p.x * sin(lean));
+    if (stuck < 0.9) q.y += right.w * on;
+    return stand.xyz + middle.xyz - vec3(0.0, 0.0, stand.w) + right.xyz * q.x + up.xyz * q.y;
+  }`;
+/** For shaders of their own: `world` is where a corner is on the straight line. */
+const PLACE = (world: string, stuck = "-1.0") => `
+  vFar = -(viewMatrix * vec4(${world}, 1.0)).z;
+  gl_Position = projectionMatrix * viewMatrix * vec4(follow(${world}, ${stuck}), 1.0);`;
+/** What the camera flies through is gone before it gets there: from 1 to 0 on the last metres. */
+const CLEAR = "smoothstep(2.4, 4.4, vFar)";
 const FADE = `(1.0 - smoothstep(fade.x, fade.y, vFar))`;
 
 /**
- * What all materials of the ride share. Everything is built straight, and bent behind the ninth metre from the camera; light is worked
- * out as if it were straight. The nearest lamps are real lights, all others are added up in the shader.
+ * What all materials of the ride share. Light is worked out as if the line were straight. The nearest lamps are real lights, all others are
+ * added up in the shader.
  */
-function createWay(light: boolean) {
+function createWay(light: boolean, course: ReturnType<typeof createCourse>) {
   /** Where it goes dark, and where nothing is left. */
   const fade = { value: light ? new T.Vector2(66, 96) : new T.Vector2(92, 126) };
-  const shared = { fade, bend: { value: new T.Vector2() }, taken: { value: new T.Vector2(1, 0) }, origin: { value: new T.Vector3() } };
+  const { stand } = course;
+  /** `beam` is the lamps of a train that comes towards you: where, and how strong. */
+  const shared = { fade, course: course.map, stand, taken: { value: new T.Vector2(1, 0) }, origin: { value: new T.Vector3() }, beam: { value: new T.Vector4() }, ahead: { value: new T.Vector3() } };
   return {
     ...shared,
-    /** Makes a material of this world follow the line. With a `row` it is lit by those lamps. */
-    bent<M extends T.Material>(material: M, row?: Row) {
+    /** Makes a material of this world follow the line. With a `row` it is lit by those lamps. What `hangs` over the tracks makes way for the camera. */
+    bent<M extends T.Material>(material: M, row?: Row, stuck = 0, hangs = false) {
       const { onBeforeCompile, customProgramCacheKey } = material;
-      material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)} bent ${Boolean(row)} ${Boolean(material.userData.like)}`;
+      material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)} bent ${Boolean(row)} ${stuck} ${hangs} ${Boolean(material.userData.like)}`;
       material.onBeforeCompile = (shader, renderer) => {
         onBeforeCompile.call(material, shader, renderer);
         Object.assign(shader.uniforms, shared);
         shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nuniform vec2 bend;\nvarying float vFar;")
-          .replace("#include <project_vertex>", `#include <project_vertex>${BEND}`);
+          .replace("#include <common>", `#include <common>\n${FOLLOW}`)
+          .replace("#include <project_vertex>", `#include <project_vertex>
+            vec4 straight = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+              straight = instanceMatrix * straight;
+            #endif
+            straight = modelMatrix * straight;
+            ${PLACE("straight.xyz", stuck.toFixed(1))}`);
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", "#include <common>\nuniform vec2 fade;\nvarying float vFar;")
           .replace("#include <tonemapping_fragment>", `gl_FragColor.rgb *= ${FADE};\n#include <tonemapping_fragment>`);
+        if (hangs) {
+          shader.vertexShader = shader.vertexShader.replace("varying float vFar;", "varying float vFar;\nvarying vec2 vOver;").replace("vFar = -", "vOver = straight.xy - stand.xy;\nvFar = -");
+          shader.fragmentShader = shader.fragmentShader.replace("varying float vFar;", "varying float vFar;\nvarying vec2 vOver;").replace("#include <clipping_planes_fragment>", `
+            if (vFar < 4.4 && abs(vOver.x) < 3.4 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) > max(${CLEAR}, smoothstep(1.9, 0.9, vOver.y))) discard;
+            #include <clipping_planes_fragment>`);
+        }
         if (!row) return;
         // Soot and lime that ran down the walls, and puddles between the tracks
         if (!material.userData.like)
@@ -100,7 +320,7 @@ function createWay(light: boolean) {
             .replace("normal = normalize(normal + along", "slope *= 1.0 - puddle;\nnormal = normalize(normal + along");
         Object.assign(shader.uniforms, { lamps: { value: row.lamps }, lampColor: { value: row.color }, haze: { value: row.haze }, round: { value: row.round } });
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform vec2 taken;\nuniform vec3 origin;\nuniform vec4 lamps;\nuniform vec3 lampColor;\nuniform vec3 haze;\nuniform vec4 round;")
+          .replace("#include <common>", "#include <common>\nuniform vec2 taken;\nuniform vec3 origin;\nuniform vec4 lamps;\nuniform vec4 beam;\nuniform vec3 ahead;\nuniform vec3 lampColor;\nuniform vec3 haze;\nuniform vec4 round;")
           .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
             {
             float spot = (vWorld.z - origin.z - lamps.z) / lamps.w;
@@ -115,8 +335,36 @@ function createWay(light: boolean) {
               lamp.visible = true;
               RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
             }
+            if (beam.w > 0.0) {
+              vec3 from = vWorld - origin - beam.xyz;
+              float away = length(from);
+              IncidentLight lamp;
+              lamp.color = vec3(1.0, 0.86, 0.62) * beam.w * smoothstep(0.55, 0.96, from.z / away) * pow2(saturate(1.0 - pow4(away / 46.0))) / (4.0 + away * away * 0.35);
+              lamp.direction = normalize((viewMatrix * vec4(-from, 0.0)).xyz);
+              lamp.visible = true;
+              RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+            }
+            // The headlamp of your cart
+            vec3 lit = vWorld - origin - ahead;
+            float reach = length(lit);
+            reflectedLight.directDiffuse += material.diffuseContribution * vec3(1.0, 0.8, 0.52) * saturate(dot(inverseTransformDirection(geometryNormal, viewMatrix), -lit / reach) + 0.12)
+              * smoothstep(0.86, 0.985, -lit.z / reach) * smoothstep(42.0, 8.0, reach) * 26.0 / (30.0 + reach * reach);
             float close = abs(fract(spot) - 0.5) * 2.0;
-            float some = mix(mix(0.35, 1.0, close * close), 0.35 + 0.65 * smoothstep(-4.0, 8.0, vWorld.y), round.w);
+            float high = vWorld.y - origin.y;
+            float some = mix(0.35, 1.0, close * close);
+            if (round.w > 0.0) some = 0.35 + 0.65 * smoothstep(-4.0, 8.0, high);
+            if (round.w < 0.0) {
+              // From the river, that lies in the middle
+              vec3 river = normalize(vec3((origin.x - vWorld.x) * 0.8, -7.0 - high, 0.0) + 1e-3);
+              float side = dot(inverseTransformDirection(geometryNormal, viewMatrix), river);
+              some = (0.3 + 2.8 * pow(smoothstep(15.0, -7.0, high), 1.8)) * (0.18 + 0.82 * smoothstep(-0.3, 1.0, side));
+            }
+            ${material.userData.like ? "" : `if (round.w < 0.0 && vSurface.z < 11.5) {
+              // Cracks in the rock, where it still glows
+              float seam = abs(texture(surfaceColor, vec3(vWorld.zy * 0.13 + vWorld.x * 0.05, ${STAINS})).g - 0.5);
+              float some = smoothstep(0.5, 0.62, texture(surfaceColor, vec3(vWorld.zy * 0.021, ${STAINS})).g) * smoothstep(1.0, -5.0, high) * step(5.5, abs(vWorld.x - origin.x));
+              reflectedLight.indirectDiffuse += vec3(1.0, 0.2, 0.025) * (smoothstep(0.012, 0.0, seam) * 1.6 + smoothstep(0.07, 0.0, seam) * 0.1) * some;
+            }`}
             reflectedLight.indirectDiffuse += material.diffuseContribution * round.rgb * some * (0.45 + 0.55 * abs(geometryNormal.z));
             }`)
           .replace("gl_FragColor.rgb *=", "gl_FragColor.rgb = mix(haze, gl_FragColor.rgb, exp(-vFar * 0.017));\ngl_FragColor.rgb *=");
@@ -195,6 +443,11 @@ const shapeOf = (line: Line) => new T.Shape(line.map(([x, y]) => new T.Vector2(x
 /** Its sides only face inwards when it turns left, and all lines here turn right. */
 const holeOf = (line: Line, by = 0) => new T.Path(line.map(([x, y]) => new T.Vector2(x + by, y)).reverse());
 
+const hash = (i: number) => {
+  const k = Math.sin(i * 127.1 + 11.7) * 43758.5453;
+  return k - Math.floor(k);
+};
+
 type Shade = (x: number, y: number, z: number) => number;
 /**
  * Builds something and gives it back as few meshes: one for its paints, and one for each set of props in it.
@@ -213,16 +466,49 @@ function cooked(paint: T.Material, build: (to: T.Group) => void, shade?: Shade) 
         color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
       }
     }
-    mesh.geometry = mergeVertices(mesh.geometry, 1e-3);
+    mesh.geometry = mergeVertices(sliced(mesh.geometry), 1e-3);
   }
   return meshes;
 }
 
+/** Cuts what is long along z, so that it can bend. An edge is always cut in its middle, so nothing opens between two triangles. */
+function sliced(from: T.BufferGeometry, most = 1.6) {
+  const { index, attributes: { position } } = from;
+  const corner = (i: number) => (index ? index.getX(i) : i);
+  const total = (index ?? position).count;
+  let long = 0;
+  for (let i = 0; i < total; i++) long = Math.max(long, Math.abs(position.getZ(corner(i)) - position.getZ(corner(i % 3 === 2 ? i - 2 : i + 1))));
+  if (long <= most) return from;
+  const parts = Object.entries(from.attributes).map(([name, { array, itemSize, normalized }]) => ({ name, array, size: itemSize, normalized }));
+  const z = parts.slice(0, parts.findIndex(({ name }) => name === "position")).reduce((sum, { size }) => sum + size, 2);
+  const out: number[][] = [];
+  const cut = (a: number[], b: number[], c: number[]) => {
+    const [ab, bc, ca] = [Math.abs(a[z] - b[z]), Math.abs(b[z] - c[z]), Math.abs(c[z] - a[z])];
+    if (Math.max(ab, bc, ca) <= most) return void out.push(a, b, c);
+    if (bc > ab && bc >= ca) return cut(b, c, a);
+    if (ca > ab) return cut(c, a, b);
+    const middle = a.map((value, i) => (value + b[i]) / 2);
+    cut(a, middle, c);
+    cut(middle, b, c);
+  };
+  const take = (i: number) => parts.flatMap(({ array, size }) => Array.from(array.slice(corner(i) * size, (corner(i) + 1) * size)));
+  for (let i = 0; i < total; i += 3) cut(take(i), take(i + 1), take(i + 2));
+  const cutUp = new T.BufferGeometry();
+  let at = 0;
+  for (const { name, array, size, normalized } of parts) {
+    const list = new (array.constructor as Float32ArrayConstructor)(out.length * size);
+    for (const [i, values] of out.entries()) for (let k = 0; k < size; k++) list[i * size + k] = values[at + k];
+    cutUp.setAttribute(name, new T.BufferAttribute(list, size, normalized));
+    at += size;
+  }
+  return cutUp;
+}
+
 /** Soot under the vault, damp at the foot of the walls. */
 const sooty: Shade = (x, y) => {
-  const up = T.MathUtils.smoothstep(y, 2.2, 4.4);
-  const down = 1 - T.MathUtils.smoothstep(y, -0.2, 0.9);
-  return y < -0.05 && Math.abs(x) < 3.6 ? 1 : 1 - 0.55 * up - 0.4 * down * T.MathUtils.smoothstep(Math.abs(x), 2.9, 3.7);
+  const up = smoothstep(y, 2.2, 4.4);
+  const down = 1 - smoothstep(y, -0.2, 0.9);
+  return y < -0.05 && Math.abs(x) < 3.6 ? 1 : 1 - 0.55 * up - 0.4 * down * smoothstep(Math.abs(x), 2.9, 3.7);
 };
 
 /** Three tracks, 6 m of them. `near` has what you only see close up. */
@@ -270,13 +556,21 @@ function stones(to: T.Object3D, random: () => number) {
 
 /* ---------- the looks ---------- */
 
-type Style = { lamp: [x: number, y: number]; bulb: Vec3; color: string; strength: number; haze: string; round: string };
-/** Where the lamps hang, 12 m apart, how large their bulbs are, and what the air and the walls make of their light. */
+type Style = { lamp: [x: number, y: number]; bulb: Vec3; color: string; strength: number; haze: string; round: string; from?: number };
+/** Where the lamps hang, 12 m apart, how large their bulbs are, and what the air and the walls make of their light. In a cave more light comes `from` the roof, or from below. */
 const STYLES: Record<Look, Style> = {
   brick: { lamp: [0, 3.55], bulb: [0.055, 0.075, 0.055], color: "#ffc78e", strength: 30, haze: "#1a130d", round: "#574432" },
   rock: { lamp: [1.25, 3.5], bulb: [0.04, 0.07, 0.04], color: "#ffc084", strength: 24, haze: "#15110d", round: "#483c30" },
   pipes: { lamp: [0, 3.52], bulb: [0.05, 0.05, 0.5], color: "#d8f0d0", strength: 30, haze: "#0e1512", round: "#35443a" },
-  cavern: { lamp: [-3.45, 1.45], bulb: [0.04, 0.07, 0.04], color: "#ffb066", strength: 11, haze: "#0a3038", round: "#2f8794" },
+  cavern: { lamp: [-3.45, 1.45], bulb: [0.04, 0.07, 0.04], color: "#ffb066", strength: 11, haze: "#0a3038", round: "#2f8794", from: 1 },
+  crystal: { lamp: [-3.45, 1.45], bulb: [0.04, 0.07, 0.04], color: "#e4e9ff", strength: 25, haze: "#120f20", round: "#544d78", from: 1 },
+  lava: { lamp: [3.45, 1.45], bulb: [0.04, 0.07, 0.04], color: "#ffb066", strength: 15, haze: "#1d0b05", round: "#ff8a45", from: -1 },
+};
+/** The looks where the tracks stand on a trestle in the open: half of how wide the cave is, how high, and where its foot is. */
+const CAVES: Partial<Record<Look, { half: number; high: number; foot: number }>> = {
+  cavern: { half: 17, high: 15.5, foot: -5 }, // the water
+  crystal: { half: 10.5, high: 12.5, foot: -6.5 },
+  lava: { half: 20, high: 18, foot: -6.5 },
 };
 const LOOKS = Object.keys(STYLES) as Look[];
 
@@ -285,8 +579,9 @@ const SIGNS: Partial<Record<Look, Hung[][]>> = {
   brick: [[["head", [3.77, 1.45, -4.4], -Math.PI / 2]], [["tracks", [-3.77, 1.35, -2.6], Math.PI / 2]], []],
   pipes: [[["volts", [-3.69, 1.5, -3], Math.PI / 2, 0.7]], [], [["head", [3.78, 2.1, -1.4], -Math.PI / 2]]],
 };
-type Kit = { shell: Many[]; near: Many[]; far: Many[]; dress: Many[][]; lamp: Many[]; tracks: Many[]; stones: Many[] };
-type Many = { mesh: T.InstancedMesh; behind: number };
+type Kit = { shell: Many[]; near: Many[]; far: Many[]; dress: Many[][]; lamp: Many[]; tracks: Many[]; stones: Many[]; cliffs: Many[] };
+/** What is ahead, and what you see in the mirror. */
+type Many = { mesh: T.InstancedMesh; back: T.InstancedMesh };
 
 /** What a wall of bricks is up to its vault, `side` -1 on the left. Hang things on what you get: x runs along it, z into the tunnel. */
 function sideOf(to: T.Object3D, side: number) {
@@ -369,7 +664,6 @@ function rockShell(to: T.Group) {
 /** What is behind the scans of rock, and shows in their gaps. */
 function rockBack(to: T.Group) {
   lumpy(along(to, inside(WALLS, -0.8), "soil #6b5f52", undefined, 6), 0.3, 4, 0);
-  block(to, [9.8, 0.04, STEP], "soil #6b5f52", [0, -0.4, -STEP / 2]);
   cables(to, 3.42, [2.62, 2.55], 0.12);
 }
 
@@ -476,21 +770,28 @@ function lumpy(mesh: T.Mesh, by: number, seed: number, foot: number) {
   for (let i = 0; i < position.count; i++) normal.setXYZ(i, ...spot.copy(sums.get(keys[i])!).normalize().toArray());
 }
 
-const WATER = -5;
-const ROOF = { half: 17, high: 15.5 }; // of the cavern, over the water
+const WATER = CAVES.cavern!.foot;
+const ROOF = CAVES.cavern!; // over the water
 const roofAt = (x: number) => WATER + ROOF.high * Math.sqrt(Math.max(0, 1 - (x / ROOF.half) ** 2));
 
-function cavernTracks(to: T.Group) {
+/** A deck of timber with railings. What carries it stands 3 m apart in timber, or 6 m in iron. */
+function trestle(to: T.Group, iron = false) {
   const random = seeded(9);
-  for (let i = 0; i < 12; i++) block(to, [7.2 + random() * 0.3, 0.14, 0.26], `wood hsl(28, ${16 + random() * 8}%, ${20 + random() * 8}%)`, [(random() - 0.5) * 0.15, -0.2, -0.25 - i * 0.5]);
-  for (const x of [-3, -1.1, 1.1, 3]) block(to, [0.26, 0.36, STEP], SLEEPER, [x, -0.45, -STEP / 2]);
-  prop(to, "rails/bent", [0, -8.2, -1.5]);
+  for (let i = 0; i < 12; i++) block(to, [7.2 + random() * 0.3, 0.14, 0.26], `wood hsl(28, ${16 + random() * 8}%, ${(iron ? 13 : 20) + random() * 8}%)`, [(random() - 0.5) * 0.15, -0.2, -0.25 - i * 0.5]);
+  for (const x of [-3, -1.1, 1.1, 3])
+    if (iron) for (const [w, h, y] of [[0.26, 0.03, -0.285], [0.26, 0.03, -0.655], [0.025, 0.36, -0.47]]) block(to, [w, h, STEP], GIRDER, [x, y, -STEP / 2]);
+    else block(to, [0.26, 0.36, STEP], SLEEPER, [x, -0.45, -STEP / 2]);
+  if (iron) prop(to, "rails/trestle", [0, -10.66, -STEP / 2]);
+  else prop(to, "rails/bent", [0, -8.2, -1.5]);
   for (const s of [-1, 1]) {
-    for (const k of [0, 1]) block(to, [0.22, 0.05, STEP - 0.02], `boards #${k ? "7d6248" : "6e5743"}`, [s * (3.12 + k * 0.24), -0.105, -STEP / 2]);
-    for (const z of [-0.6, -3.6]) box(to, [0.09, 1.3, 0.09], "wood #5b4636", [s * 3.5, 0.45, z]);
-    for (const y of [0.55, 1]) block(to, [0.05, 0.11, STEP], "boards #77604a", [s * 3.44, y, -STEP / 2]);
+    for (const k of [0, 1]) block(to, [0.22, 0.05, STEP - 0.02], iron ? GIRDER : `boards #${k ? "7d6248" : "6e5743"}`, [s * (3.12 + k * 0.24), -0.105, -STEP / 2]);
+    for (const z of [-0.6, -3.6]) box(to, iron ? [0.05, 1.3, 0.05] : [0.09, 1.3, 0.09], iron ? GIRDER : "wood #5b4636", [s * 3.5, 0.45, z]);
+    for (const y of [0.55, 1])
+      if (iron) rod(to, 0.022, STEP, GIRDER, [s * 3.5, y, -STEP / 2], undefined, 6).rotation.x = Math.PI / 2;
+      else block(to, [0.05, 0.11, STEP], "boards #77604a", [s * 3.44, y, -STEP / 2]);
   }
 }
+const GIRDER = "dull #5d4a40";
 
 function cavernThings(to: T.Group, kind: number, random: () => number) {
   lumpy(along(to, arc(0, WATER - 1, ROOF.half, ROOF.high + 1, Math.PI, 0, 34), "soil #6d7a7c", undefined, 8), 0.75, kind, WATER);
@@ -504,8 +805,225 @@ function cavernThings(to: T.Group, kind: number, random: () => number) {
   prop(to, "rails/rocks", [s * (8 + random() * 3), WATER - 0.5, -1.4], random() * 6, 1.9);
 }
 
-/** The end of the cavern: a cliff round the mouth of a tunnel, down into the water. Faces +z. */
-function cliffs(to: T.Group) {
+/** The rock round the crystals: closed below, for the light goes down there too. */
+const GEODE = { x: 10.5, up: 7, down: 6, y: -0.5 };
+function geodeShell(to: T.Object3D, kind: number) {
+  const { x, up, down, y } = GEODE;
+  const rock = along(to, [...arc(0, y, x, up, Math.PI, 0, 26), ...arc(0, y, x, down, 0, -Math.PI, 22).slice(1)], "soil #5a5566", undefined, 6);
+  lumpy(rock, 0.7, kind, y);
+  return rock.geometry;
+}
+
+/** Quartz that grew out of the rock of a geode, 6 m of it. It is never in the way of the tracks. They stand in a few large groups, with bare rock between them. */
+function geode(kind: number) {
+  const random = seeded(40 + kind);
+  const names = ["position", "normal", "axis", "side", "grown", "inside", "rim"] as const;
+  const list = Object.fromEntries(names.map((name) => [name, [] as number[]])) as Record<(typeof names)[number], number[]>;
+  const [a, b, c, d, n, e, side, up, apex] = Array.from({ length: 9 }, () => new T.Vector3());
+  const any = (k: number) => new T.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(k * 2);
+  /** Six uneven sides that narrow a little, and a point whose faces don't meet in the middle. */
+  const sides = 6;
+  const quartz = (at: T.Vector3, way: T.Vector3, r: number, long: number, tone: number) => {
+    side.copy(any(1)).cross(way).normalize();
+    up.crossVectors(way, side);
+    const edges = Array.from({ length: sides }, (_, i) => ({ a: ((i + (random() - 0.5) * 0.3) / sides) * Math.PI * 2, r: 0.86 + random() * 0.28, tip: r * (0.8 + random() * 1.2) }));
+    const corner = (i: number, on: number, k: number, to: T.Vector3) => {
+      const { a, r: wide } = edges[i % sides];
+      return to.copy(at).addScaledVector(side, Math.cos(a) * wide * k * r).addScaledVector(up, Math.sin(a) * wide * k * r).addScaledVector(way, on);
+    };
+    apex.copy(at).addScaledVector(way, long).addScaledVector(side, (random() - 0.5) * r * 0.6).addScaledVector(up, (random() - 0.5) * r * 0.6);
+    /** Its edges catch the light, but not the one across from corner `open`, where two halves of a face meet. */
+    const face = (open: number, ...corners: [T.Vector3, number][]) => {
+      n.subVectors(corners[1][0], corners[0][0]).cross(e.subVectors(corners[2][0], corners[0][0])).normalize();
+      for (const [i, [p, on]] of corners.entries()) {
+        e.subVectors(p, at);
+        list.rim.push(Number(i === 0 || open === 0), Number(i === 1 || open === 1), Number(i === 2 || open === 2));
+        list.position.push(p.x, p.y, p.z);
+        list.normal.push(n.x, n.y, n.z);
+        list.axis.push(way.x, way.y, way.z);
+        list.side.push(side.x, side.y, side.z);
+        list.grown.push(on, tone, r);
+        list.inside.push(e.dot(side) / r, e.dot(up) / r, e.dot(way) / r);
+      }
+    };
+    for (let i = 0; i < sides; i++) {
+      const [p, q] = [long - edges[i].tip, long - edges[(i + 1) % sides].tip];
+      corner(i, -r, 1, a);
+      corner(i + 1, -r, 1, b);
+      corner(i + 1, q, 0.86, c);
+      corner(i, p, 0.86, d);
+      face(1, [a, 0], [b, 0], [c, q / long]);
+      face(2, [a, 0], [c, q / long], [d, p / long]);
+      face(-1, [d, p / long], [c, q / long], [apex, 1]);
+    }
+  };
+  // They stand on the rock as it is
+  const rock = geodeShell(new T.Group(), kind).attributes;
+  const spots = Array.from({ length: rock.position.count }, (_, k) => {
+    const i = Math.floor(k / 3);
+    const [u, v] = [random() ** 0.5, random()];
+    const mix = (from: T.BufferAttribute | T.InterleavedBufferAttribute) => {
+      const [p, q, s] = [0, 1, 2].map((k) => new T.Vector3().fromBufferAttribute(from, i * 3 + k));
+      return p.multiplyScalar(1 - u).addScaledVector(q, u * (1 - v)).addScaledVector(s, u * v);
+    };
+    return { at: mix(rock.position), out: mix(rock.normal).normalize() };
+  });
+  const way = new T.Vector3();
+  const tip = new T.Vector3();
+  const blocks = (r: number) => Math.abs(tip.x) < 4.4 + r && tip.y > -1.6 - r && tip.y < 5.6 + r;
+  for (let i = 0; i < 4; i++) {
+    // One on each part of the way round, a little further on in every kind
+    const there = spots.filter(({ at }) => Math.floor((Math.atan2(at.y - GEODE.y, at.x) / Math.PI / 2 + 1 + kind / 12) * 4) % 4 === i);
+    const { at: foot } = there[Math.floor(random() * there.length)];
+    const huge = i % 3 === kind;
+    const size = huge ? 0.85 + random() * 0.3 : 0.45 + random() * 0.25;
+    const tone = i === (kind + 1) % 4 ? 1 : i === 3 && kind === 1 ? 0.06 : 0.46; // most of it violet
+    // The largest in the middle, and round it they get smaller and lean out more
+    const wide = size * 2.3;
+    const bed = spots.filter(({ at }) => at.distanceTo(foot) < wide).sort((a, b) => a.at.distanceTo(foot) - b.at.distanceTo(foot));
+    for (const [k, { at: root, out: up }] of bed.slice(0, 30).entries()) {
+      const far = root.distanceTo(foot) / wide;
+      way.copy(up).addScaledVector(tip.copy(root).sub(foot), (0.7 * far) / wide).add(any(0.2 + far * 0.3)).normalize();
+      const r = size * (k ? (0.56 - 0.4 * far) * (0.65 + random() * 0.7) : 1);
+      let long = r * (k ? 2.6 + random() * 3.4 : 6 + random() * 3);
+      const at = root.clone().addScaledVector(up, -0.5 * r);
+      while (long > r * 2.4 && [0.5, 0.75, 1].some((t) => blocks((tip.copy(at).addScaledVector(way, long * t), r)))) long *= 0.88;
+      quartz(at, way.clone(), r, long, T.MathUtils.clamp(tone + (random() - 0.5) * 0.2, 0, 1));
+    }
+  }
+  const shape = new T.BufferGeometry();
+  for (const name of names) shape.setAttribute(name, new T.Float32BufferAttribute(list[name], 3));
+  return shape;
+}
+
+/**
+ * Clear, violet and green-blue quartz. You see into it: a line of sight is bent where it goes in, followed to the side where it comes out
+ * again, and has the colour of what is there, less what the stone takes away on that length.
+ */
+function crystalPaint(way: Way, { lamps, color, haze }: Row) {
+  return new T.ShaderMaterial({
+    uniforms: { course: way.course, stand: way.stand, fade: way.fade, origin: way.origin, beam: way.beam, ahead: way.ahead, lamps: { value: lamps }, lampColor: { value: color }, haze: { value: haze } },
+    vertexShader: `
+      ${FOLLOW}
+      attribute vec3 axis; attribute vec3 side; attribute vec3 grown; attribute vec3 inside; attribute vec3 rim;
+      varying vec3 vRim; varying vec3 vSpot; varying vec3 vNormal; varying vec3 vAxis; varying vec3 vSide; varying vec3 vGrown; varying vec3 vInside;
+      void main() {
+        mat3 turned = mat3(instanceMatrix);
+        vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vSpot = world.xyz;
+        vNormal = turned * normal;
+        vAxis = turned * axis;
+        vSide = turned * side;
+        vGrown = grown;
+        vInside = inside;
+        vRim = rim;
+        ${PLACE("world.xyz", "0.5")}
+      }`,
+    fragmentShader: `
+      uniform vec2 fade; uniform vec3 origin; uniform vec4 lamps; uniform vec3 lampColor; uniform vec3 haze; uniform vec4 beam; uniform vec3 ahead;
+      varying float vFar; varying vec3 vSpot; varying vec3 vNormal;
+      vec3 one, two; vec2 strong; // which way to the lamps, and how strong they are
+      void findLamps() {
+        float spot = (vSpot.z - origin.z - lamps.z) / lamps.w;
+        one = origin + vec3(lamps.xy, lamps.z + lamps.w * floor(spot)) - vSpot;
+        two = one + vec3(0.0, 0.0, lamps.w);
+        vec2 away = vec2(length(one), length(two));
+        one /= away.x;
+        two /= away.y;
+        strong = pow(clamp(1.0 - pow(away / 22.0, vec2(4.0)), 0.0, 1.0), vec2(2.0)) / (4.0 + away * away * 0.4);
+      }
+      /** Dim rock full of crystals, and the lamps. */
+      vec3 room(vec3 way) {
+        float bits = sin(way.x * 11.0 + way.y * 5.0) * sin(way.y * 9.0 - way.z * 7.0 + 1.3) * sin(way.z * 13.0 + way.x * 4.0);
+        vec3 rock = mix(vec3(0.005, 0.004, 0.012), vec3(0.06, 0.052, 0.1), smoothstep(-0.8, 0.9, way.y)) * (0.45 + 2.6 * smoothstep(0.06, 0.32, bits));
+        vec2 k = max(vec2(0.0), vec2(dot(way, one), dot(way, two)));
+        return rock + lampColor * dot(strong, k * k * 0.22 + pow(k, vec2(14.0)) * 1.6 + pow(k, vec2(160.0)) * 16.0);
+      }
+      /** What clear, violet (0.5) and green-blue (1) quartz takes away from white light on a metre. */
+      vec3 takes(float tone) {
+        return mix(mix(vec3(0.10, 0.085, 0.06), vec3(0.5, 1.15, 0.25), smoothstep(0.08, 0.45, tone)), vec3(1.05, 0.3, 0.32), smoothstep(0.65, 0.95, tone));
+      }
+      /** With the lamps of a train on it. */
+      vec4 seenFromHere(vec3 color, vec3 clear, vec3 n) {
+        if (beam.w > 0.0) {
+          vec3 from = vSpot - origin - beam.xyz;
+          float far = length(from);
+          color += clear * vec3(1.0, 0.86, 0.62) * beam.w * smoothstep(0.55, 0.96, from.z / far) / (14.0 + far * far) * (0.12 + 0.3 * abs(dot(n, from / far)));
+        }
+        vec3 lit = vSpot - origin - ahead;
+        float reach = length(lit);
+        color += clear * vec3(1.0, 0.8, 0.52) * (0.1 + 0.5 * abs(dot(n, lit / reach))) * smoothstep(0.86, 0.985, -lit.z / reach) * smoothstep(42.0, 8.0, reach) * 7.0 / (30.0 + reach * reach);
+        return vec4(mix(haze, color, exp(-vFar * 0.017)) * ${FADE}, 1.0);
+      }
+      varying vec3 vRim; varying vec3 vAxis; varying vec3 vSide; varying vec3 vGrown; varying vec3 vInside;
+      void main() {
+        findLamps();
+        vec3 n = normalize(vNormal), axis = normalize(vAxis), side = normalize(vSide), up = cross(axis, side);
+        // Growth lines across the sides, and faces that are never quite flat
+        n = normalize(n + axis * (sin(vInside.z * 23.0 + sin(vInside.z * 7.0) * 3.0) * 0.035 + sin(vInside.z * 2.3 + vGrown.y * 40.0) * 0.05));
+        vec3 to = normalize(vSpot - cameraPosition);
+        float shine = 0.04 + 0.96 * pow(1.0 - abs(dot(to, n)), 5.0);
+        vec3 into = refract(to, n, 0.65);
+        float along = vGrown.x, tone = vGrown.y;
+        // On through the six sides, twice: where it meets one from within it is thrown back
+        vec3 p = vInside;
+        vec3 d = vec3(dot(into, side), dot(into, up), dot(into, axis));
+        float path = 0.0;
+        float edge = 1.0;
+        for (int k = 0; k < 2; k++) {
+          float first = 9.0, second = 9.0;
+          vec2 wall = vec2(1.0, 0.0);
+          for (int i = 0; i < 6; i++) {
+            float a = (float(i) + 0.5) * 1.0472;
+            vec2 m = vec2(cos(a), sin(a));
+            float s = dot(d.xy, m);
+            if (s < 1e-3) continue;
+            float t = max(0.0, (0.9 - dot(p.xy, m)) / s);
+            if (t < first) { second = first; first = t; wall = m; } else second = min(second, t);
+          }
+          first = min(first, 4.0);
+          path += first;
+          p += d * first;
+          edge *= smoothstep(0.0, 0.12, second - first) * 0.45 + 0.55;
+          d.xy -= 2.0 * dot(d.xy, wall) * wall;
+        }
+        vec3 out2 = side * d.x + up * d.y + axis * d.z;
+        vec3 clear = exp(-takes(tone) * (path * 0.6 + 0.2) * mix(0.35, 1.5, along));
+        // Light that comes up from the root, and white veils where it cracked as it grew
+        float root = exp(-max(0.0, p.z) * 0.42);
+        vec3 seen = room(out2) * 1.5 + vec3(0.62, 0.58, 0.8) * root * (0.04 + 1.0 * dot(strong, vec2(1.0)) + 0.13 * smoothstep(0.5, 0.8, vGrown.z));
+        float veil = smoothstep(0.7, 1.0, sin(dot(p, vec3(2.3, 1.1, 1.9)) + sin(p.z * 1.7) * 1.2)) * smoothstep(0.9, 0.2, along);
+        seen += (vec3(0.04) + lampColor * dot(strong, vec2(1.0)) * 0.2) * veil;
+        vec3 color = seen * clear * edge * (1.0 - shine) + room(reflect(to, n)) * shine * 1.3;
+        vec2 lit = max(vec2(0.0), vec2(dot(n, one), dot(n, two)));
+        color += lampColor * dot(strong, lit) * mix(0.09, 0.015, along) * clear; // dust and small scars on it
+        // Its edges are a little worn, and catch the light
+        vec3 wide = vRim / (fwidth(vRim) * 0.8 + 0.008);
+        color += lampColor * dot(strong, vec2(1.0)) * 0.1 * clear * (1.0 - smoothstep(0.0, 1.0, min(wide.x, min(wide.y, wide.z)))) * smoothstep(26.0, 6.0, vFar);
+        gl_FragColor = seenFromHere(color, clear, n);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** Columns of basalt, as they stand where lava cooled, below a vault of rock. */
+function basalt(to: T.Group, kind: number, random: () => number) {
+  const { half, high, foot } = CAVES.lava!;
+  lumpy(along(to, arc(0, foot, half + 0.6, high, Math.PI, 0, 30), "soil #55504e", undefined, 6), 0.8, kind, foot);
+  for (const s of [-1, 1])
+    for (let row = 0; row < 4; row++)
+      for (let i = 0; i < 6; i++) {
+        const [r, x] = [0.52, half - 0.3 - row * 0.92];
+        const top = foot + [13, 7, 3.4, 1.2][row] + (random() - 0.5) * 2.6 + Math.sin((i / 6) * Math.PI * 2 + kind) * 0.9;
+        const grey = 21 + random() * 10;
+        const column = add(to, new T.CylinderGeometry(r * 1.02, r * 1.06, top - foot + 1, 6, 1), `stone hsl(${18 + random() * 14}, 7%, ${grey}%)`, [s * x, (top + foot - 1) / 2, -(i + (row % 2) / 2 + 0.25)]);
+        column.rotation.set((random() - 0.5) * 0.03, Math.PI / 6, (random() - 0.5) * 0.05);
+      }
+}
+
+/** The end of a cave: a cliff round the mouth of a tunnel, down into the deep. Faces +z. */
+function cliffs(to: T.Group, paint: string) {
   const hole = [...inside(WALLS, -0.5)];
   const [round, out] = [60, 9];
   const random = seeded(8);
@@ -542,7 +1060,24 @@ function cliffs(to: T.Group) {
     geometry.computeVertexNormals();
   }
   geometry.userData.metres = true;
-  add(to, geometry, "soil #6d7a7c", [0, 0, 0]);
+  add(to, geometry, paint, [0, 0, 0]);
+}
+
+/** Below a floor that fell in: 10 m of a shaft, black at its foot. */
+function pit(to: T.Group) {
+  const long = 10;
+  const [x, foot] = [3.9, -13];
+  const side = (line: Line, z: [number, number]) => lumpy(along(to, line, "rubble #5d5145", z, 7), 0.16, 3, foot);
+  side([[-x, foot], [-x, -0.3]], [0, -long]);
+  side([[x, -0.3], [x, foot]], [0, -long]);
+  for (const [z, turn] of [[0, Math.PI], [-long, 0]]) {
+    const end = add(to, new T.PlaneGeometry(x * 2 + 0.4, -foot - 0.12, 12, 8), "rubble #6d6052", [0, foot / 2 - 0.12, z]);
+    end.rotation.y = turn;
+  }
+  for (let i = 0; i < 8; i++) {
+    const s = i % 2 ? 1 : -1;
+    prop(to, "rails/rocks", [s * (3.1 + hash(i) * 0.6), -0.7 - hash(i + 9) * 0.5, i < 4 ? -0.3 : -long + 0.3], i, 0.5 + hash(i + 4) * 0.4);
+  }
 }
 
 /* ---------- what the lamps are ---------- */
@@ -554,13 +1089,16 @@ const fixtures: Record<Look, (to: T.Group) => void> = {
     rod(to, 0.008, 0.7, IRON, [1.25, 4.05, -STEP / 2], undefined, 4);
   },
   pipes: (to) => void prop(to, "rails/strip-lamp", [0, 3.95, -STEP / 2], Math.PI / 2, 0.75),
-  cavern(to) {
-    box(to, [0.1, 2.5, 0.1], "wood #5b4636", [-3.62, 0.95, -STEP / 2]);
-    box(to, [0.42, 0.06, 0.06], "wood #5b4636", [-3.46, 1.86, -STEP / 2]);
-    prop(to, "rails/lantern", [-3.45, 1.27, -STEP / 2], 0.4);
-    rod(to, 0.006, 0.25, IRON, [-3.45, 1.75, -STEP / 2], undefined, 4);
-  },
+  cavern: (to) => onPost(to, -1),
+  crystal: (to) => onPost(to, -1),
+  lava: (to) => onPost(to, 1),
 };
+function onPost(to: T.Group, s: number) {
+  box(to, [0.1, 2.5, 0.1], "wood #5b4636", [s * 3.62, 0.95, -STEP / 2]);
+  box(to, [0.42, 0.06, 0.06], "wood #5b4636", [s * 3.46, 1.86, -STEP / 2]);
+  prop(to, "rails/lantern", [s * 3.45, 1.27, -STEP / 2], 0.4);
+  rod(to, 0.006, 0.25, IRON, [s * 3.45, 1.75, -STEP / 2], undefined, 4);
+}
 
 /** What stands between two looks and hides where one ends: an arch of stone, thicker than what is left and right of it. */
 function portal(to: T.Group) {
@@ -595,6 +1133,7 @@ function fitted(g: CanvasRenderingContext2D, text: string, font: string, [x, y, 
   g.font = `700 ${best.size}px ${font}`;
   g.textAlign = "center";
   g.textBaseline = "middle";
+  g.direction = isHebrew(text) ? "rtl" : "ltr";
   for (const [i, line] of best.lines.entries()) g.fillText(line, x + w / 2, y + h / 2 + (i - (best.lines.length - 1) / 2) * best.size * 0.95 + best.size * 0.04, w);
 }
 
@@ -717,6 +1256,7 @@ const PRINTS = {
   name: [0, 0, 1024, 192, 2.4],
   line: [0, 200, 330, 495, 0.66], cave: [341, 200, 330, 495, 0.66], hands: [682, 200, 330, 495, 0.66],
   volts: [0, 706, 330, 150, 0.6], head: [341, 706, 330, 150, 0.6], tracks: [682, 706, 330, 150, 0.6],
+  gap: [0, 862, 820, 156, 2.62],
 } as const;
 type Hung = [print: keyof typeof PRINTS, at: Vec3, turn: number, scale?: number];
 
@@ -744,10 +1284,10 @@ function createPrints(font: string, name = "") {
   };
   // The stops of the line
   paper("line", "#e9dec2");
-  say("THE LINE", 165, 48, 46, "#1f3f58");
+  say(t("THE LINE"), 165, 48, 46, "#1f3f58");
   g.fillStyle = "#b5402c";
   g.fillRect(58, 96, 12, 350);
-  for (const [i, stop] of ["Basement", "Cellars", "Brick Vaults", "Old Mine", "Glow Cave", "Old Street"].entries()) {
+  for (const [i, stop] of [t("Basement"), t("Cellars"), t("Brick Vaults"), t("Old Mine"), t("Glow Cave"), t("Old Street")].entries()) {
     const end = i % 5 === 0;
     g.beginPath();
     g.arc(64, 96 + i * 70, end ? 19 : 13, 0, 7);
@@ -789,13 +1329,13 @@ function createPrints(font: string, name = "") {
     g.lineTo(36 + i * 52, 392);
   }
   g.stroke();
-  say("VISIT THE", 165, 414, 30, "#e9dec2");
-  say("GLOW CAVE", 165, 452, 46, "#ffd27a");
+  say(t("VISIT THE"), 165, 414, 30, "#e9dec2");
+  say(t("GLOW CAVE"), 165, 452, 46, "#ffd27a");
   // Good advice
   paper("hands", "#b5402c");
-  say("HANDS", 165, 62, 62, "#e9dec2");
-  say("INSIDE", 165, 120, 62, "#e9dec2");
-  say("THE CART", 165, 450, 48, "#e9dec2");
+  say(t("HANDS"), 165, 62, 62, "#e9dec2");
+  say(t("INSIDE"), 165, 120, 62, "#e9dec2");
+  say(t("THE CART"), 165, 450, 48, "#e9dec2");
   g.fillStyle = "#e9dec2";
   g.beginPath();
   g.arc(165, 214, 34, 0, 7);
@@ -813,8 +1353,26 @@ function createPrints(font: string, name = "") {
     g.arc(x, 384, 22, 0, 7);
     g.fill();
   }
+  // Painted by hand on the boards over the tracks
+  g.setTransform(1, 0, 0, 1, 0, 862);
+  g.fillStyle = "#6f5638";
+  g.fillRect(0, 0, 820, 156);
+  for (let i = 0; i < 60; i++) {
+    g.fillStyle = `rgba(${random() < 0.5 ? "30, 20, 12" : "160, 130, 90"}, ${random() * 0.16})`;
+    g.fillRect(0, random() * 156, 820, 1 + random() * 3);
+  }
+  g.fillStyle = "#e9dec2";
+  fitted(g, t("BRIDGE OUT"), font, [120, 18, 580, 120]);
+  g.fillStyle = "#c23a26";
+  for (const x of [56, 764]) {
+    g.beginPath();
+    g.moveTo(x, 24);
+    g.lineTo(x + 44, 124);
+    g.lineTo(x - 44, 124);
+    g.fill();
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
-  for (const [print, text, back, ink] of [["volts", "Danger 600 Volts", "#e3b53c", "#1d1a17"], ["head", "Mind your head", "#efe6cf", "#8c2a1e"], ["tracks", "Do not walk on the tracks", "#8c2a1e", "#efe6cf"]] as const) {
+  for (const [print, text, back, ink] of [["volts", t("Danger 600 Volts"), "#e3b53c", "#1d1a17"], ["head", t("Mind your head"), "#efe6cf", "#8c2a1e"], ["tracks", t("Do not walk on the tracks"), "#8c2a1e", "#efe6cf"]] as const) {
     const [x, y, w, h] = PRINTS[print];
     enamel(g, [x, y, w, h], back, ink);
     g.fillStyle = ink;
@@ -853,28 +1411,83 @@ const AXLES = [-0.46, 0.46];
 const WHEEL = 0.2;
 const SEAT = { y: 0.47, z: 0.22 };
 
-function buildCart(paint: T.Material) {
+const WORN = new T.Color("#a8402e"); // the panels of the cart, as they are in rails.py
+
+/** What is lit or printed on the carts: the glass of the lamp, and plates with their numbers. */
+function numberPlates(font: string) {
+  const [w, h] = [128, 96];
+  const map = drawn(w * 4, h * 2, (g) => {
+    for (let i = 0; i < 4; i++) {
+      enamel(g, [i * w, h, w, h], "#efe6cf", "#1f3f58");
+      g.fillStyle = "#1f3f58";
+      g.font = `700 72px ${font}`;
+      [g.textAlign, g.textBaseline] = ["center", "middle"];
+      g.fillText("7362"[i], (i + 0.5) * w, h * 1.54);
+    }
+    const glass = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, h / 2);
+    for (const [at, color] of [[0, "#ffffff"], [0.35, "#ffeec4"], [1, "#e8a24c"]] as const) glass.addColorStop(at, color);
+    g.fillStyle = glass;
+    g.fillRect(0, 0, w, h);
+  });
+  const glow = drawn(w * 4, h * 2, (g) => {
+    g.fillStyle = "#000000";
+    g.fillRect(0, 0, w * 4, h * 2);
+    g.fillStyle = "#ffe3a8";
+    g.fillRect(0, 0, w, h);
+  });
+  return new T.MeshStandardMaterial({ map, emissiveMap: glow, emissive: "#ffffff", emissiveIntensity: 1.6, roughness: 0.45, fog: false });
+}
+
+/** `like` is a cart whose shapes it can use. */
+function buildCart(paint: T.Material, plates: T.Material, number: number, way: Way, like?: { body: T.Mesh; wheel: T.BufferGeometry }) {
   const cart = new T.Group();
-  const body = cooked(paint, (to) => prop(to, "rails/cart", [0, 0, 0]));
-  cart.add(...body);
-  const [wheel] = cooked(paint, (to) => prop(to, "rails/wheels", [0, -0.235, 0]));
-  const wheels = new T.InstancedMesh(wheel.geometry, paint, 2);
-  const glass = new T.Mesh(new T.CircleGeometry(0.088, 20).rotateY(Math.PI), new T.MeshBasicMaterial({ color: "#ffdf9e", toneMapped: false }));
-  glass.position.set(0, 1.16, -1.0);
-  const shadow = new T.Mesh(new T.PlaneGeometry(1.9, 2.6).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: blob(), color: "#000000", transparent: true, depthWrite: false, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -2 }));
-  shadow.position.y = 0.012;
-  cart.add(wheels, glass, shadow);
+  const [first] = like ? [like.body] : cooked(paint, (to) => prop(to, "rails/cart", [0, 0, 0]));
+  const shape = new T.BufferGeometry().copy(first.geometry);
+  const body = new T.Mesh(shape, paint);
+  const wheel = like?.wheel ?? cooked(paint, (to) => prop(to, "rails/wheels", [0, -0.235, 0]))[0].geometry;
+  const wheels = new T.InstancedMesh(wheel, paint, 2);
+  const cell = (flat: T.BufferGeometry, u: number, v: number) => {
+    const { uv } = flat.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + uv.getX(i)) / 4, (v + uv.getY(i)) / 2);
+    return flat;
+  };
+  const plate = () => cell(new T.PlaneGeometry(0.32, 0.23), number, 0).rotateX(0.22);
+  const signs = new T.Mesh(mergeGeometries([
+    cell(new T.CircleGeometry(0.122, 20), 0, 1).rotateY(Math.PI).translate(0, 1.19, -1.045),
+    plate().translate(0, 0.8, 0.85), plate().rotateY(Math.PI).translate(0, 0.8, -0.85),
+  ]), plates);
+  const shadow = new T.Mesh(new T.PlaneGeometry(1.9, 2.6, 1, 2).rotateX(-Math.PI / 2), way.bent(new T.MeshBasicMaterial({ map: blob(), color: "#000000", transparent: true, depthWrite: false, opacity: 0.75, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }), undefined, 1));
+  cart.add(body, wheels, signs, shadow);
+  for (const child of cart.children) child.frustumCulled = false;
   const place = new T.Matrix4();
   const turn = (turned: number) => {
     for (const [i, z] of AXLES.entries()) wheels.setMatrixAt(i, place.makeRotationX(-turned).setPosition(0, WHEEL, z));
     wheels.instanceMatrix.needsUpdate = true;
   };
   turn(0);
-  return { cart, turn };
+  // Only the panels take the colour. They are the only thing on it with chipped paint
+  const { surface, color } = shape.attributes;
+  const plain = Float32Array.from((like?.body.geometry.userData.plain as Float32Array | undefined) ?? color.array);
+  shape.userData.plain = plain;
+  const chipped = finishOf("chipped").layer;
+  const tint = new T.Color();
+  return {
+    cart,
+    body,
+    wheel,
+    shadow,
+    wheels: turn,
+    paint(next: string) {
+      tint.set(next);
+      for (let i = 0; i < color.count; i++)
+        if (surface.getZ(i) === chipped) color.setXYZ(i, (plain[i * 3] / WORN.r) * tint.r, (plain[i * 3 + 1] / WORN.g) * tint.g, (plain[i * 3 + 2] / WORN.b) * tint.b);
+      color.needsUpdate = true;
+    },
+  };
 }
 
 /** A soft round spot, white on nothing. */
-const blob = () =>
+export const blob = () =>
   drawn(64, 64, (g) => {
     const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     fade.addColorStop(0, "rgba(255,255,255,1)");
@@ -913,18 +1526,15 @@ const CELL = [512, 256];
 /* ---------- the ride ---------- */
 
 const BITS = 90; // splinters, scraps and drops in the air
-const GLOWS = 220;
+const GLOWS = 300;
 const LIGHTS = 40; // paper lanterns that you can see
 const BLOCKS = 10; // of each sort
-const hash = (i: number) => {
-  const k = Math.sin(i * 127.1 + 11.7) * 43758.5453;
-  return k - Math.floor(k);
-};
 
 export function createTunnel(stage: Stage, font: string) {
   const { calm } = stage;
   const all = new T.Group();
-  const way = createWay(stage.light);
+  const course = createCourse(calm);
+  const way = createWay(stage.light, course);
   const [dusk, sight] = way.fade.value;
   const ahead = Math.ceil(sight / STEP); // pieces
   const place = new T.Object3D();
@@ -949,16 +1559,17 @@ export function createTunnel(stage: Stage, font: string) {
   const around = stage.bake(box360);
 
   /* ---------- the materials: a pair for each look, since each has its own lamps ---------- */
-  const rowOf = ({ lamp, color, strength, haze, round }: Style): Row => ({
+  const rowOf = ({ lamp, color, strength, haze, round, from = 0 }: Partial<Style> & Omit<Style, "bulb" | "from">): Row => ({
     lamps: new T.Vector4(...lamp, -HALL - STEP / 2, STEP * 2),
     color: new T.Color(color).multiplyScalar(strength),
     haze: new T.Color(haze),
-    round: new T.Vector4(...new T.Color(round).toArray(), Number(lamp === STYLES.cavern.lamp)),
+    round: new T.Vector4(...new T.Color(round).toArray(), from),
   });
   const paints: T.Material[] = [];
   const dressed = new Set<T.Material>();
-  const paintFor = (row: Row) => {
-    const paint = way.bent(surfaced(), row);
+  const paintFor = (row: Row, stuck = 0, hangs = false) => {
+    const paint = way.bent(surfaced(), row, stuck, hangs);
+    Object.assign(paint.userData, { stuck, hangs });
     Object.assign(paint, { envMap: around.texture, envMapIntensity: 0.32, fog: false });
     paints.push(paint);
     return paint;
@@ -968,48 +1579,72 @@ export function createTunnel(stage: Stage, font: string) {
     const meshes = cooked(paint, build, shade);
     for (const { material } of meshes)
       if (material !== paint && !dressed.has(material)) {
-        dressed.add(way.bent(material, row));
+        dressed.add(way.bent(material, row, paint.userData.stuck, paint.userData.hangs));
         paints.push(Object.assign(material, { fog: false }));
       }
     return meshes;
   };
   const many = (meshes: T.Mesh<T.BufferGeometry, T.Material>[], count = ahead + BEHIND + 2): Many[] =>
     meshes.map(({ geometry, material }) => {
-      const mesh = new T.InstancedMesh(geometry, material, count);
-      mesh.frustumCulled = false; // it bends, and there is always some of it in view
-      mesh.count = 0;
-      all.add(mesh);
-      return { mesh, behind: 0 };
+      const [mesh, back] = [count, Math.min(count, BEHIND + 4)].map((count) => {
+        const mesh = new T.InstancedMesh(geometry, material, count);
+        mesh.frustumCulled = false; // it bends, and there is always some of it in view
+        mesh.count = 0;
+        mesh.visible = false;
+        all.add(mesh);
+        return mesh;
+      });
+      return { mesh, back };
     });
 
   const rows = Object.fromEntries(LOOKS.map((look) => [look, rowOf(STYLES[look])])) as Record<Look, Row>;
-  const looks = Object.fromEntries(LOOKS.map((look) => [look, paintFor(rows[look])])) as Record<Look, T.MeshStandardMaterial>;
+  const looks = Object.fromEntries(LOOKS.map((look) => [look, paintFor(rows[look], CAVES[look] ? 0.5 : 0)])) as Record<Look, T.MeshStandardMaterial>;
+  const crystal = crystalPaint(way, rows.crystal);
   const names = createPrints(font);
-  Object.assign(way.bent(names.material), { fog: false, envMap: around.texture, envMapIntensity: 0.3, emissive: new T.Color("#ffffff"), emissiveMap: names.material.map, emissiveIntensity: 0.16 });
+  Object.assign(way.bent(names.material, undefined, 0, true), { fog: false, envMap: around.texture, envMapIntensity: 0.3, emissive: new T.Color("#ffffff"), emissiveMap: names.material.map, emissiveIntensity: 0.16 });
+  const crystals = [0, 1, 2].map((kind) => new T.Mesh(geode(kind), crystal));
   const kits = Object.fromEntries(
     LOOKS.map((look): [Look, Kit] => {
       const random = seeded(77);
       const make = (build?: (to: T.Group) => void, shade: Shade = sooty) => (build ? many(shapes(looks[look], rows[look], build, shade)) : []);
-      const cave = look === "cavern";
+      const cave = CAVES[look];
       const plain: Shade = () => 1;
-      const things = { brick: brickWalls, rock: rockThings, pipes: pipesThings, cavern: cavernThings }[look];
+      const things = { brick: brickWalls, rock: rockThings, pipes: pipesThings, cavern: cavernThings, crystal: geodeShell, lava: basalt }[look] as (to: T.Group, kind: number, random: () => number) => unknown;
+      const own = (kind: number) => [...(SIGNS[look]?.[kind].length ? [new T.Mesh(hung(SIGNS[look][kind]), names.material)] : []), ...(look === "crystal" ? [crystals[kind]] : [])];
       return [look, {
-        shell: make({ brick: brickShell, rock: rockBack, pipes: pipesShell, cavern: undefined }[look], look === "rock" ? () => 0.45 : sooty),
-        near: look === "rock" ? make(rockShell, (x, y) => 1 - 0.5 * T.MathUtils.smoothstep(y, 2.6, 4.5)) : [],
+        shell: make({ brick: brickShell, rock: rockBack, pipes: pipesShell, cavern: undefined, crystal: undefined, lava: undefined }[look], look === "rock" ? () => 0.45 : sooty),
+        near: look === "rock" ? make(rockShell, (x, y) => 1 - 0.5 * smoothstep(y, 2.6, 4.5)) : [],
         far: look === "rock" ? make(rockFar) : [],
-        dress: [0, 1, 2].map((kind) => [...make((to) => things(to, kind, random), cave ? plain : sooty), ...many(SIGNS[look]?.[kind].length ? [new T.Mesh(hung(SIGNS[look][kind]), names.material)] : [])]),
+        dress: [0, 1, 2].map((kind) => [...make((to) => things(to, kind, random), cave ? plain : sooty), ...many(own(kind))]),
         lamp: make(fixtures[look], plain),
-        tracks: make((to) => { tracks(to, false, random, cave ? 0 : 10); (cave ? cavernTracks : gravel)(to); }, plain),
+        tracks: make((to) => {
+          tracks(to, false, random, cave ? 0 : 10);
+          if (cave) return trestle(to, look === "lava");
+          gravel(to);
+          if (look === "rock") block(to, [9.8, 0.04, STEP], "soil #6b5f52", [0, -0.4, -STEP / 2]);
+        }, plain),
         stones: cave || stage.light ? [] : make((to) => stones(to, random), plain),
+        cliffs: cave ? many(shapes(looks[look], rows[look], (to) => cliffs(to, { cavern: "soil #6d7a7c", crystal: "soil #5a5566" }[look as string] ?? "soil #3b3634"), plain), 4) : [],
       }];
     }),
   ) as Record<Look, Kit>;
   /** What stands on the line, in the light of the look where you are. */
   const common = rowOf(STYLES.brick);
-  const shared = paintFor(common);
+  const shared = paintFor(common, 0, true);
+  const loose = paintFor(common, 1); // what is on the tracks, and leans with them
   const doorways = many(shapes(shared, common, portal, sooty));
-  const crags = many(shapes(looks.cavern, rows.cavern, cliffs, () => 1), 4);
-  const everything = [...LOOKS.flatMap((look) => Object.values(kits[look]).flat(2)), ...doorways, ...crags];
+  /** Where the tracks are missing: their ends, what there is below, and what warns you. */
+  const torn = many(shapes(shared, common, (to) => prop(to, "rails/torn", [0, -3, 0])), 6);
+  const pits = many(shapes(shared, common, pit, (_, y) => 0.9 * smoothstep(y, -11, 0.5) ** 1.5), 3);
+  const warnings = many(shapes(shared, common, (to) => {
+    prop(to, "rails/warning", [0, -0.15, 0]);
+    prop(to, "rails/lamp-red", [0, 1.7, -0.06]);
+  }), 18);
+  const gantries = many([...shapes(shared, common, (to) => {
+    prop(to, "rails/gantry", [0, -0.4, 0]);
+    for (const x of [-1.6, 1.6]) prop(to, "rails/lamp-red", [x, 3.3, 0]);
+  }), new T.Mesh(hung([["gap", [0, 3.6, 0.05], 0]]), names.material)], 3);
+  const everything = [...LOOKS.flatMap((look) => Object.values(kits[look]).flat(2)), ...doorways, ...torn, ...pits, ...warnings, ...gantries];
 
   /* ---------- lamps ---------- */
   const bright = way.bent(new T.MeshBasicMaterial({ toneMapped: false, fog: false }));
@@ -1024,20 +1659,32 @@ export function createTunnel(stage: Stage, font: string) {
   hallRow.lamps.w = 4;
   const hallPaint = paintFor(hallRow);
   const hall = new T.Group();
-  hall.add(...shapes(hallPaint, hallRow, (to) => furnish(station(to)), (x, y) => 1 - 0.4 * T.MathUtils.smoothstep(y, 3.4, 5)), new T.Mesh(hung([...WEST, ...EAST]), names.material));
+  hall.add(...shapes(hallPaint, hallRow, (to) => furnish(station(to)), (x, y) => 1 - 0.4 * smoothstep(y, 3.4, 5)), new T.Mesh(hung([...WEST, ...EAST]), names.material));
+  for (const child of hall.children) child.frustumCulled = false; // it is not where it was built
   all.add(hall);
 
   /* ---------- the cart ---------- */
   const cartRow = rowOf({ ...STYLES.brick, strength: 0, round: "#1c1510" });
-  const { cart, turn } = buildCart(paintFor(cartRow));
+  const plates = numberPlates(font);
+  way.bent(plates, undefined, 1);
+  const own = buildCart(paintFor(cartRow, 1), plates, 0, way);
+  const { cart } = own;
   all.add(cart);
+  own.paint("#a8402e");
+  const rivals = ["#2f6f8f", "#c08a2a", "#4d7a4a"].map((color, i) => {
+    const rival = buildCart(loose, plates, i + 1, way, own);
+    rival.cart.visible = false;
+    all.add(rival.cart);
+    rival.paint(color);
+    return rival;
+  });
 
   /* ---------- the gates: the one ahead, and the one behind you ---------- */
   const leafs = many(shapes(shared, common, (to) => prop(to, "rails/leaf", [0, 0, 0])), 12);
   const gates = [0, 1].map(() => {
     const row = rowOf(STYLES.brick);
     const g = new T.Group();
-    g.add(...shapes(paintFor(row), row, gateWall, (x, y) => 1 - 0.4 * T.MathUtils.smoothstep(y, 3.3, 4.6)));
+    g.add(...shapes(paintFor(row, 0, true), row, gateWall, (x, y) => 1 - 0.4 * smoothstep(y, 3.3, 4.6)));
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [CELL[0], CELL[1] * 3];
     const map = new T.CanvasTexture(canvas);
@@ -1054,6 +1701,7 @@ export function createTunnel(stage: Stage, font: string) {
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float cell;")
         .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv.y = (vMapUv.y + 2.0 - cell) / 3.0;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>\ndiffuseColor.a *= ${CLEAR};`);
     };
     board.customProgramCacheKey = () => "answers";
     signs.renderOrder = 5;
@@ -1086,8 +1734,18 @@ export function createTunnel(stage: Stage, font: string) {
       prop(to, "rails/rocks", [-0.35, -0.15, 0.9], 1, 0.42);
       prop(to, "rails/barrel", [0.75, 0.25, 0.6], 0.3, 0.7).rotation.x = Math.PI / 2;
     },
-  ].map((build) => many(shapes(shared, common, (to) => { build(to); prop(to, "rails/lamp-red", LAMP_RED); }), BLOCKS));
-  const lights = many([new T.Mesh(paperLantern(), way.bent(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false })))], LIGHTS)[0].mesh;
+  ].map((build) => many(shapes(loose, common, (to) => { build(to); prop(to, "rails/lamp-red", LAMP_RED); }), BLOCKS));
+  const lights = many([new T.Mesh(paperLantern(), way.bent(new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), undefined, 1))], LIGHTS)[0].mesh;
+
+  /** A train of ore, its front at 0, that comes along +z. */
+  const train = shapes(loose, common, (to) => {
+    prop(to, "rails/loco", [0, 0, 0]);
+    for (let i = 0; i < 3; i++) prop(to, "rails/wagon", [0, 0, -4.75 - i * 2.75]);
+  });
+  for (const part of train) {
+    part.frustumCulled = part.visible = false;
+    all.add(part);
+  }
 
   /* ---------- what flies about ---------- */
   const [chip] = shapes(shared, common, (to) => box(to, [1, 0.16, 0.035], "boards #a07a55", [0, 0, 0], 0.01));
@@ -1113,19 +1771,21 @@ export function createTunnel(stage: Stage, font: string) {
 
   /* ---------- glow-worms ---------- */
   const worms = glowWorms(way, stage.light ? 2200 : 3600);
-  all.add(worms.water, worms.points);
+  const { river, time: flow, taken: flows } = lavaRiver(way);
+  all.add(worms.water, worms.points, river);
 
   /* ---------- daylight, where the roof of the cavern has a hole ---------- */
   const shafts = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1, 1, 8).translate(0, -0.5, 0),
     new T.ShaderMaterial({
-      uniforms: { bend: way.bend, fade: way.fade },
+      uniforms: { course: way.course, stand: way.stand, fade: way.fade },
       vertexShader: `
-        uniform vec2 bend; varying float vFar; varying vec2 vUv;
+        ${FOLLOW}
+        varying vec2 vUv;
         void main() {
           vUv = uv;
-          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position.x * mix(1.0, 0.42, uv.y) + (1.0 - uv.y) * 0.3, position.yz, 1.0);
-          ${BEND}
+          vec3 world = (modelMatrix * instanceMatrix * vec4(position.x * mix(1.0, 0.42, uv.y) + (1.0 - uv.y) * 0.3, position.yz, 1.0)).xyz;
+          ${PLACE("world")}
         }`,
       fragmentShader: `
         uniform vec2 fade; varying float vFar; varying vec2 vUv;
@@ -1147,30 +1807,62 @@ export function createTunnel(stage: Stage, font: string) {
   /* ---------- the line ---------- */
   type Piece = { z: number; long: number; look: Look; /** Where the first lamp of its row is, and whether it has one itself. */ lamp: number; lit: boolean };
   let pieces: Piece[] = []; // from behind the first station to beyond the last
+  let beds: { z: number; long: number; look: Look }[] = []; // the tracks, which are not there where you jump
+  let gaps: Jump[] = [];
+  let walls: number[] = []; // where one look ends and the next begins
   let length = 400;
   let ends: [string, string] = ["", ""];
   let where = -1; // the piece you were in
   let end = -1; // which station stands
   let list: Item[] = [];
   let gone = new Uint8Array(0);
-  let back = false; // while the mirror is drawn
-  const bow = new T.Vector2();
+  let ran = false; // since the line was laid
 
-  /** Pieces of one look from z to z, whole ones, with a lamp in every other. */
-  function pipe(look: Look, from: number, till: number) {
+  /** Whole pieces of about 6 m from z to z. */
+  function* parts(from: number, till: number) {
     const count = Math.max(1, Math.round((from - till) / STEP));
     const long = (from - till) / count;
-    const lit = (i: number) => i % 2 === 0 && (count - i > 2 || count < 12); // none hangs in front of the answers
-    for (let i = 0; i < count; i++) {
-      pieces.push({ z: from - i * long, long, look, lamp: from - long / 2, lit: lit(i) });
-      if (lit(i)) spots.push({ x: STYLES[look].lamp[0], y: STYLES[look].lamp[1], z: from - (i + 0.5) * long, style: STYLES[look] });
+    for (let i = 0; i < count; i++) yield { z: from - i * long, long, i, count };
+  }
+  /** One look from z to z, with a lamp in every other piece. */
+  function pipe(look: Look, from: number, till: number) {
+    for (const { z, long, i, count } of parts(from, till)) {
+      const at = z - long / 2;
+      const lit = i % 2 === 0 && (count - i > 2 || count < 12) // none hangs in front of the answers
+        && !(CAVES[look] && gaps.some((gap) => at < 1 - gap.at && at > -1 - gap.at - gap.long)); // or on a post without a bridge
+      pieces.push({ z, long, look, lamp: from - long / 2, lit });
+      if (lit) spots.push({ x: STYLES[look].lamp[0], y: STYLES[look].lamp[1], z: at, style: STYLES[look] });
     }
+    let start = from;
+    for (const { at, long } of gaps) if (-at < from && -at > till) {
+      for (const { z, long: one } of parts(start, -at)) beds.push({ z, long: one, look });
+      start = -at - long;
+    }
+    for (const { z, long } of parts(start, till)) beds.push({ z, long, look });
   }
 
-  /** Puts every piece that you may see in its place. Those behind you come first, for the mirror. */
+  /** Works out where the line goes, once it is known what is on it. */
+  function plan() {
+    const still: [number, number][] = [[-BEFORE, 16], [length - 78, length + 170], ...walls.map((at): [number, number] => [at - 66, at + 6]), ...gaps.map(({ at, long }): [number, number] => [at - 52, at + long + 12])];
+    course.plan(length, still, gaps, list.filter(({ kind }) => kind === "block").map(({ at }) => at));
+  }
+
+  /** Puts every piece that you may see in its place. */
   function pave(here: number) {
-    for (const m of everything) m.mesh.count = m.behind = 0;
+    for (const { mesh, back } of everything) mesh.count = back.count = 0;
+    const add = ({ mesh, back }: Many, ahead: boolean, behind: boolean) => {
+      if (ahead) mesh.setMatrixAt(mesh.count++, place.matrix);
+      if (behind) back.setMatrixAt(back.count++, place.matrix);
+    };
     const [from, till] = [Math.max(0, here - BEHIND), Math.min(pieces.length - 1, here + ahead)];
+    const near = pieces[Math.min(pieces.length - 1, here + 1)];
+    const put = (m: Many, x: number, z: number, turn: number, long = 1) => {
+      place.position.set(x, 0, z);
+      place.rotation.set(0, turn, 0);
+      place.scale.set(1, 1, long);
+      place.updateMatrix();
+      add(m, z < pieces[here].z + 14, z > near.z - near.long + 0.1);
+    };
     for (let i = from; i <= till; i++) {
       const { z, long, look, lamp, lit } = pieces[i];
       const kit = kits[look];
@@ -1180,8 +1872,7 @@ export function createTunnel(stage: Stage, font: string) {
         place.rotation.set(0, turn ? Math.PI : 0, 0);
         place.scale.set(1, 1, (long * size) / STEP);
         place.updateMatrix();
-        m.mesh.setMatrixAt(m.mesh.count++, place.matrix);
-        if (i <= here + 1) m.behind = m.mesh.count;
+        add(m, i >= here - 1, i <= here + 1);
       };
       const close = i > here - 4 && i < here + (stage.light ? 6 : 8);
       for (const m of kit.shell) lay(m, false);
@@ -1189,23 +1880,14 @@ export function createTunnel(stage: Stage, font: string) {
       const [first, last] = [look !== pieces[i - 1]?.look, look !== pieces[i + 1]?.look];
       if (close) for (const m of kit.near) lay(m, turned, first || last ? 0.95 : 1.14, first ? 0.6 : last ? 0.4 : 0.5);
       else for (const m of kit.far) lay(m, false);
-      for (const m of kit.dress[Math.floor(hash(i) * 3)]) lay(m, turned);
+      const kind = Math.floor(hash(i) * 3);
+      for (const m of kit.dress[kind]) lay(m, turned);
       if (lit) for (const m of kit.lamp) lay(m, false);
-      for (const m of kit.tracks) lay(m, false);
-      if (i > here - 2 && i < here + 4) for (const m of kit.stones) lay(m, turned);
       const before = i ? pieces[i - 1].look : look;
       if (look !== before && Math.abs(pieces[i - 1].z - pieces[i - 1].long - z) < 0.1) {
         for (const m of doorways) lay(m, false);
-        if (before === "cavern") for (const m of crags) lay(m, false);
-        if (look === "cavern") {
-          place.position.set(0, 0, z);
-          place.rotation.set(0, Math.PI, 0);
-          place.updateMatrix();
-          for (const m of crags) {
-            m.mesh.setMatrixAt(m.mesh.count++, place.matrix);
-            if (i <= here + 1) m.behind = m.mesh.count;
-          }
-        }
+        for (const m of kits[before].cliffs) lay(m, false);
+        for (const m of kit.cliffs) put(m, 0, z, Math.PI);
       }
       if (i === from || look !== pieces[i - 1].look) rows[look].lamps.setZ(lamp).setW(long * 2);
       if (i === Math.max(from, here)) {
@@ -1216,8 +1898,23 @@ export function createTunnel(stage: Stage, font: string) {
         common.round.copy(round);
       }
     }
-    for (const { mesh } of everything) {
-      mesh.instanceMatrix.needsUpdate = true;
+    for (const { z, long, look } of beds) {
+      if (z > pieces[from].z + 0.1 || z < pieces[till].z - 0.1) continue;
+      for (const m of kits[look].tracks) put(m, 0, z, 0, long / STEP);
+      if (z < pieces[here].z + 7 && z > pieces[here].z - 20) for (const m of kits[look].stones) put(m, 0, z, 0, long / STEP);
+    }
+    for (const { at, long } of gaps) {
+      if (-at > pieces[from].z || -at < pieces[till].z) continue;
+      for (const m of torn) {
+        put(m, 0, -at, 0);
+        put(m, 0, -at - long, Math.PI);
+      }
+      if (!CAVES[pieces.find(({ z, long: one }) => -at <= z && -at > z - one)!.look]) for (const m of pits) put(m, 0, -at, 0, long / 10);
+      for (const m of gantries) put(m, 0, GANTRY - at, 0);
+      for (const [far, x] of WARNED) if (warns({ at, long }, far)) for (const m of warnings) put(m, x, far - at, 0);
+    }
+    for (const { mesh, back } of everything) {
+      mesh.instanceMatrix.needsUpdate = back.instanceMatrix.needsUpdate = true;
       mesh.visible = mesh.count > 0;
     }
     // Bulbs, as far as you see
@@ -1262,22 +1959,48 @@ export function createTunnel(stage: Stage, font: string) {
     }
   }
 
-  function bend(at: number): [number, number] {
-    // Straight at the stations, and so long before a gate that you can read it
-    const off = gates[front].at - at;
-    const free = T.MathUtils.smoothstep(at, 8, 45) * (1 - T.MathUtils.smoothstep(at, length - 130, length - 80));
-    const read = Math.max(T.MathUtils.smoothstep(off, 62, 100), T.MathUtils.smoothstep(-off, 0, 45));
-    const k = free * read;
-    const side = Math.sin(at / 31 + 1.2) + 0.7 * Math.sin(at / 17.3);
-    const up = Math.sin(at / 23 + 2.6) + 0.6 * Math.sin(at / 41);
-    bow.set((side / 1.7) * k, (up / 1.6) * k);
-    return [bow.x / 58, bow.y / 85];
-  }
-
   /** A ball of sparks, at a point of the line. */
   function sparks(x: number, y: number, z: number, amount: number, color: string, wild: number, along = 0) {
     for (let i = 0; i < amount; i++) glows.spark(x, y, z, color, wild, along);
   }
+
+  /** Dust in the light of the lamps, that hangs in the air for a while. */
+  const puffs = Array.from({ length: 26 }, () => ({ at: new T.Vector3(), way: new T.Vector3(), size: 1, left: 0, long: 1, k: 0.1, color: DUST }));
+  let puff = 0;
+  function dust(x: number, y: number, z: number, wild: number, size: number, k: number, long: number, color = DUST) {
+    const p = puffs[(puff = (puff + 1) % puffs.length)];
+    p.at.set(x, y, z);
+    p.way.set((Math.random() - 0.5) * wild, Math.random() * wild * 0.4, (Math.random() - 0.5) * wild);
+    Object.assign(p, { size, k, left: long, long, color });
+  }
+
+  // Whoever is put on the tracks by others, or into a cart, goes where the line goes. They are stiff, and have materials of their own
+  const mine = new Set<T.Object3D>([...all.children, ...[own, ...rivals].flatMap(({ cart: { children } }) => children)]);
+  const homes = [all, cart, ...rivals.map((rival) => rival.cart)];
+  const [bring, under, over] = [new T.Matrix4(), new T.Matrix4(), new T.Matrix4()];
+  function carry(guest: T.Object3D) {
+    mine.add(guest);
+    const { updateMatrix } = guest;
+    guest.updateMatrix = () => {
+      updateMatrix.call(guest);
+      const home = guest.parent as T.Group | null;
+      if (!home || !homes.includes(home)) return;
+      const at = -(home === all ? guest : home).position.z;
+      course.carry(at, bring);
+      if (home === all) guest.matrix.premultiply(bring);
+      else {
+        home.updateMatrix();
+        guest.matrix.premultiply(under.copy(home.matrix)).premultiply(bring).premultiply(over.copy(home.matrix).invert());
+      }
+      if (at + cart.position.z > (dusk + sight) / 2) guest.matrix.scale(NOTHING); // there the carts have gone dark too
+    };
+  }
+
+  let boost = 0;
+  let boosting = 0; // follows it softly
+  const streaks = streakLines(way);
+  all.add(streaks.mesh);
+  mine.add(streaks.mesh);
 
   return {
     group: all,
@@ -1285,13 +2008,24 @@ export function createTunnel(stage: Stage, font: string) {
     paints: [] as T.MeshStandardMaterial[],
     cart,
     seat: SEAT,
-    wheels: turn,
-    lay(next: { from: number; look: Look }[], long: number, names: [from: string, to: string]) {
+    wheels: own.wheels,
+    /** The colour of your cart. */
+    paint: own.paint,
+    /** The carts of up to three others, hidden until you show them. Put them on the line as if it were straight, like `cart`; who sits in them comes along. */
+    rivals: rivals.map(({ cart, wheels, paint }) => ({ cart, wheels, paint })),
+    /** Between two looks there may be a wall with answers, so the line is straight before it. So it is before the `jumps`, where the tracks are missing. */
+    lay(next: { from: number; look: Look }[], long: number, names: [from: string, to: string], jumps: Jump[] = []) {
       length = long;
       ends = names;
       pieces = [];
+      beds = [];
       spots = [];
-      const outside = (look: Look) => (look === "cavern" ? "brick" : look);
+      list = [];
+      gaps = jumps.toSorted((a, b) => a.at - b.at);
+      walls = next.slice(1).map(({ from }) => from);
+      ran = false;
+      plan();
+      const outside = (look: Look) => (CAVES[look] ? "brick" : look);
       pipe(outside(next[0].look), HALL + 9 * STEP, HALL);
       for (const [i, { from, look }] of next.entries()) pipe(look, i ? -from : -HALL, -(next[i + 1]?.from ?? long - HALL));
       pipe(outside(next[next.length - 1].look), -long - HALL, -long - HALL - 24 * STEP);
@@ -1313,6 +2047,7 @@ export function createTunnel(stage: Stage, font: string) {
     },
     items(next: Item[]) {
       list = next;
+      if (!ran) plan(); // later it would jump
       gone = Uint8Array.from(next, (item) => Number(Boolean(item.gone)));
     },
     gate(at: number, answers: string[]) {
@@ -1353,7 +2088,24 @@ export function createTunnel(stage: Stage, font: string) {
       for (let i = 0; i < 26; i++) throwOut(chips, chips, [x, 1.1, z - 0.2], [1.5, 2, 0.2], [0, 1.6, -6], 4.5, () => [0.3 + Math.random() * 0.8, 0.7 + Math.random() * 0.5, 1], 1.1);
       for (let i = 0; i < 44; i++) throwOut(drops, drops, [x, 1.2, z - 0.4], [1.2, 1.4, 0.4], [0, 2, -5], 5, () => { const s = 0.05 + Math.random() ** 2 * 0.3; return [s, s, s]; }, 1);
     },
-    bend,
+    /** How it curves on the next metres, to the right and up: 0.02 is a circle of 50 m. */
+    bend: course.bend,
+    /** How high the tracks are over their bed at `at`: a ramp before every gap and behind it, and as high as its top all through the gap. */
+    ramp: course.ramp,
+    /** Where a point of the straight line really is, in `group`. */
+    spot: (at: number, x: number, y: number, out: T.Vector3) => out.set(x, y, -at).applyMatrix4(course.carry(at, bring)),
+    /** 0 to 1: how fast it feels. */
+    rush(k: number) {
+      boost = k;
+    },
+    /** Your cart comes down after a jump, at x. */
+    land(x: number) {
+      const z = cart.position.z;
+      for (const [s, a] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) dust(x + s * 0.8, 0.15, z - 1.2 + a * 1.2, 2.6, 0.9, 0.55, 1.2);
+      if (calm) return;
+      for (let i = 0; i < 18; i++) throwOut(chips, chips, [x, 0.05, z - 0.3], [1.5, 0.1, 1.8], [0, 2.6, -5], 2.6, () => [0.12 + Math.random() * 0.45, 0.5 + Math.random() * 0.5, 1], 0.9);
+      for (const s of [-GAUGE, GAUGE]) sparks(x + s, 0.05, z, 12, "#ffb050", 4, 6);
+    },
     tick(seconds: number, delta: number, at: number, speed: number, real: T.PointLight[]) {
       const z = -at;
       const next = at < length / 2 ? 0 : 1;
@@ -1368,8 +2120,11 @@ export function createTunnel(stage: Stage, font: string) {
       while (here < pieces.length - 1 && pieces[here + 1].z > z) here++;
       while (here > 0 && pieces[here].z < z) here--;
       if (here !== where && pieces.length) pave((where = here));
-      if (!back) way.bend.value.set(...bend(at)).multiplyScalar(0.5);
+      ran = true;
+      course.set(at);
       way.origin.value.setFromMatrixPosition(all.matrixWorld);
+      way.stand.value.setX(way.origin.value.x).setY(way.origin.value.y).setZ(way.origin.value.z);
+      for (const home of homes) for (const guest of home.children) if (!mine.has(guest)) carry(guest);
 
       // Real lights: one at the cart, one at the gate, the others at the nearest lamps
       const gate = gates[front];
@@ -1396,7 +2151,7 @@ export function createTunnel(stage: Stage, font: string) {
       way.taken.value.set(spots[first]?.z ?? 1, spots[Math.min(spots.length - 1, first + real.length - used - 1)]?.z ?? 0);
       for (let i = first; used < real.length; i++, used++) {
         const spot = spots[i];
-        if (spot) put(real[used], spot.x, spot.y, spot.z, spot.style.color, spot.style.strength * T.MathUtils.lerp(0.4, 1, Math.min(1, Math.abs(spot.z - cart.position.z) / 9)), REACH);
+        if (spot) put(real[used], spot.x, spot.y, spot.z, spot.style.color, spot.style.strength * lerp(0.4, 1, Math.min(1, Math.abs(spot.z - cart.position.z) / 9)), REACH);
         else real[used].intensity = 0;
       }
 
@@ -1408,9 +2163,15 @@ export function createTunnel(stage: Stage, font: string) {
         glows.add(x, y, lampZ, style.color, 0.95, 0.24);
         if (style === STYLES.cavern) glows.add(x - 1.5, 2 * WATER - y, lampZ, style.color, 2.2, 0.16);
       }
+      for (const part of train) part.visible = false;
+      way.beam.value.w = 0;
       for (let i = 0; i < list.length; i++) {
         const item = list[i];
         const x = LANES[item.lane];
+        if (item.kind === "train") {
+          comes(item, at, x, seconds);
+          continue;
+        }
         if (item.gone && !gone[i]) {
           gone[i] = 1;
           if (item.kind === "light") sparks(x, 1.5, -item.at, 14, "#ffd27a", 3.2);
@@ -1435,7 +2196,7 @@ export function createTunnel(stage: Stage, font: string) {
           place.updateMatrix();
           for (const { mesh } of kind) mesh.setMatrixAt(mesh.count++, place.matrix);
           const pulse = calm ? 1 : 0.75 + 0.25 * Math.sin(seconds * 6);
-          glows.add(x + LAMP_RED[0], LAMP_RED[1] + 0.11, -item.at + LAMP_RED[2], "#ff3a20", 1.1, 0.8 * pulse);
+          glows.add(x + LAMP_RED[0], LAMP_RED[1] + 0.11, -item.at + LAMP_RED[2], "#ff3a20", 0.85, 0.5 * pulse);
           glows.add(x + LAMP_RED[0], LAMP_RED[1] + 0.11, -item.at + LAMP_RED[2], "#ff8060", 0.22, 1.6);
         }
       }
@@ -1456,8 +2217,8 @@ export function createTunnel(stage: Stage, font: string) {
         moving = true;
         g.since += delta;
         if (g.right) {
-          (g.light.material as T.MeshBasicMaterial).opacity = 0.8 * Math.min(1, g.since / 0.12) * Math.exp(-g.since * 1.3);
-          glows.add(LANES[g.lane], 1.2, -g.at - 0.8, "#ff9a3c", 3.4, 0.4 * Math.min(1, g.since / 0.2) * Math.exp(-g.since * 1.6));
+          (g.light.material as T.MeshBasicMaterial).opacity = 0.4 * Math.min(1, g.since / 0.12) * Math.exp(-g.since * 1.3);
+          glows.add(LANES[g.lane], 1.2, -g.at - 0.8, "#ff9a3c", 3.4, 0.2 * Math.min(1, g.since / 0.2) * Math.exp(-g.since * 1.6));
           if (g.since < 0.5 && !calm) sparks(LANES[g.lane], 1 + Math.random(), -g.at - 0.5, 1, "#ffb050", 5, 3);
         }
       }
@@ -1489,23 +2250,23 @@ export function createTunnel(stage: Stage, font: string) {
         mesh.instanceMatrix.needsUpdate = true;
         mesh.visible = some;
       }
+      hurry(seconds, delta, at, speed);
       shafts.visible = worms.points.visible;
       glows.finish(delta);
       worms.pixels.value = stage.size.height * stage.renderer.getPixelRatio();
       worms.tick(calm ? 0 : seconds, z, pieces, here, ahead);
+      flow.value = calm ? 0 : seconds;
+      river.position.z = Math.round((z - 55) / EACH) * EACH;
     },
     mirror(on: boolean) {
-      back = on;
       worms.pixels.value = on ? 200 : stage.size.height * stage.renderer.getPixelRatio();
       // Behind you there is less of it, which goes dark sooner
       way.fade.value.set(on ? 16 : dusk, on ? 40 : sight);
-      if (on) way.bend.value.set(0, 0);
-      for (const m of everything) {
-        if (on) m.mesh.userData.all = m.mesh.count;
-        m.mesh.count = on ? m.behind : (m.mesh.userData.all ?? m.mesh.count);
-        m.mesh.visible = m.mesh.count > 0;
+      course.level(on);
+      for (const { mesh, back } of everything) {
+        mesh.visible = !on && mesh.count > 0;
+        back.visible = on && back.count > 0;
       }
-      if (!on) way.bend.value.set(...bend(cartAt())).multiplyScalar(0.5);
     },
     dispose() {
       all.removeFromParent();
@@ -1520,6 +2281,8 @@ export function createTunnel(stage: Stage, font: string) {
         }
       });
       for (const m of shared) m.dispose();
+      plates.emissiveMap?.dispose();
+      course.dispose();
       around.dispose();
       box360.traverse((node) => {
         if (!(node instanceof T.Mesh)) return;
@@ -1528,10 +2291,99 @@ export function createTunnel(stage: Stage, font: string) {
       });
     },
   };
-  function cartAt() {
-    return -cart.position.z;
+
+  /** A train on its way towards you. It meets you at `item.at`, whatever you do. */
+  function comes(item: Item, at: number, x: number, seconds: number) {
+    const front = item.at + (item.at - at) * 0.8;
+    const next = walls.find((wall) => wall > item.at) ?? length - 20;
+    const last = walls.findLast((wall) => wall <= item.at) ?? 20;
+    // Not through the walls with the answers
+    if (front > Math.min(at + sight + 10, next - 16) || front < Math.max(at - 40, last + 2)) return;
+    for (const part of train) {
+      part.visible = true;
+      part.position.set(x, calm ? 0 : Math.abs(Math.sin(seconds * 17)) * 0.008, -front);
+    }
+    way.beam.value.set(x, 1.24, -front + 0.2, 230);
+    shine(x, 1.24, -front, 1, 1.4);
+    for (const s of [-0.31, 0.31]) {
+      glows.add(x + s, 1.24, -front + 0.24, "#ffc27a", 1.7, 0.3);
+      glows.add(x + s, 1.24, -front + 0.24, "#ffe6b8", 0.3, 2.4);
+    }
+  }
+
+  /** The light of a lamp in the dust, the way it looks. */
+  function shine(x: number, y: number, z: number, way: 1 | -1, k: number) {
+    for (let i = 0; i < 7; i++) glows.add(x, y - i * 0.05, z + way * (0.3 + i * 1.15), "#ffc98a", 0.26 + i * 0.27, k * 0.085 * (1 - i / 7.5));
+  }
+
+  /** What makes it fast: sparks at the wheels, dust and drops that fly past, stones that jump. */
+  function hurry(seconds: number, delta: number, at: number, speed: number) {
+    boosting += ((calm ? 0 : boost) - boosting) * (1 - Math.exp(-delta * 5));
+    glows.smear.value = boosting;
+    streaks.tick(-at, calm ? 0 : Math.max(boosting, (speed - 15) / 25));
+    const { x, y, z } = cart.position;
+    way.ahead.value.set(x, y + 1.19, z - 1.05);
+    for (const { cart } of [own, ...rivals]) if (cart.visible) shine(cart.position.x, cart.position.y + 1.19, cart.position.z - 1.05, -1, 1);
+    own.shadow.position.y = 0.012 - y + course.ramp(at);
+    own.shadow.visible = !gaps.some((gap) => at > gap.at && at < gap.at + gap.long);
+    if (!calm && y < course.ramp(at) + 0.06 && speed > 7) {
+      const [right] = course.bend(at);
+      const wild = boosting * 0.8 + Math.max(0, Math.abs(right) * speed - 0.16) * 2.4;
+      if (Math.random() < wild * delta * 60) {
+        // On the outer rail, where it is pressed against the wheel
+        const s = Math.abs(right) > 0.008 ? -Math.sign(right) : Math.random() < 0.5 ? -1 : 1;
+        for (const axle of AXLES) glows.spark(x + s * GAUGE, 0.03, z + axle, "#ffb45a", 1.7, -speed * 0.35);
+      }
+      if (Math.random() < boosting * delta * 14) throwOut(chips, chips, [x, -0.1, z + 0.6], [2.4, 0.02, 1.6], [0, 1.5 + Math.random() * 1.6, -speed * 0.5], 0.9, () => [0.03 + Math.random() * 0.05, 0.35, 1.2], 0.5);
+      if (Math.random() < boosting * delta * 9) dust(x + (Math.random() - 0.5) * 1.4, 0.05, z + 1.2, 0.8, 0.7, 0.05, 0.8);
+    }
+    for (const p of puffs) {
+      if (p.left <= 0) continue;
+      p.left -= delta;
+      p.at.addScaledVector(p.way, delta);
+      p.way.multiplyScalar(1 - Math.min(0.6, delta * 2.2));
+      const t = 1 - p.left / p.long;
+      glows.add(p.at.x, p.at.y, p.at.z, p.color, p.size * (0.5 + 1.6 * Math.sqrt(t)), p.k * (1 - t) ** 1.5 * Math.min(1, t * 12));
+    }
+    // Red lamps where the tracks are missing
+    for (const gap of gaps) {
+      if (gap.at < at - 6 || gap.at > at + sight) continue;
+      const pulse = calm ? 0.8 : 0.45 + 0.55 * Math.max(0, Math.sin(seconds * 5.2));
+      for (const s of [-1.6, 1.6]) red(s, 3.42, GANTRY - gap.at, pulse);
+      for (const [far, side] of WARNED) if (warns(gap, far)) red(side, 1.66, far - gap.at - 0.06, 1.1 - pulse * 0.6);
+    }
+    // Embers over the river of lava. Each stays where it is along the line until you are past it
+    const first = pieces.find((piece) => flowsIn(piece, at));
+    river.visible = Boolean(first);
+    if (first) {
+      const last = pieces.findLast((piece) => flowsIn(piece, at))!;
+      flows.value.set(first.z, last.z - last.long);
+    }
+    if (!river.visible || calm) return;
+    for (let i = 0; i < 34; i++) {
+      const t = (seconds * (0.1 + hash(i) * 0.09) + hash(i + 50)) % 1;
+      const ez = -(Math.ceil(at / 44 - hash(i + 7)) + hash(i + 7)) * 44;
+      if (pieces.find(({ z: top, long }) => ez <= top && ez > top - long)?.look !== "lava") continue;
+      glows.add((hash(i + 90) - 0.5) * 22 + Math.sin(seconds * 0.9 + i * 2) * 0.7, CAVES.lava!.foot + t * 15, ez, "#ff7a2a", 0.09 + hash(i + 3) * 0.07, 2.4 * Math.sin(t * Math.PI));
+    }
+  }
+  function flowsIn({ look, z, long }: { look: Look; z: number; long: number }, at: number) {
+    return look === "lava" && z > -at - sight && z - long < 40 - at;
+  }
+  function red(x: number, y: number, z: number, k: number) {
+    glows.add(x, y, z, "#ff2a14", 0.7, 0.42 * k);
+    glows.add(x, y, z, "#ff8a66", 0.17, 1.7 * k);
+  }
+  /** Nothing warns you on the other side of a wall. */
+  function warns(gap: Jump, far: number) {
+    return !walls.some((wall) => wall > gap.at - far - 3 && wall < gap.at);
   }
 }
+const DUST = "#8a7458";
+const NOTHING = new T.Vector3();
+/** What warns you so many metres before a gap: words over the tracks, and boards with a red lamp beside them. */
+const GANTRY = 18;
+const WARNED = [[50, -3.32], [50, 3.32], [27, -3.32], [27, 3.32], [4, -3.32], [4, 3.32]] as const;
 const WHITE = new T.Color("#ffffff");
 const LAMP_RED: Vec3 = [0, 1.17, 0.1];
 const hallStyle: Style = { ...STYLES.brick, strength: 26, bulb: [0.05, 0.06, 0.05] };
@@ -1555,6 +2407,62 @@ function paperLantern() {
   return shape;
 }
 
+/** Drops and dust that fly past when you are fast: thin lines along the tracks, all in one draw call. */
+function streakLines(way: Way) {
+  const count = 70;
+  const deep = 26;
+  const shape = new T.InstancedBufferGeometry();
+  shape.setAttribute("position", new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  shape.setIndex([0, 1, 2, 0, 2, 3]);
+  const random = seeded(21);
+  const spots = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const [a, r] = [random() * Math.PI * 2, 1.5 + random() * 1.7];
+    spots.set([Math.cos(a) * r * 1.1, 1.9 + Math.sin(a) * r * 0.8, random() * deep, 0.4 + random()], i * 4);
+  }
+  shape.setAttribute("spot", new T.InstancedBufferAttribute(spots, 4));
+  shape.instanceCount = count;
+  const [you, k] = [{ value: 0 }, { value: 0 }];
+  const mesh = new T.Mesh(
+    shape,
+    new T.ShaderMaterial({
+      uniforms: { course: way.course, stand: way.stand, you, k },
+      vertexShader: `
+        ${FOLLOW}
+        attribute vec4 spot; uniform float you; uniform float k; varying float vLight; varying float vSide;
+        void main() {
+          float z = you + 3.0 - mod(spot.z + you, ${deep.toFixed(1)});
+          vec3 a = (modelMatrix * vec4(spot.xy, z, 1.0)).xyz, b = a - vec3(0.0, 0.0, (0.5 + 1.6 * k) * spot.w);
+          vec4 one = viewMatrix * vec4(follow(a, -1.0), 1.0), two = viewMatrix * vec4(follow(b, -1.0), 1.0);
+          vec2 side = normalize(vec2(two.y / two.z - one.y / one.z, one.x / one.z - two.x / two.z) + 1e-6);
+          vec4 at = mix(one, two, position.y);
+          at.xy += side * position.x * 0.006;
+          vFar = -at.z;
+          vSide = position.y;
+          vLight = k * smoothstep(0.8, 3.0, vFar) * smoothstep(20.0, 9.0, vFar);
+          gl_Position = projectionMatrix * at;
+        }`,
+      fragmentShader: `
+        varying float vLight; varying float vSide;
+        void main() {
+          gl_FragColor = vec4(vec3(0.62, 0.55, 0.45) * vLight * sin(vSide * 3.14) * 0.34, 1.0);
+          #include <colorspace_fragment>
+        }`,
+      blending: T.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  return {
+    mesh,
+    tick(z: number, much: number) {
+      mesh.visible = much > 0.03;
+      you.value = z;
+      k.value = T.MathUtils.clamp(much, 0, 1);
+    },
+  };
+}
+
 /** Light in the air round lamps, and sparks: soft spots that face the camera, all in one draw call. */
 function createGlows(way: Way) {
   const shape = new T.InstancedBufferGeometry();
@@ -1564,20 +2472,28 @@ function createGlows(way: Way) {
   const light = new T.InstancedBufferAttribute(new Float32Array(GLOWS * 3), 3).setUsage(T.DynamicDrawUsage);
   shape.setAttribute("spot", spot);
   shape.setAttribute("light", light);
+  const smear = { value: 0 };
   const mesh = new T.Mesh(
     shape,
     new T.ShaderMaterial({
-      uniforms: { bend: way.bend, fade: way.fade },
+      uniforms: { course: way.course, stand: way.stand, fade: way.fade, smear },
       vertexShader: `
-        attribute vec4 spot; attribute vec3 light; uniform vec2 bend; varying float vFar; varying vec2 vUv; varying vec3 vLight;
+        ${FOLLOW}
+        attribute vec4 spot; attribute vec3 light; uniform float smear; varying vec2 vUv; varying vec3 vLight;
         void main() {
           vUv = position.xy;
           vLight = light;
-          vec4 mvPosition = modelViewMatrix * vec4(spot.xyz, 1.0);
-          mvPosition.xy += position.xy * spot.w;
-          mvPosition.z += min(0.3, spot.w * 0.3);
-          ${BEND}
-          vLight *= smoothstep(0.6, 3.0, vFar);
+          vec3 world = (modelMatrix * vec4(spot.xyz, 1.0)).xyz;
+          vec4 mvPosition = viewMatrix * vec4(follow(world, 0.5), 1.0);
+          vFar = -(viewMatrix * vec4(world, 1.0)).z;
+          // At full speed they draw a line away from where you go
+          vec2 out2 = normalize(mvPosition.xy + 1e-4);
+          vec2 at = position.xy;
+          at += out2 * dot(at, out2) * smear * smoothstep(30.0, 6.0, vFar) * 1.6;
+          mvPosition.xy += at * spot.w;
+          mvPosition.z += min(0.3, spot.w * 0.3) + max(0.0, spot.w - 0.9);
+          gl_Position = projectionMatrix * mvPosition;
+          vLight *= ${CLEAR};
         }`,
       fragmentShader: `
         uniform vec2 fade; varying float vFar; varying vec2 vUv; varying vec3 vLight;
@@ -1607,6 +2523,7 @@ function createGlows(way: Way) {
   };
   return {
     mesh,
+    smear,
     start: () => void (n = 0),
     add(x: number, y: number, z: number, color: string, size: number, k: number) {
       tint.set(color).multiplyScalar(k);
@@ -1629,7 +2546,7 @@ function createGlows(way: Way) {
         s.way.multiplyScalar(1 - Math.min(0.5, delta * 1.5));
         s.at.addScaledVector(s.way, delta);
         const k = Math.min(1, s.left * 2.5) * 2.4;
-        add(s.at.x, s.at.y, s.at.z, s.color.r * k, s.color.g * k, s.color.b * k, 0.07);
+        add(s.at.x, s.at.y, s.at.z, s.color.r * k, s.color.g * k, s.color.b * k, 0.045);
       }
       shape.instanceCount = n;
       spot.needsUpdate = light.needsUpdate = true;
@@ -1668,16 +2585,16 @@ function glowWorms(way: Way, count: number) {
   const points = new T.Points(
     shape,
     new T.ShaderMaterial({
-      uniforms: { bend: way.bend, between, time, you, pixels },
+      uniforms: { course: way.course, stand: way.stand, between, time, you, pixels },
       vertexShader: `
-        attribute vec2 more; uniform vec2 bend; uniform vec2 between; uniform float time; uniform float you; uniform float pixels; varying float vFar; varying float vLight;
+        ${FOLLOW}
+        attribute vec2 more; uniform vec2 between; uniform float time; uniform float you; uniform float pixels; varying float vLight;
         void main() {
           vec3 at = position;
           at.z = you + 20.0 - mod(position.z + you, ${deep.toFixed(1)});
           bool wet = more.x < 0.0;
           if (wet) at.x += sin(time * 1.3 + at.z * 0.9 + more.y) * 0.16;
-          vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
-          ${BEND}
+          ${PLACE("(modelMatrix * vec4(at, 1.0)).xyz")}
           gl_PointSize = max(pixels * 0.0028, abs(more.x) * projectionMatrix[1][1] * pixels / max(1.0, vFar) * (wet ? 1.8 : 1.0));
           vLight = (0.55 + 0.45 * sin(time * 0.7 + more.y * 3.0)) * (wet ? 0.4 : 1.0) * smoothstep(125.0, 60.0, vFar) * smoothstep(0.5, 3.0, vFar);
           if (at.z > between.x || at.z < between.y) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -1695,17 +2612,17 @@ function glowWorms(way: Way, count: number) {
     }),
   );
   const water = new T.Mesh(
-    new T.PlaneGeometry(48, 170, 1, 34).rotateX(-Math.PI / 2),
+    new T.PlaneGeometry(48, 171, 1, 114).rotateX(-Math.PI / 2),
     new T.ShaderMaterial({
-      uniforms: { bend: way.bend, fade: way.fade, time },
+      uniforms: { course: way.course, stand: way.stand, fade: way.fade, time },
       vertexShader: `
-        uniform vec2 bend; varying float vFar; varying vec3 vSpot; varying vec3 vTo;
+        ${FOLLOW}
+        varying vec3 vSpot; varying vec3 vTo;
         void main() {
           vec4 world = modelMatrix * vec4(position, 1.0);
           vSpot = world.xyz;
           vTo = world.xyz - cameraPosition;
-          vec4 mvPosition = viewMatrix * world;
-          ${BEND}
+          ${PLACE("world.xyz")}
         }`,
       fragmentShader: `
         uniform float time; uniform vec2 fade; varying float vFar; varying vec3 vSpot; varying vec3 vTo;
@@ -1747,6 +2664,66 @@ function glowWorms(way: Way, count: number) {
   };
 }
 
+/** The river of lava, far below: a dark crust that drifts, and what glows in its cracks. It goes along with you. */
+function lavaRiver(way: Way) {
+  const time = { value: 0 };
+  const taken = { value: new T.Vector2() }; // from where to where, along z
+  const river = new T.Mesh(
+    new T.PlaneGeometry(44, 171, 1, 114).rotateX(-Math.PI / 2),
+    new T.ShaderMaterial({
+      uniforms: { course: way.course, stand: way.stand, fade: way.fade, origin: way.origin, time, taken },
+      vertexShader: `
+        ${FOLLOW}
+        varying vec3 vSpot;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vSpot = world.xyz;
+          ${PLACE("world.xyz")}
+        }`,
+      fragmentShader: `
+        uniform float time; uniform vec2 taken; uniform vec2 fade; uniform vec3 origin; varying float vFar; varying vec3 vSpot;
+        vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash2(i).x, hash2(i + vec2(1, 0)).x, f.x), mix(hash2(i + vec2(0, 1)).x, hash2(i + vec2(1, 1)).x, f.x), f.y);
+        }
+        void main() {
+          vec2 p = vSpot.xz - origin.xz;
+          if (p.y > taken.x || p.y < taken.y) discard;
+          float middle = 1.0 - smoothstep(6.0, 17.0, abs(p.x + sin(p.y * 0.05) * 3.0));
+          p.y -= time * mix(0.25, 0.9, middle);
+          p += vec2(noise(p * 0.35), noise(p * 0.35 + 9.0)) * 1.8;
+          // Plates of crust, and how far the next edge is
+          vec2 cell = p * vec2(0.36, 0.24), at = floor(cell), in2 = fract(cell);
+          float one = 9.0, two = 9.0;
+          vec2 plate = vec2(0.0);
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            vec2 o = vec2(x, y), r = hash2(at + o);
+            float d = length(o + r - in2);
+            if (d < one) { two = one; one = d; plate = r; } else two = min(two, d);
+          }
+          float rough = noise(p * 3.1) * 0.5 + noise(p * 7.3) * 0.3 + noise(p * 17.0) * 0.2;
+          float crack = two - one + (rough - 0.5) * 0.16;
+          // In the middle it flows and is open, at the sides only the odd crack still glows
+          float open = mix(0.05, 0.3, middle) * smoothstep(0.15, 0.75, noise(p * 0.21 + 3.0) + 0.25 * middle);
+          float hot = smoothstep(open, open * 0.15, crack) + 0.35 * smoothstep(open + 0.3, open, crack) * middle;
+          hot = max(hot, middle * smoothstep(0.6, 0.85, noise(p * vec2(0.33, 0.12) + 4.0)) * (0.7 + 0.5 * rough));
+          hot *= 0.62 + 0.38 * plate.x * (1.0 - rough * 0.4);
+          vec3 crust = vec3(0.03, 0.017, 0.013) * (0.3 + 1.1 * rough) * (0.6 + 0.6 * plate.y);
+          vec3 color = crust * (1.0 - hot) + vec3(0.95, 0.10, 0.006) * hot + vec3(0.75, 0.36, 0.03) * pow(hot, 3.0);
+          gl_FragColor = vec4(mix(vec3(0.05, 0.012, 0.004), color, exp(-vFar * 0.012)) * ${FADE}, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  river.frustumCulled = false;
+  river.renderOrder = -1;
+  river.position.y = CAVES.lava!.foot;
+  return { river, time, taken };
+}
+
 /* ---------- places you walk in ---------- */
 
 const box3 = (x: [number, number], y: [number, number], z: [number, number]) => new T.Box3(new T.Vector3(x[0], y[0], z[0]), new T.Vector3(x[1], y[1], z[1]));
@@ -1765,9 +2742,9 @@ function mouth(to: T.Object3D, s: number) {
   }
   block(g, [8, 5.4, 0.02], "paint #000000", [0, 2.2, -3 * STEP]);
 }
-const fading: Shade = (_, y, z) => (1 - 0.4 * T.MathUtils.smoothstep(y, 3.4, 5)) * (1 - T.MathUtils.smoothstep(Math.abs(z), HALL, HALL + 14));
+const fading: Shade = (_, y, z) => (1 - 0.4 * smoothstep(y, 3.4, 5)) * (1 - smoothstep(Math.abs(z), HALL, HALL + 14));
 
-const OLD_NAME = "Old Street";
+const OLD_NAME = later("Old Street");
 export function createOldStation(stage: Stage, font: string): { group: T.Group; solids: Solid[]; hides: Hide[]; lamps: Lamp[]; paints: T.MeshStandardMaterial[]; tick(seconds: number, delta: number): void } {
   const all = new T.Group();
   const { x0, x1, z0, z1 } = PLATFORMS.street;
@@ -1813,7 +2790,7 @@ export function createOldStation(stage: Stage, font: string): { group: T.Group; 
   }
   finish(parts.floor, paint);
 
-  const names = createPrints(font, OLD_NAME);
+  const names = createPrints(font, t(OLD_NAME));
   parts.west.add(new T.Mesh(hung(WEST), names.material));
   parts.east.add(new T.Mesh(hung(EAST), names.material));
   const bulbs = new T.MeshBasicMaterial({ color: "#ffe2b0", toneMapped: false });
@@ -1867,7 +2844,7 @@ export function createBasementPlatform(font: string): { group: T.Group; solids: 
   }
   finish(parts.west, paint);
   finish(parts.floor, paint);
-  const names = createPrints(font, "Basement");
+  const names = createPrints(font, t("Basement"));
   parts.east.add(new T.Mesh(hung(EAST), names.material));
   return { group: all, solids, hides, paints: [paint, names.material] };
 }
@@ -1910,7 +2887,7 @@ export function createStreet(font: string): { group: T.Group; solids: Solid[]; p
   block(g, [wide, 0.05, on], "brick #96604f", [0, -0.68, long + on / 2]);
   block(g, [wide, deep, 0.05], "ceramic #d9d0b8", [0, -deep / 2 - 0.6, long + on]);
   // The sign, over the first step
-  const names = createPrints(font, "Underground");
+  const names = createPrints(font, t("Underground"));
   for (const s of [-1, 1]) {
     rod(g, 0.045, 2.75, "gloss #26392f", [s * (half + 0.125), 1.37, -0.05], 0.035);
     ball(g, 0.06, "metal #b08a45", [s * (half + 0.125), 2.8, -0.05]);
@@ -1927,7 +2904,7 @@ export function createStreet(font: string): { group: T.Group; solids: Solid[]; p
     if (mesh instanceof T.Mesh && mesh.material === paint) {
       const { position, color } = mesh.geometry.attributes;
       for (let i = 0; i < position.count; i++) {
-        const k = T.MathUtils.lerp(0.02, 1, T.MathUtils.smoothstep(position.getY(i) - Math.max(0, position.getZ(i) - long) * 0.8, -3, 0.1) ** 1.5);
+        const k = lerp(0.02, 1, smoothstep(position.getY(i) - Math.max(0, position.getZ(i) - long) * 0.8, -3, 0.1) ** 1.5);
         color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
       }
     }

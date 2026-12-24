@@ -120,17 +120,23 @@ export function createDuel(next: () => Question, skill: number, ground: (x: numb
     const roof = Math.max(...[0, 0.35, 0.7, 1.1].map((t) => ground(p.x + way.x * p.speed * t, p.z + way.z * p.speed * t))) + 2.2;
     if (p.y < roof + 3) climb = Math.max(climb, clamp((roof + 1.2 - p.y) * 0.45));
     climb = Math.min(climb, clamp((CEILING - p.y) * 0.25));
+    // And right in front of a wall as steeply as it has to. Not sooner, or nobody would get to a balloon that hangs there
+    const wall = Math.max(...[0.1, 0.25, 0.45, 0.7, 1].map((t) => Math.atan2(ground(p.x - Math.sin(p.yaw) * p.speed * t, p.z - Math.cos(p.yaw) * p.speed * t) + 1.5 - p.y, p.speed * t)));
+    const steep = wall > 0.6 ? Math.min(1.3, wall) : -9;
 
     p.turning += (turn - p.turning) * (1 - Math.exp(-delta * 5));
     p.yaw = wrap(p.yaw - p.turning * TURN * delta);
-    p.pitch += (climb * 0.85 - p.pitch) * (1 - Math.exp(-delta * 3));
+    p.pitch += (Math.max(climb * 0.85, steep) - p.pitch) * (1 - Math.exp(-delta * (steep > p.pitch ? 9 : 3)));
     p.speed = clamp(p.speed + ((CRUISE - p.speed) * 0.6 - 8.5 * Math.sin(p.pitch)) * delta, p.dazed ? 5 : 9, 26);
     const to = nose(p);
-    p.x += to.x * p.speed * delta;
-    p.y += to.y * p.speed * delta;
-    p.z += to.z * p.speed * delta;
+    // Walls are solid. Whoever comes too low slides along them, and up
     const low = ground(p.x, p.z) + 1;
-    if (p.y < low) p.y += (low - p.y) * (1 - Math.exp(-delta * 8));
+    const free = (x: number, z: number) => ground(x, z) + 1 <= Math.max(p.y, low);
+    const [x, z] = [p.x + to.x * p.speed * delta, p.z + to.z * p.speed * delta];
+    const straight = free(x, z);
+    if (straight || free(x, p.z)) p.x = x;
+    if (straight || (p.x !== x && free(p.x, z))) p.z = z;
+    p.y = Math.max(p.y + (straight ? to.y : 1) * p.speed * delta, Math.min(low, p.y + (low - p.y) * (1 - Math.exp(-delta * 8))));
   }
 
   function shoot(by: number, news: News[]) {

@@ -1,6 +1,7 @@
 // Light that three.js has no lamp for: what a sky or a room throws back, the darkness under and between things.
 import * as T from "three";
-import { WORLD } from "./plan";
+import { HOLES, HOUSE, type Hole, WORLD } from "./plan";
+import { seeded } from "./kit";
 import { shades } from "./surface";
 
 // The sun has two shadow maps: directional light 0 casts a sharp one near you, light 1 lends it one of the whole town and does not shine itself (outdoors.ts)
@@ -41,12 +42,12 @@ export function createRoomLight(bake: (scene: T.Scene) => T.WebGLRenderTarget) {
     at(glow: T.Color, dark: number) {
       const day = 1 - dark * 0.93;
       const lit = (material: T.MeshBasicMaterial, color: string, k: number) =>
-        material.color.set(color).multiply(new T.Color(1, 1, 1).lerp(glow, 0.35 * day).lerp(new T.Color("#ffddb8"), dark * 0.75)).multiplyScalar(k);
+        material.color.set(color).multiply(new T.Color(1, 1, 1).lerp(glow, 0.35 * day).lerp(new T.Color("#ffeedc"), dark * 0.75)).multiplyScalar(k);
       lit(floor, "#b98c68", 0.42 - 0.02 * dark);
       lit(ceiling, "#f7ecda", 0.68 - 0.03 * dark);
       for (const wall of walls) lit(wall, "#c7a29a", 0.48 - 0.03 * dark);
       for (const pane of windows) pane.color.copy(glow).multiplyScalar(4.2 * day);
-      for (const lamp of lamps) lamp.color.set("#ffd6a2").multiplyScalar(1.5 + 6 * dark);
+      for (const lamp of lamps) lamp.color.set("#ffe5c6").multiplyScalar(1.5 + 6 * dark);
       const old = last;
       last = bake(box);
       old?.dispose();
@@ -59,6 +60,87 @@ export function createRoomLight(bake: (scene: T.Scene) => T.WebGLRenderTarget) {
         node.geometry.dispose();
         node.material.dispose();
       });
+    },
+  };
+}
+
+/** Sunlight you can see in the air: sheets of it from every window the sun is on, down to where it lands on the floor, with dust in them. */
+export function createBeams(to: T.Object3D, sharp: number, few: boolean) {
+  const random = seeded(23);
+  const [sheets, dust] = [0, 1].map(() => ({ position: [] as number[], way: [] as number[], part: [] as number[] }));
+  const { x0, x1, z0, z1 } = HOUSE;
+  const [across, up] = few ? [4, 3] : [6, 4]; // sheets in a window
+  const wall = (holes: Hole[], at: (x: number) => [x: number, z: number], way: [x: number, z: number]) => {
+    for (const { x, width, low, high, kind } of holes) {
+      if (kind !== "window") continue;
+      /** A corner of a sheet: across and up the window, how far along the light, and which way the sheet lies. */
+      const put = (into: typeof sheets, u: number, v: number, t: number, flat: number) => {
+        const [px, pz] = at(x + (u - 0.5) * width);
+        into.position.push(px, low + v * (high - low), pz);
+        into.way.push(way[0], 0, way[1]);
+        into.part.push(u, v, t, flat);
+      };
+      const corners = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
+      for (let i = 0; i < across; i++) for (const [a, t] of corners) put(sheets, (i + 0.5) / across, a, t, 0);
+      for (let i = 0; i < up; i++) for (const [a, t] of corners) put(sheets, a, (i + 0.5) / up, t, 1);
+      for (let i = 0; i < 46; i++) put(dust, random(), random(), random(), random());
+    }
+  };
+  wall(HOLES.south, (x) => [x, z1], [0, 1]);
+  wall(HOLES.north, (x) => [x, z0], [0, -1]);
+  wall(HOLES.west, (z) => [x0, z], [-1, 0]);
+  wall(HOLES.east, (z) => [x1, z], [1, 0]);
+  const uniforms = { toSun: { value: new T.Vector3(0, 1, 0) }, color: { value: new T.Color() }, time: { value: 0 }, sharp: { value: sharp } };
+  const START = `
+    attribute vec3 way; attribute vec4 part; uniform vec3 toSun; uniform float time; uniform float sharp;
+    varying vec4 vPart; varying vec3 vHere; varying vec3 vFlat; varying float vOn;
+    vec3 along(float t) { return position - toSun * t * min(position.y / max(toSun.y, 0.05), 9.0 / max(length(toSun.xz), 0.05)); }`;
+  const paint = (vertex: string, fragment: string) =>
+    new T.ShaderMaterial({
+      uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, toneMapped: false,
+      vertexShader: `${START} void main() { vPart = part; vOn = smoothstep(0.08, 0.5, dot(way, toSun)); ${vertex} if (vOn == 0.0) gl_Position = vec4(0.0, 0.0, 9.0, 1.0); }`,
+      fragmentShader: `uniform vec3 color; uniform vec3 toSun; uniform float time; varying vec4 vPart; varying vec3 vHere; varying vec3 vFlat; varying float vOn;
+        void main() { float k = vOn; ${fragment} gl_FragColor = vec4(color * k, 1.0); }`,
+    });
+  const geometry = ({ position, way, part }: typeof sheets) => {
+    const g = new T.BufferGeometry();
+    for (const [name, values, size] of [["position", position, 3], ["way", way, 3], ["part", part, 4]] as const) g.setAttribute(name, new T.Float32BufferAttribute(values, size));
+    return g;
+  };
+  const beams = new T.Mesh(geometry(sheets), paint(
+    `vHere = along(part.z);
+     vFlat = normalize(cross(part.w > 0.5 ? cross(way, vec3(0.0, 1.0, 0.0)) : vec3(0.0, 1.0, 0.0), toSun));
+     gl_Position = projectionMatrix * viewMatrix * vec4(vHere, 1.0);`,
+    // Streaks where a cloud or a leaf is in the way, softer sides, and nothing of a sheet that you look along
+    `vec2 side = smoothstep(vec2(0.0), vec2(0.12), vPart.xy) * smoothstep(vec2(0.0), vec2(0.12), 1.0 - vPart.xy);
+     vec3 look = vHere - cameraPosition;
+     float far = length(look);
+     k *= ${(1.15 / (across + up)).toFixed(3)} * side.x * side.y * (1.0 - 0.7 * vPart.z) * smoothstep(0.8, 3.5, far) * smoothstep(0.02, 0.3, abs(dot(look / far, vFlat)));
+     k *= mix(0.12, 1.0, smoothstep(-0.1, 0.9, dot(look / far, toSun))); // dust shines towards you, not back
+     k *= 0.65 + 0.35 * sin(vPart.x * 17.0 + vPart.y * 5.0 + time * 0.11) * sin(vPart.x * 31.0 - vPart.y * 9.0 - time * 0.07);`,
+  ));
+  const motes = new T.Points(geometry(dust), paint(
+    `float own = part.w * 40.0;
+     vHere = along(fract(part.z + time * 0.004 * (part.w - 0.3))) + 0.22 * vec3(sin(time * 0.21 + own), sin(time * 0.17 + own * 1.7), cos(time * 0.19 + own * 2.3));
+     vec4 seen = viewMatrix * vec4(vHere, 1.0);
+     gl_Position = projectionMatrix * seen;
+     gl_PointSize = sharp * clamp((0.4 + part.w) * 11.0 / -seen.z, 1.0, 4.0);`,
+    `k *= 0.7 * smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)) * (0.55 + 0.45 * sin(time * 0.9 + vPart.w * 90.0)) * smoothstep(0.8, 2.5, distance(vHere, cameraPosition));`,
+  ));
+  for (const thing of [beams, motes]) {
+    thing.frustumCulled = false;
+    thing.renderOrder = 5;
+    to.add(thing);
+  }
+  return {
+    /** Towards the sun, its light, and how much of that to see, 0 to 1. */
+    aim(toSun: T.Vector3, { color, intensity }: T.DirectionalLight, much: number) {
+      uniforms.toSun.value.copy(toSun);
+      uniforms.color.value.copy(color).multiplyScalar(Math.min(1, intensity / 3) * much);
+    },
+    tick(seconds: number, inside: boolean) {
+      uniforms.time.value = seconds;
+      beams.visible = motes.visible = inside && uniforms.color.value.r > 0.02;
     },
   };
 }
@@ -157,16 +239,19 @@ export function bakeContact(renderer: T.WebGLRenderer, room: T.Scene, scale: num
   return () => targets[0].dispose();
 }
 
+/** Tone mapping and sRGB in the materials, as when drawing to the screen: the sky and the boards go without the first, and no shader has to be made twice. */
+export function asScreen(target: T.WebGLRenderTarget) {
+  target.texture.colorSpace = T.SRGBColorSpace;
+  target.texture.internalFormat = "RGBA8"; // or the graphics card would convert it once more
+  return Object.assign(target, { isXRRenderTarget: true });
+}
+
 /**
  * Darkens where surfaces come close to each other, from the depth of the finished picture. Costs three passes over the screen,
  * so it is for computers only.
  */
 export function createOcclusion(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera) {
-  const picture = new T.WebGLRenderTarget(1, 1, { samples: 4, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) });
-  // Tone mapping and sRGB in the materials, as when drawing to the screen, because the sky and the boards go without the first
-  picture.texture.colorSpace = T.SRGBColorSpace;
-  picture.texture.internalFormat = "RGBA8"; // or the graphics card would convert it once more
-  (picture as T.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+  const picture = asScreen(new T.WebGLRenderTarget(1, 1, { samples: 4, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) }));
   const half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const shared = {
     depth: { value: picture.depthTexture },
@@ -223,6 +308,8 @@ export function createOcclusion(renderer: T.WebGLRenderer, camera: T.Perspective
   );
   const size = new T.Vector2();
   return {
+    /** What the scene is drawn into. */
+    picture,
     render(room: T.Scene) {
       renderer.getDrawingBufferSize(size);
       if (picture.width !== size.x || picture.height !== size.y) {

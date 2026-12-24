@@ -1,15 +1,25 @@
 // The sound of the piano, made on the spot: no recordings to download.
 
-let out: { audio: AudioContext; to: AudioNode; wave: PeriodicWave } | undefined;
+let out: { audio: AudioContext; to: AudioNode; wave: PeriodicWave; all: GainNode } | undefined;
+let quiet = false;
+
+/** Turns every sound of the game off, or on again. Not the voices of your friends, or the laptop. */
+export function hush(on: boolean) {
+  quiet = on;
+  if (out) out.all.gain.value = Number(!on);
+}
+
+export const quietNow = () => quiet;
 
 export function speaker() {
   if (out) return out;
   const audio = new AudioContext({ latencyHint: "interactive" });
   const limiter = new DynamicsCompressorNode(audio, { threshold: -14, ratio: 8 }); // so chords don't crackle
-  limiter.connect(audio.destination);
+  const all = new GainNode(audio, { gain: Number(!quiet) });
+  limiter.connect(all).connect(audio.destination);
   const loud = [0, 1, 0.52, 0.3, 0.17, 0.11, 0.07, 0.03, 0.02]; // how strong each overtone of a string is
   const wave = audio.createPeriodicWave(new Float32Array(loud.length), new Float32Array(loud));
-  return (out = { audio, to: limiter, wave });
+  return (out = { audio, to: limiter, wave, all });
 }
 
 /** Strikes a note, counted from middle C. Returns how to let go. */

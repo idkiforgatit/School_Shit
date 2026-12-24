@@ -2,6 +2,7 @@
 
 import type { LocalAudioTrack, RemoteTrack, Room } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
+import { t } from "./say";
 
 type Speaker = { name: string; muted: boolean; talking: boolean };
 type Call = {
@@ -14,14 +15,21 @@ type Call = {
 
 const initial: Call = { status: "connecting", blocked: false, muted: true, talking: false, peers: [] };
 
+/** Where everybody is who opens the plain link. An invite with another room in it is only for who has that invite. */
+// ponytail: one room, so 24 people (FULL in meet.ts). Let the server pick one with space when more come
+const EVERYBODY = "7d1f6c1e-52b8-4c0a-9f3e-2a64b8d0c915";
+/** The room in the address, or else the one for everybody. */
 function studyRoom() {
   const url = new URL(window.location.href);
   const invite = new URLSearchParams(url.hash.slice(1)).get("voice");
-  if (invite) return invite;
-  const id = crypto.randomUUID();
-  url.hash = "voice=" + id;
+  let old: string | null = null;
+  try {
+    old = localStorage.getItem("recess-room"); // everybody used to get a room of their own, and it is still in their address
+  } catch {} // storage is blocked
+  if (invite && invite !== old) return invite;
+  url.hash = "voice=" + EVERYBODY;
   window.history.replaceState(window.history.state, "", url);
-  return id;
+  return EVERYBODY;
 }
 
 // One connection per Campus, even when the Three.js scene is replaced.
@@ -168,7 +176,7 @@ export function useVoice() {
     } catch {
       if (current.current === session) {
         if (session.localParticipant.isMicrophoneEnabled) stop.current();
-        else setNotice("Check microphone access and try again.");
+        else setNotice(t("Check microphone access and try again."));
       }
     } finally {
       pending?.stop();
@@ -183,7 +191,7 @@ export function useVoice() {
     listen: async () => {
       setNotice("");
       try { await current.current?.startAudio(); }
-      catch { setNotice("Allow sound in your browser."); }
+      catch { setNotice(t("Allow sound in your browser.")); }
     },
   };
 }

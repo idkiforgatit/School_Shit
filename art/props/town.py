@@ -1,4 +1,4 @@
-# The town: houses, shops, a church, vehicles and what stands in the street. Metres, z up, fronts to -y; town.json picks
+# The town: houses, shops, a church and what stands in the street; its vehicles are in cars.py. Metres, z up, fronts to -y; town.json picks
 # objects out of here by name. Everything has its own uv in metres and is painted with the surfaces of the world.
 # Neutral greys are for town.ts to paint: walls, roofs, and doors with what else is painted. "far_" ones are simple, for a distance.
 import math
@@ -9,6 +9,7 @@ import bpy
 
 WALL, ROOF, DOOR, SHADE = "brick #ffffff", "slate #ffffff", "gloss #ffffff", "gloss #9c9c9c"
 TRIM, STONE, IRON, GLASS, WOOD, INSIDE = "gloss #e6dfd0", "stone #c9bda6", "dull #3b3d40", "glass #1d2629", "wood #6e4a33", "wall #8d7a62"
+RIDGE, LEAD, BRASS, BAND = "slate #b4b4b4", "dull #70767a", "metal #b08a3e", "^brick #d2d2d2"  # "^" lays bricks and boards the other way
 FLOWS = "wall terrazzo brick slate stone soil asphalt grass planks boards pantiles rubble concrete paving cobbles gravel ceramic lino wallpaper corrugated".split()
 DEEP = 0.6  # how far a house goes on under the ground, for slopes
 paints = {}
@@ -35,6 +36,8 @@ class Model:
         side = [1, 0, 0] if abs(n[2]) > 0.97 else unit(cross([0, 0, 1], n))
         up = cross(n, side)
         uv = [(dot(p, side), dot(p, up)) for p in points]
+        if paint[0] == "^":
+            paint, uv = paint[1:], [(v, u) for u, v in uv]
         if paint.split()[0] not in FLOWS and max(u for u, _ in uv) - min(u for u, _ in uv) > max(v for _, v in uv) - min(v for _, v in uv):
             uv = [(v, u) for u, v in uv]  # the grain follows the long side
         start = len(self.spots)
@@ -128,7 +131,49 @@ class Side:
         self.poly(paint, (l, high, -deep), (r, high, -deep), (r, high, 0), (l, high, 0))
 
 
-def window(s, a, w, low, high, near=True, wall=WALL, kind="sash", lintel=STONE, frame=TRIM):
+class Slope(Side):
+    """A pitched roof seen from outside: a runs to the right, b up it from the eaves, c out of it. `s` is upright under the ridge, the eaves are `out` before it."""
+    def __init__(self, s, out, z, pitch):
+        self.m, self.s, self.out, self.z = s.m, s, out, z
+        self.up, self.back = pitch / math.hypot(1, pitch), 1 / math.hypot(1, pitch)
+
+    def at(self, a, b, c=0):
+        return self.s.at(a, self.z + b * self.up + c * self.back, self.out - b * self.back + c * self.up)
+
+
+def skylight(p, a, b, w=0.75, h=1.05):
+    p.block(LEAD, a - w / 2 - 0.09, a + w / 2 + 0.09, b - 0.12, b + h + 0.06, 0, 0.03, "flrb")
+    p.block("dull #4b4e50", a - w / 2, a + w / 2, b, b + h, 0.03, 0.09)
+    p.quad(GLASS, a - w / 2 + 0.07, b + 0.08, a + w / 2 - 0.07, b + h - 0.07, 0.094)
+
+
+def solar(p, a, b, across, up, w=1.0, h=1.6):
+    """Panels in rows on a roof."""
+    for i in range(across):
+        for k in range(up):
+            x, y = a + (i - across / 2) * w, b + k * h
+            p.block("dull #2a2d31", x + 0.01, x + w - 0.01, y + 0.01, y + h - 0.01, 0.02, 0.1)
+            for n in range(2):
+                p.quad("glass #17233a", x + 0.04 + n * w * 0.47, y + 0.04, x + 0.02 + (n + 1) * w * 0.47, y + h - 0.04, 0.104)
+
+
+def ridge(m, a, b, thick=0.1, wide=0.14):
+    """Rounded tiles over the line where two sides of a roof meet, each a little over the next."""
+    way = sub(b, a)
+    n = max(1, round(math.sqrt(dot(way, way)) / 0.42))
+    out = [c * wide for c in unit(cross(way, [0, 0, 1]))]
+    at = lambda t, side, up: [p + q * t + o * side + (up if k == 2 else 0) for k, (p, q, o) in enumerate(zip(a, way, out))]
+    for i in range(n):
+        t0, t1 = i / n, (i + 1) / n
+        for side in (1, -1):
+            p = [at(t0, side, -0.07), at(t1, side * 1.12, -0.07), at(t1, side * 0.4, thick + 0.02), at(t0, side * 0.35, thick)]
+            m.face(RIDGE, *(p if side > 0 else p[::-1]))
+        m.face(RIDGE, at(t0, 0.35, thick), at(t1, 0.4, thick + 0.02), at(t1, -0.4, thick + 0.02), at(t0, -0.35, thick))
+    for t, turn in ((0, 1), (1, -1)):
+        m.face(RIDGE, *[at(t, k * turn, up) for k, up in ((1, -0.07), (0.4, thick), (-0.4, thick), (-1, -0.07))])
+
+
+def window(s, a, w, low, high, near=True, wall=WALL, kind="sash", lintel=STONE, frame=TRIM, shutters=None, flowers=False):
     """A window in the hole (a, w, low, high): deep, with a frame, bars and a sill. From afar a pane on a board. town.ts puts a picture in each pane."""
     l, r = a - w / 2, a + w / 2
     if not near:
@@ -138,24 +183,51 @@ def window(s, a, w, low, high, near=True, wall=WALL, kind="sash", lintel=STONE, 
         s.quad(frame, *(l, half - 0.04, r, half + 0.04) if kind == "sash" else (a - 0.04, low, a + 0.04, high), 0.09)
         return
     s.reveal(wall if "rubble" not in wall else STONE, a, w, low, high, 0.13)
-    g = -0.12
+    g, f, c = -0.12, 0.06, -0.06
     s.quad(GLASS, l, low, r, high, g)
-    f = 0.06
-    c = -0.07
-    for q in [(l, low, l + f, high), (r - f, low, r, high), (l, high - f, r, high), (l, low, r, low + f)]:
-        s.quad(frame, *q, c)
+    def bars(a0, b0, a1, b1, c, f=f):  # a frame with a depth of its own
+        for q in [(a0, b0, a0 + f, b1), (a1 - f, b0, a1, b1), (a0 + f, b1 - f, a1 - f, b1), (a0 + f, b0, a1 - f, b0 + f)]:
+            s.quad(frame, *q, c)
+        p = [(a0 + f, b0 + f), (a1 - f, b0 + f), (a1 - f, b1 - f), (a0 + f, b1 - f)]
+        for (x0, y0), (x1, y1) in zip(p, p[1:] + p[:1]):
+            s.poly(frame, (x0, y0, c), (x1, y1, c), (x1, y1, g), (x0, y0, g))
     middle = (low + high) / 2
-    if kind == "sash":
-        s.block(frame, l, r, middle - 0.035, middle + 0.035, g, c + 0.02, "ftb")
-        s.quad(frame, a - 0.016, low, a + 0.016, high, c)
+    if kind == "sash":  # the upper half hangs before the lower one
+        bars(l, middle - 0.025, r, high, c)
+        s.poly(frame, (l, middle - 0.025, g), (r, middle - 0.025, g), (r, middle - 0.025, c), (l, middle - 0.025, c))
+        bars(l, low, r, middle + 0.02, c - 0.035)
+        s.quad(frame, a - 0.014, low + f, a + 0.014, middle, c - 0.04)
+        s.quad(frame, a - 0.014, middle, a + 0.014, high - f, c - 0.01)
     else:
         n = max(2, round(w / 0.62))
+        bars(l, low, r, high, c)
         for i in range(1, n):
-            s.quad(frame, l + w * i / n - 0.035, low, l + w * i / n + 0.035, high, c)
-        s.quad(frame, l, high - (high - low) * 0.3, r, high - (high - low) * 0.3 + 0.03, c)
+            s.block(frame, l + w * i / n - 0.03, l + w * i / n + 0.03, low + f, high - f, g, c, "flr")
+        light = high - (high - low) * 0.3
+        s.block(frame, l + f, r - f, light, light + 0.045, g, c + 0.004, "ftb")
     s.block(STONE, l - 0.07, r + 0.07, low - 0.08, low, -0.1, 0.07)
-    if lintel:
+    if lintel == BAND:
+        s.block(BAND, l - 0.1, r + 0.1, high, high + 0.22, 0, 0.012)
+    elif lintel:
         s.block(lintel, l - 0.12, r + 0.12, high, high + 0.18, 0, 0.018)
+    for k in (-1, 1) if shutters else ():
+        x = a + k * (w * 0.75 + 0.03)
+        s.block(shutters, x - w / 4, x + w / 4, low - 0.02, high + 0.02, 0, 0.045)
+        for b0, b1 in ((low + 0.08, middle - 0.05), (middle + 0.05, high - 0.08)):
+            s.block(SHADE if shutters == DOOR else shutters, x - w / 4 + 0.06, x + w / 4 - 0.06, b0, b1, 0.045, 0.062)
+    if flowers:
+        box = random.Random(round(a * 100) + round(low * 10))
+        s.block(WOOD, l, r, low - 0.02, low + 0.17, 0.02, 0.24)
+        n = round(w / 0.17)
+        for i in range(n):
+            x, t = l + w * (i + 0.5) / n, box.uniform(0.1, 0.2)
+            p = [(x - 0.12, low + 0.15, 0.25), (x, low + 0.03 + t * 0.3, 0.33), (x + 0.12, low + 0.15, 0.25), (x + 0.02, low + 0.17 + t, 0.14)]
+            s.poly("grass #4c6a34", *p)
+            s.poly("grass #5b7a3c", p[2], (x, low + 0.15, 0.03), p[3])
+            s.poly("grass #42602e", (x, low + 0.15, 0.03), p[0], p[3])
+            u, v, q = x + box.uniform(-0.05, 0.05), low + 0.15 + t * 0.5, 0.045
+            paint = box.choice(["fabric #c4473d", "fabric #d9a441", "fabric #d8d0c4", "fabric #b8557a"])
+            s.poly(paint, (u - q, v, 0.27), (u, v - q, 0.27), (u + q, v, 0.27), (u, v + q, 0.23))
 
 
 def door(s, a, low, w=0.95, h=2.1, near=True, light=0.35, step=True, surround=TRIM, wall=WALL):
@@ -174,8 +246,12 @@ def door(s, a, low, w=0.95, h=2.1, near=True, light=0.35, step=True, surround=TR
         for x0, x1 in [(l + 0.1, a - 0.05), (a + 0.05, r - 0.1)]:
             s.quad(SHADE, x0 - 0.02, low + y0 - 0.02, x1 + 0.02, low + y1 + 0.02, c + 0.008)
             s.block(DOOR, x0, x1, low + y0, low + y1, c, c + 0.025)
-    s.block("metal #b08a3e", a - 0.12, a + 0.12, low + 0.9, low + 0.95, c, c + 0.035, "ftb")
-    s.block("metal #b08a3e", r - 0.12, r - 0.07, low + 1.0, low + 1.1, c, c + 0.07)
+    s.block(BRASS, a - 0.12, a + 0.12, low + 0.9, low + 0.95, c, c + 0.035, "ftb")
+    s.block(BRASS, r - 0.12, r - 0.07, low + 1.0, low + 1.1, c, c + 0.07)
+    s.block(BRASS, a - 0.03, a + 0.03, low + 1.38, low + 1.5, c, c + 0.045)  # a knocker
+    s.block("dull #35383b", r + 0.24, r + 0.36, low + 1.72, low + 1.98, 0, 0.13)  # a lamp, and a bell
+    s.quad("gloss #f3e3bd", r + 0.26, low + 1.75, r + 0.34, low + 1.93, 0.134)
+    s.block(BRASS, r + 0.27, r + 0.33, low + 1.2, low + 1.3, 0, 0.02)
     if light:
         s.block(surround, l, r, low + h, low + h + 0.07, c, c + 0.05, "ft")
         s.quad(GLASS, l, low + h + 0.07, r, top, c)
@@ -184,8 +260,11 @@ def door(s, a, low, w=0.95, h=2.1, near=True, light=0.35, step=True, surround=TR
             s.block(surround, x0, x1, low, top, 0, 0.05)
         s.block(surround, l - 0.18, r + 0.18, top, top + 0.16, 0, 0.09)
     if step:
-        s.block(STONE, a - w * 0.7, a + w * 0.7, -DEEP, low, 0, 0.36)
-        s.block(STONE, a - w * 0.9, a + w * 0.9, -DEEP, low - 0.15, 0.3, 0.7)
+        for i, (wide, c0, c1) in enumerate(((0.72, -0.16, 0.42), (0.9, 0.3, 0.76))):
+            top = low - 0.02 - i * 0.15
+            s.block(STONE, a - w * wide, a + w * wide, top - 0.05, top, c0, c1 + 0.03, "flrtb")
+            s.block("stone #b3a78f", a - w * wide + 0.03, a + w * wide - 0.03, -DEEP, top - 0.05, 0, c1, "flr")
+        s.poly("fabric #4f463c", (a - 0.32, low - 0.012, 0.36), (a + 0.32, low - 0.012, 0.36), (a + 0.32, low - 0.012, 0.02), (a - 0.32, low - 0.012, 0.02))
 
 
 def hood(s, a, low, w, out=0.8, posts=False, near=True, roof=ROOF):
@@ -196,9 +275,17 @@ def hood(s, a, low, w, out=0.8, posts=False, near=True, roof=ROOF):
     s.poly(TRIM, (l, low - 0.12, 0), (l, low - 0.12, out), (l, low, out), (l, low + 0.5, 0))
     s.poly(TRIM, (r, low - 0.12, out), (r, low - 0.12, 0), (r, low + 0.5, 0), (r, low, out))
     s.poly(TRIM, (l, low - 0.12, 0), (r, low - 0.12, 0), (r, low - 0.12, out), (l, low - 0.12, out))
-    if posts:
-        for x in (l + 0.06, r - 0.06):
+    for x in (l + 0.06, r - 0.06):
+        if posts:
             s.block(TRIM, x - 0.05, x + 0.05, -DEEP, low - 0.1, out - 0.16, out - 0.06, "flrk" if near else "flr")
+            if near:
+                s.block(STONE, x - 0.1, x + 0.1, -DEEP, 0.12, out - 0.21, out - 0.01, "flrtk")
+        elif near:  # brackets
+            for k, p in ((-1, [(x - 0.03, low - 0.12, 0), (x - 0.03, low - 0.62, 0), (x - 0.03, low - 0.54, 0.09), (x - 0.03, low - 0.12, out * 0.7)]), (1, [(x + 0.03, low - 0.12, out * 0.7), (x + 0.03, low - 0.54, 0.09), (x + 0.03, low - 0.62, 0), (x + 0.03, low - 0.12, 0)])):
+                s.poly(TRIM, *p)
+            s.poly(TRIM, (x - 0.03, low - 0.54, 0.09), (x + 0.03, low - 0.54, 0.09), (x + 0.03, low - 0.12, out * 0.7), (x - 0.03, low - 0.12, out * 0.7))
+    if near:
+        s.block(LEAD, l, r, low + 0.42, low + 0.56, 0, 0.09, "ftb")
 
 
 def gable(m, x, y, angle, long, deep, eaves, rise, over=0.35, ends=0.25, roof=ROOF, near=True, wall=WALL, gutter=True, sag=0.05, board=TRIM, peaks=(True, True)):
@@ -214,10 +301,8 @@ def gable(m, x, y, angle, long, deep, eaves, rise, over=0.35, ends=0.25, roof=RO
         d0, d1 = down(i), down(i + 1)
         s.poly(roof, (a0, low + thick, h + over), (a1, low + thick, h + over), (a1, eaves + rise + thick + d1, 0), (a0, eaves + rise + thick + d0, 0))
         s.poly(roof, (a1, low + thick, -h - over), (a0, low + thick, -h - over), (a0, eaves + rise + thick + d0, 0), (a1, eaves + rise + thick + d1, 0))
-        if near:  # tiles over the ridge
-            t0, t1 = eaves + rise + thick + d0, eaves + rise + thick + d1
-            s.poly(roof, (a0, t0 - 0.05, 0.13), (a1, t1 - 0.05, 0.13), (a1, t1 + 0.07, 0), (a0, t0 + 0.07, 0))
-            s.poly(roof, (a1, t1 - 0.05, -0.13), (a0, t0 - 0.05, -0.13), (a0, t0 + 0.07, 0), (a1, t1 + 0.07, 0))
+        if near:
+            ridge(m, s.at(a0, eaves + rise + thick + d0), s.at(a1, eaves + rise + thick + d1), 0.07 if long > 4 else 0.04, 0.14 if long > 4 else 0.09)
     for k, c in ((1, h + over), (-1, -h - over)):
         f = m.side(*s.at(0, 0, c)[:2], angle + (0 if k > 0 else 180))
         f.quad(board, -long / 2 - ends, low - 0.06, long / 2 + ends, low + thick, 0)
@@ -236,7 +321,7 @@ def gable(m, x, y, angle, long, deep, eaves, rise, over=0.35, ends=0.25, roof=RO
             if near:
                 q = [(t * (h + over), low - 0.03, 0), (0, eaves + rise - 0.03, 0), (0, eaves + rise - 0.03, ends), (t * (h + over), low - 0.03, ends)]
                 g.poly(board, *(q if t < 0 else q[::-1]))
-    return s
+    return Slope(s, h + over, low + thick, slope), Slope(m.side(x, y, angle + 180), h + over, low + thick, slope)
 
 
 def hipped(m, x, y, angle, long, deep, eaves, rise, over=0.4, roof=ROOF, near=True):
@@ -254,7 +339,12 @@ def hipped(m, x, y, angle, long, deep, eaves, rise, over=0.4, roof=ROOF, near=Tr
         f.quad(TRIM, -wide, eaves - 0.05, wide, e, 0)
         if near:
             f.block(IRON, -wide, wide, e - 0.08, e + 0.02, 0, 0.1, "ftb")
-    return s
+    if near:
+        ridge(m, s.at(-top, t), s.at(top, t))
+        for i in (-1, 1):
+            for k in (-1, 1):
+                ridge(m, s.at(i * l, e, k * h), s.at(i * top, t), 0.06)
+    return Slope(s, h, e, rise / h), Slope(m.side(x, y, angle + 180), h, e, rise / h)
 
 
 def m_at(s, turn, out):
@@ -262,20 +352,40 @@ def m_at(s, turn, out):
     return s.at(a, 0, c)[:2]
 
 
-def chimney(m, x, y, low, high, w=0.75, d=0.55, pots=2, near=True, paint=WALL):
+def chimney(m, x, y, low, high, w=0.75, d=0.55, pots=2, near=True, paint=WALL, roof=None):
+    """`roof` is (how high the ridge is, how steep it falls to both sides, and where it runs): lead covers the joint."""
     for angle, wide, out in ((0, w, d), (90, d, w), (180, w, d), (270, d, w)):
         s = m.side(x + math.sin(math.radians(angle)) * out / 2, y - math.cos(math.radians(angle)) * out / 2, angle)
         s.quad(paint, -wide / 2, low, wide / 2, high)
         if near:
             s.block(paint, -wide / 2 - 0.05, wide / 2 + 0.05, high - 0.32, high - 0.14, 0, 0.05, "ftb")
+            s.block(paint, -wide / 2 - 0.025, wide / 2 + 0.025, high - 0.4, high - 0.32, 0, 0.025, "fb")
+        if near and roof:
+            top, pitch, line = roof
+            ends = sorted({-wide / 2 - 0.015, wide / 2 + 0.015, *([a for a in (-(y - line), y - line) if abs(a) < wide / 2 and angle % 180 and abs(s.at(a, 0)[1] - line) < 1e-6])})
+            edge = [(a, top - pitch * abs(s.at(a, 0)[1] - line)) for a in ends]
+            for (a0, z0), (a1, z1) in zip(edge, edge[1:]):
+                s.poly(LEAD, (a0, z0 - 0.12, 0.015), (a1, z1 - 0.12, 0.015), (a1, z1 + 0.17, 0.015), (a0, z0 + 0.17, 0.015))
     m.side(x, y - d / 2 - 0.06).block(STONE, -w / 2 - 0.06, w / 2 + 0.06, high, high + 0.08, -d - 0.12, 0, "flrtk" if near else "ft")
     for i in range(pots):
         px = x + ((i + 0.5) / pots - 0.5) * w * 0.9
-        m.rod("stone #a8623f", [px, y, high + 0.05], [px, y, high + 0.45], 0.12, 0.1, 6 if near else 4, near)
+        m.rod("stone #a8623f", [px, y, high + 0.05], [px, y, high + 0.45], 0.12, 0.1, 7 if near else 4, near)
+        if near:
+            m.rod("stone #96563a", [px, y, high + 0.39], [px, y, high + 0.47], 0.125, 0.125, 7)
 
 
-def pipe(s, a, low, high):
-    s.block(IRON, a - 0.04, a + 0.04, low, high, 0, 0.08, "flr")
+def pipe(s, a, low, high, out=0.3):
+    """From the gutter, `out` before the wall, down to a drain."""
+    at = [s.at(a, high - 0.02, out), s.at(a, high - 0.14, out), s.at(a, high - 0.42, 0.08), s.at(a, low + 0.14, 0.08), s.at(a, low + 0.05, 0.2)]
+    for p, q in zip(at, at[1:]):
+        s.m.rod(IRON, p, q, 0.036, sides=5, caps=False)
+    for z in (low + 0.5, (low + high) / 2, high - 0.6):
+        s.block(IRON, a - 0.06, a + 0.06, z, z + 0.05, 0, 0.122, "flrtb")
+
+
+def bracing(s, a, z, k, long, high, paint):
+    """A slanting piece of timber, on a wall."""
+    s.poly(paint, *[(a + k * u, z + v, 0.03) for u, v in ((0, 0), (0.13, 0), (long, high), (long - 0.13, high))][::k])
 
 
 def holes(across, floors, w, h, sill=0.95, storey=2.75, base=0.3, skip=()):
@@ -283,7 +393,7 @@ def holes(across, floors, w, h, sill=0.95, storey=2.75, base=0.3, skip=()):
     return [(a, w, base + f * storey + sill - 0.05 * f, base + f * storey + sill + h) for f in range(floors) for a in across if (f, a) not in skip]
 
 
-def body(m, w, d, high, front, right=(), back=(), left=(), near=True, wall=WALL, kind="sash", base=STONE, x=0, y=0, lintel=STONE, plinth=0.3, doors=()):
+def body(m, w, d, high, front, right=(), back=(), left=(), near=True, wall=WALL, kind="sash", base=STONE, x=0, y=0, lintel=STONE, plinth=0.3, doors=(), shutters=None, flowers=False):
     """Four walls with windows. `doors` are holes in the front that something else fills."""
     for angle, wide, out, gaps in ((0, w, d, front), (90, d, w, right), (180, w, d, back), (270, d, w, left)):
         s = m.side(x + math.sin(math.radians(angle)) * out / 2, y - math.cos(math.radians(angle)) * out / 2, angle)
@@ -293,7 +403,10 @@ def body(m, w, d, high, front, right=(), back=(), left=(), near=True, wall=WALL,
             for l, r in spans(-wide / 2, wide / 2, doors if angle == 0 else []):
                 s.block(base, l - (0.04 if l == -wide / 2 else 0), r + (0.04 if r == wide / 2 else 0), -DEEP, plinth, 0, 0.04, "flrt")
         for gap in gaps:
-            window(s, *gap, near and gap[3] < high, wall, kind, lintel)
+            window(s, *gap, near and gap[3] < high, wall, kind, lintel, TRIM, None if angle else shutters, flowers and not angle and gap[2] < 2)
+            if near and gap[3] > high:  # in a gable, on its wall
+                s.block(STONE, gap[0] - gap[1] / 2 - 0.07, gap[0] + gap[1] / 2 + 0.07, gap[2] - 0.08, gap[2], 0, 0.12)
+                s.block(lintel or STONE, gap[0] - gap[1] / 2 - 0.1, gap[0] + gap[1] / 2 + 0.1, gap[3], gap[3] + 0.16, 0, 0.1)
     return m.side(x, y - d / 2, 0)
 
 
@@ -325,12 +438,17 @@ def terrace(near):
         f.poly(TRIM, (-1.55, 2.78, 0.72), (-0.15, 2.78, 0.72), (-0.15, 2.92, 0.72), (-1.55, 2.92, 0.72))
         f.poly(TRIM, (-0.15, 2.78, 0.72), (0.4, 2.78, 0), (0.4, 2.92, 0), (-0.15, 2.92, 0.72))
         f.block(STONE, -w / 2, w / 2, e - 0.3, e - 0.12, 0, 0.05, "ftb")
-        pipe(f, w / 2 - 0.12, 0, e)
+        for i in range(14):  # bricks that carry the gutter
+            f.block(WALL, -w / 2 + (i + 0.3) * w / 14, -w / 2 + (i + 0.7) * w / 14, e - 0.12, e, 0, 0.09, "flr")
+        f.block(BAND, 0.42, w / 2, 3.16, 3.38, 0, 0.014, "ftb")
+        pipe(f, w / 2 - 0.12, 0, e, 0.34)
     else:
         f.block(WALL, -1.75, 0.05, -DEEP, 2.9, 0, 0.6, "flrt")
         window(m.side(*f.at(-0.85, 0, 0.6)[:2]), 0, 1.3, 0.95, 2.6, False)
-    gable(m, 0, 0, 0, w, d, e, 2.7, ends=0, near=near, peaks=(True, True), sag=0)
-    chimney(m, -w / 2 + 0.35, 0.9, e + 1.2, e + 3.7, 0.6, 1.0, 1, near)
+    _, rear = gable(m, 0, 0, 0, w, d, e, 2.7, ends=0, near=near, peaks=(True, True), sag=0)
+    if near:
+        skylight(rear, 0.9, 1.5)
+    chimney(m, -w / 2 + 0.35, 0.9, e + 1.2, e + 3.7, 0.6, 1.0, 1, near, roof=(e + 2.83, 2.7 / 3.8, 0))
     b = m.side(0, d / 2, 180)  # the wing
     if near:
         body(m, 2.4, 3.2, 2.6, [], right=[(0, 1.0, 1.0, 2.1)], back=[(0.4, 0.8, 1.1, 2.0)], x=1.0, y=d / 2 + 1.6, near=True, base=None)
@@ -348,8 +466,8 @@ def cottage(near):
     """Low and wide, of rough stone, with windows that push up through the edge of the roof."""
     m = Model("cottage" if near else "far_cottage")
     w, d, e = 9.2, 6.2, 3.1
-    front = [(-3.1, 1.3, 1.05, 2.25), (2.0, 1.3, 1.05, 2.25), (3.7, 0.7, 1.05, 2.25)]
-    f = body(m, w, d, e, front, right=[(0.4, 0.9, 3.6, 4.7)], back=[(-2.6, 1.2, 1.05, 2.25), (0.4, 1.2, 1.05, 2.25)], near=near, kind="casement", lintel=WOOD, doors=[(-0.7, 0.98, 0.25, 2.25)], base=None)
+    front = [(-3.1, 1.3, 1.05, 2.25), (1.65, 1.3, 1.05, 2.25), (3.8, 0.7, 1.05, 2.25)]
+    f = body(m, w, d, e, front, right=[(0.4, 0.9, 3.6, 4.7)], back=[(-2.6, 1.2, 1.05, 2.25), (0.4, 1.2, 1.05, 2.25)], left=[(1.2, 1.2, 1.05, 2.25), (-0.3, 0.9, 3.6, 4.7)], near=near, kind="casement", lintel=WOOD, doors=[(-0.7, 0.98, 0.25, 2.25)], base=None, shutters=DOOR, flowers=True)
     door(f, -0.7, 0.25, 0.98, 2.0, near, 0, surround=WOOD)
     gable(m, 0, 0, 0, w, d, e, 3.3, over=0.4, ends=0.2, near=near, sag=0.1, board=WOOD)
     for x in (-2.7, 1.9):  # dormers
@@ -361,9 +479,13 @@ def cottage(near):
             q = [(0, 2.9, 0), (k * 1.5, 4.35, 0), (0, 4.35, 0)]
             c.poly(WALL, *(q if k > 0 else q[::-1]))
         gable(m, x, -d / 2 + 1.35, 90, 2.6, 1.5, 4.3, 0.75, over=0.18, ends=0.18, near=near, gutter=False, sag=0, board=WOOD, peaks=(True, False))
-    chimney(m, w / 2 - 0.45, 0, e + 1.8, e + 4.2, 0.7, 0.9, 1, near)
-    chimney(m, -w / 2 + 0.45, 0, e + 1.8, e + 4.0, 0.7, 0.9, 1, near)
+    chimney(m, w / 2 - 0.45, 0, e + 1.8, e + 4.2, 0.7, 0.9, 1, near, roof=(e + 3.43, 3.3 / 3.1, 0))
+    chimney(m, -w / 2 + 0.45, 0, e + 1.8, e + 4.0, 0.7, 0.9, 1, near, roof=(e + 3.43, 3.3 / 3.1, 0))
     hood(f, -0.7, 2.55, 1.7, 0.95, True, near)
+    if near:
+        pipe(f, -w / 2 + 0.14, 0, e - 0.35, 0.44)
+        m.rod("dull #4d5a4c", f.at(4.32, 0, 0.42), f.at(4.32, 0.95, 0.42), 0.26, 0.29, 10)  # catches the rain
+        pipe(f, 4.32, 0.9, e - 0.35, 0.44)
     # The kitchen at the side, with its own low roof
     s = body(m, 2.8, 4.2, 2.2, [(0, 0.8, 1.1, 1.95)], right=[(-0.8, 0.8, 1.1, 1.95)], x=w / 2 + 1.4, y=0.6, near=near, kind="casement", lintel=WOOD, base=None)
     k = m.side(w / 2 + 2.8, 0.6, 90)
@@ -389,7 +511,7 @@ def semi(near):
             s.block(STONE, -wide / 2, wide / 2, 2.88, 3.0, 0, 0.06, "ftb")
         if angle:
             for hole in low + high:
-                window(s, *hole, near, WALL if hole in low else up, "casement", None)
+                window(s, *hole, near, WALL if hole in low else up, "casement", BAND if hole in low and near else None)
     f = m.side(0, -d / 2)
     for k in (-1, 1):
         x = k * 1.7
@@ -402,12 +524,22 @@ def semi(near):
             for hole in pair:
                 window(s, *hole, near, WALL, "casement", None)
         gable(m, x, -d / 2 + 0.6, 90, 2.7, 3.2, e, 1.5, over=0.2, ends=0.2, near=near, wall=up, gutter=False, sag=0, peaks=(True, False))
+        if near:  # painted boards in it
+            g = m.side(x, -d / 2 - 0.75)
+            for a, high in ((-0.8, 0.72), (-0.4, 1.1), (0, 1.36), (0.4, 1.1), (0.8, 0.72)):
+                g.block("wood #4a372b", a - 0.06, a + 0.06, e + 0.1, e + high, 0, 0.03, "flr")
+            g.block("wood #4a372b", -1.5, 1.5, e, e + 0.13, 0, 0.045, "ftb")
         door(f, k * 4.7, 0.3, 0.98, 2.05, near, 0.25)
         hood(f, k * 4.7, 2.75, 1.9, 0.9, False, near)
         if near:
-            pipe(f, k * 6.05, 0, e)
-    hipped(m, 0, 0, 0, w, d, e, 2.9, near=near)
-    chimney(m, 0, 0.4, e + 2.2, e + 4.3, 1.5, 0.6, 4, near)
+            pipe(f, k * 6.05, 0, e, 0.42)
+            f.block(BAND, k * 4.7 - 0.7, k * 4.7 + 0.7, 2.6, 2.72, 0, 0.012, "ftb")
+            f.block("gloss #cfcabb", k * 5.85 - 0.16, k * 5.85 + 0.16, 0.5, 0.98, 0, 0.09)  # meters
+    _, rear = hipped(m, 0, 0, 0, w, d, e, 2.9, near=near)
+    if near:
+        solar(rear, 2.6, 0.8, 4, 1)
+        skylight(rear, -2.2, 1.6)
+    chimney(m, 0, 0.4, e + 2.2, e + 4.3, 1.5, 0.6, 4, near, roof=(e + 3.02, 2.9 / 4.2, 0))
     m.done()
 
 
@@ -417,23 +549,30 @@ def villa(near):
     w, d, e = 10.4, 8.2, 6.3
     across = (-3.5, 0, 3.5)
     front = holes(across, 2, 1.1, 1.75, 0.9, 3.05, 0.4, [(0, 0)])
-    f = body(m, w, d, e, front, right=holes((-2, 2), 2, 1.0, 1.6, 0.9, 3.05, 0.4), back=holes((-3.3, -0.4, 2.8), 2, 1.1, 1.6, 0.9, 3.05, 0.4), near=near, doors=[(0, 1.1, 0.4, 3.0)], plinth=0.4)
+    f = body(m, w, d, e, front, right=holes((-2, 2), 2, 1.0, 1.6, 0.9, 3.05, 0.4), back=holes((-3.3, -0.4, 2.8), 2, 1.1, 1.6, 0.9, 3.05, 0.4), left=holes((-2, 2), 2, 1.0, 1.6, 0.9, 3.05, 0.4), near=near, doors=[(0, 1.1, 0.4, 3.0)], plinth=0.4, shutters=DOOR)
     door(f, 0, 0.4, 1.1, 2.15, near, 0.45)
     if near:
         for k in (-1, 1):
-            m.rod(TRIM, f.at(k * 0.85, 0.4, 0.55), f.at(k * 0.85, 2.95, 0.55), 0.11, 0.09, 8, False)
+            m.rod(TRIM, f.at(k * 0.92, 0.3, 0.6), f.at(k * 0.92, 2.9, 0.6), 0.12, 0.1, 10, False)
+            for z0, z1, wide in ((-DEEP, 0.22, 0.2), (0.22, 0.32, 0.15), (2.78, 2.95, 0.15)):
+                f.block(TRIM if z0 > 0 else STONE, k * 0.92 - wide, k * 0.92 + wide, z0, z1, 0.6 - wide, 0.6 + wide, "flrtbk")
             for z0 in range(12):  # long and short stones at the corners
                 long = 0.42 if z0 % 2 else 0.28
                 s = (k * w / 2 - (long if k > 0 else 0), k * w / 2 + (long if k < 0 else 0))
                 f.block(STONE, s[0], s[1], 0.45 + z0 * 0.48, 0.88 + z0 * 0.48, 0, 0.03, "flrt")
-        f.block(TRIM, -1.15, 1.15, 2.95, 3.3, 0, 0.75)
-        f.block(STONE, -w / 2, w / 2, e - 0.35, e, 0, 0.12, "ftb")
-        pipe(f, 1.75, 0.4, e)
+        f.block(TRIM, -1.15, 1.15, 2.95, 3.22, 0, 0.8)
+        f.block(TRIM, -1.24, 1.24, 3.22, 3.32, 0, 0.9)
+        for angle, wide, out in ((0, w, d), (90, d, w), (180, w, d), (270, d, w)):  # a cornice all round
+            s = m.side(math.sin(math.radians(angle)) * out / 2, -math.cos(math.radians(angle)) * out / 2, angle)
+            s.block(STONE, -wide / 2 - 0.05, wide / 2 + 0.05, e - 0.36, e - 0.2, 0, 0.05, "ftb")
+            s.block(STONE, -wide / 2 - 0.14, wide / 2 + 0.14, e - 0.2, e, 0, 0.14, "ftb")
+            s.block(STONE, -wide / 2 - 0.03, wide / 2 + 0.03, 3.32, 3.44, 0, 0.03, "ftb")
+        pipe(f, 1.72, 0, e, 0.46)
     else:
         f.block(TRIM, -1.15, 1.15, 2.95, 3.3, 0, 0.75)
     hipped(m, 0, 0, 0, w, d, e, 2.4, over=0.45, near=near)
     for k in (-1, 1):
-        chimney(m, k * (w / 2 - 0.5), 0.3, e + 0.2, e + 3.3, 0.6, 1.4, 1, near)
+        chimney(m, k * (w / 2 - 0.5), 0.3, e + 0.2, e + 3.3, 0.6, 1.4, 2, near)
     # A glass garden room at the back
     b = m.side(-1.4, d / 2, 180)
     b.block(TRIM, -1.8, 1.8, -DEEP, 0.7, 0, 2.6, "flr")
@@ -453,7 +592,7 @@ def timber(near):
     w, d, e = 6.4, 9.0, 5.1
     beam, out = "wood #4a372b", 0.4
     low, high = [(1.4, 1.7, 1.0, 2.15)], [(-1.5, 1.2, 3.55, 4.7), (1.5, 1.2, 3.55, 4.7)]
-    f = body(m, w, d, 2.7, low, right=[(1.5, 1.1, 1.0, 2.1)], back=[(1.4, 1.4, 1.0, 2.1)], left=[(-1.8, 1.1, 1.0, 2.1), (2, 1.1, 1.0, 2.1)], near=near, kind="casement", lintel=beam, doors=[(-1.4, 1.0, 0.25, 2.3)])
+    f = body(m, w, d, 2.7, low, right=[(1.5, 1.1, 1.0, 2.1)], back=[(1.4, 1.4, 1.0, 2.1)], left=[(-1.8, 1.1, 1.0, 2.1), (2, 1.1, 1.0, 2.1)], near=near, kind="casement", lintel=beam, doors=[(-1.4, 1.0, 0.25, 2.3)], flowers=True)
     door(f, -1.4, 0.25, 1.0, 2.05, near, 0, surround=beam)
     plaster = "wall #ffffff"
     for angle, wide, far, gaps in ((0, w, d + out * 2, high), (90, d + out, w, [(-1, 1.1, 3.6, 4.6)]), (180, w, d, [(0, 1.4, 3.6, 4.7)]), (270, d + out, w, [(1, 1.1, 3.6, 4.6)])):
@@ -467,12 +606,30 @@ def timber(near):
             s.block(beam, a - 0.1, a + 0.1, 2.6, e, 0, 0.035, "flr" if near else "f")
         for z in (2.6, 3.32, e - 0.16):
             s.block(beam, -wide / 2, wide / 2, z, z + 0.18, 0, 0.045 if z > 2.6 else 0.1, "ftb" if near else "f")
+        if near:
+            for a, k in ((-wide / 2 + 0.2, 1), (wide / 2 - 0.2, -1)):
+                bracing(s, a, 3.5, k, 0.78, e - 3.66, beam)
     f.block(beam, -w / 2, w / 2, 2.42, 2.62, 0, out, "ftb")
+    if near:
+        for i in range(8):  # the ends of the floor beams
+            f.block("wood #5b4536", (i - 3.5) * 0.84 - 0.08, (i - 3.5) * 0.84 + 0.08, 2.44, 2.6, out, out + 0.07)
+        for a in (-w / 2 + 0.12, -0.45, w / 2 - 0.12):
+            f.poly(beam, (a - 0.07, 1.9, 0), (a + 0.07, 1.9, 0), (a + 0.07, 2.42, out - 0.02), (a - 0.07, 2.42, out - 0.02))
+            for k, p in ((1, [(a + 0.07, 1.9, 0), (a + 0.07, 2.42, 0), (a + 0.07, 2.42, out - 0.02)]), (-1, [(a - 0.07, 1.9, 0), (a - 0.07, 2.42, out - 0.02), (a - 0.07, 2.42, 0)])):
+                f.poly(beam, *p)
     gable(m, 0, -out / 2, 90, d + out, w, e, 3.5, over=0.35, ends=0.4, near=near, wall=plaster, sag=0.08, board=beam)
     g = m.side(0, -d / 2 - out)
     for a, b, a1, b1 in ((-0.1, e, 0.1, e + 3.1), (-2, e + 1.1, 2, e + 1.28), (-1.75, e, -1.57, e + 1.2), (1.57, e, 1.75, e + 1.2)):
         g.quad(beam, a, b, a1, b1, 0.03)
     window(m.side(0, -d / 2 - out - 0.01), 0, 0.8, e + 0.3, e + 1.0, False, frame=beam)
+    if near:
+        for k in (-1, 1):
+            bracing(g, k * 0.1, e + 1.28, k, 1.0, 1.1, beam)
+        side = m.side(-w / 2, 2.0, 270)
+        side.block("brick #8f5a48", -0.75, 0.75, -DEEP, 3.4, 0, 0.45, "flr")  # the hearth, outside
+        side.poly("brick #8f5a48", (-0.75, 3.4, 0.45), (0.75, 3.4, 0.45), (0.45, 4.3, 0), (-0.45, 4.3, 0))
+        for k in (-1, 1):
+            side.poly("brick #8f5a48", *[(k * 0.75, 3.4, 0), (k * 0.75, 3.4, 0.45), (k * 0.45, 4.3, 0)][::-k])
     chimney(m, -0.9, 1.6, e + 2.0, e + 4.6, 0.8, 0.8, 2, near, "brick #8f5a48")
     m.done()
 
@@ -497,13 +654,268 @@ def boarded(near):
             for j in range(1, 7):
                 f.quad(TRIM, a + b * j / 7 - 0.02, 0.4, a + b * j / 7 + 0.02, 1.12, 1.58)
     f.block(STONE, -1.4, -0.2, -DEEP, 0.18, 1.7, 2.1)
+    if near:
+        for k in (-1, 1):  # corners, a rail at the steps, a vent under the ridge
+            f.block(TRIM, k * w / 2 - 0.12, k * w / 2 + 0.12, 0.35, e, 0, 0.03, "flr")
+            for z in (0, d):
+                m.side(k * w / 2, z - d / 2, 90 * k).block(TRIM, -0.12, 0.12, 0, e, 0, 0.03, "flr")
+            s = m.side(k * w / 2, 0, 90 * k)
+            s.block(TRIM, -0.32, 0.32, e + 2.2, e + 2.75, 0, 0.04)
+            for i in range(4):
+                s.block("gloss #b9b3a4", -0.26, 0.26, e + 2.26 + i * 0.12, e + 2.33 + i * 0.12, 0.04, 0.07, "ftb")
+            s.block(TRIM, -d / 2, d / 2, e - 0.02, e + 0.14, 0, 0.03, "ftb")
+        f.block("dull #3a3d40", 3.35, 3.65, 1.75, 2.1, 0, 0.14)
+        m.rod("wood #6b4c36", f.at(-3.4, 0.35, 0.8), f.at(-3.4, 0.7, 0.8), 0.2, 0.26, 9)  # a tub with a little tree
+        for z, q in ((0.68, 0.34), (1.0, 0.24)):
+            m.rod("grass #4c6a34", f.at(-3.4, z, 0.8), f.at(-3.4, z + 0.5, 0.8), q, 0.05, 8)
     s = m.side(1.8, -d / 2 + 1.0)  # a dormer
     s.wall(WALL, -0.8, 0.8, 3.6, 5.2, [(0, 1.0, 4.05, 5.0)] if near else [])
     window(s, 0, 1.0, 4.05, 5.0, near, lintel=None)
     for k in (-1, 1):
         m.side(1.8 + k * 0.8, -d / 2 + 2.2, 90 * k).quad(WALL, -1.2, 3.6, 1.2, 5.2)
     gable(m, 1.8, -d / 2 + 2.2, 90, 2.4, 1.6, 5.15, 0.8, over=0.2, ends=0.2, near=near, gutter=False, sag=0, peaks=(True, False))
-    chimney(m, -2.2, 0.8, e + 2.2, e + 4.4, 0.7, 0.7, 1, near, "brick #8f5a48")
+    chimney(m, -2.2, 0.8, e + 2.2, e + 4.4, 0.7, 0.7, 1, near, "brick #8f5a48", roof=(e + 3.53, 3.4 / 3.5, 0))
+    m.done()
+
+
+def walls(w, d):
+    """The four sides of a box: which way each looks, how wide it is and how far it stands from the middle."""
+    return (0, w, d), (90, d, w), (180, w, d), (270, d, w)
+
+
+def glazing(s, a, w, low, high, parts=2, near=True, frame="dull #2f3336", wall="wall #ffffff"):
+    """One large sheet of glass behind thin dark bars."""
+    l, r = a - w / 2, a + w / 2
+    deep = 0.16 if near else -0.05
+    if near:
+        s.reveal(wall, a, w, low, high, deep)
+        s.block("dull #4a4e51", l - 0.03, r + 0.03, low - 0.05, low, -0.14, 0.05)
+    s.quad(GLASS, l, low, r, high, -deep + 0.01)
+    for a0, a1 in [(l, l + 0.06), *((l + w * i / parts - 0.035, l + w * i / parts + 0.035) for i in range(1, parts)), (r - 0.06, r)]:
+        s.block(frame, a0, a1, low, high, -deep + 0.01, -deep + 0.07, "flr" if near else "f")
+    for b0, b1 in ((low, low + 0.06), (high - 0.06, high)):
+        s.block(frame, l, r, b0, b1, -deep + 0.01, -deep + 0.075, "ftb" if near else "f")
+
+
+def flat(m, x, y, w, d, z, near=True, over=0.12, edge="dull #3b3f42", top="gravel #8f8a7e"):
+    """A roof without a slope, with a rim of metal."""
+    for angle, wide, out in walls(w, d):
+        s = m.side(x + math.sin(math.radians(angle)) * out / 2, y - math.cos(math.radians(angle)) * out / 2, angle)
+        s.block(edge, -wide / 2 - over, wide / 2 + over, z - 0.12, z + 0.16, -0.2 if near else 0, over, "ftbk" if near else "ftb")
+    t = m.side(x, y - d / 2)
+    lie = 0.04 if near else 0.15
+    t.poly(top, (-w / 2, z + lie, 0), (w / 2, z + lie, 0), (w / 2, z + lie, -d), (-w / 2, z + lie, -d))
+
+
+def shutter(s, a, w, high, near=True, paint="gloss #d3cfc3"):
+    """The door of a garage."""
+    if not near:
+        return s.quad(paint, a - w / 2, 0, a + w / 2, high, 0.03)
+    s.reveal(WALL, a, w, 0, high, 0.14)
+    s.quad("gloss #8d8a80", a - w / 2, 0, a + w / 2, high, -0.13)
+    n = 5
+    for i in range(n):
+        b0, b1 = high * i / n + 0.012, high * (i + 1) / n - 0.012
+        s.block(paint, a - w / 2 + 0.02, a + w / 2 - 0.02, b0, b1, -0.13, -0.1, "ftb")
+        for k in range(4):
+            q = a - w / 2 + 0.1 + k * (w - 0.14) / 4
+            s.block(paint, q, q + (w - 0.14) / 4 - 0.06, b0 + 0.07, b1 - 0.07, -0.1, -0.088, "ftb")
+    s.block("dull #3a3d40", a - 0.1, a + 0.1, 0.72, 0.76, -0.1, -0.06)
+
+
+def detached(near):
+    """From thirty years ago: a gable in front, a porch on posts, a dormer, and a garage at its side."""
+    m = Model("detached" if near else "far_detached")
+    w, d, e = 8.6, 7.4, 5.1
+    pale = "wall #ded3bd"
+    f = body(m, w, d, e, [(2.75, 1.5, 1.05, 2.3), (0.95, 0.9, 3.75, 4.8), (2.9, 1.3, 3.75, 4.8)], right=[(1.6, 0.8, 3.8, 4.7)], back=[(-2.4, 2.4, 0.2, 2.25), (1.9, 1.5, 1.1, 2.25), (-2.4, 1.4, 3.75, 4.8), (0, 0.7, 3.9, 4.8), (2.4, 1.4, 3.75, 4.8)], left=[(-1.6, 0.8, 1.2, 2.2), (1.4, 0.8, 3.8, 4.7)], near=near, kind="casement", lintel=BAND if near else None, doors=[(0.95, 0.98, 0.25, 2.55)])
+    door(f, 0.95, 0.25, 0.98, 2.05, near, 0.25, surround=TRIM)
+    # What stands forward
+    x, wide, out = -2.35, 3.7, 1.1
+    y = -d / 2 - out
+    s = m.side(x, y)
+    low, high = (0, 2.2, 0.85, 2.35), (0, 1.8, 3.7, 4.85)
+    s.wall(WALL, -wide / 2, wide / 2, -DEEP, 2.95, [low] if near else [])
+    s.wall(pale, -wide / 2, wide / 2, 2.95, e, [high] if near else [])
+    window(s, *low, near, WALL, "casement", BAND if near else None)
+    window(s, *high, near, pale, "casement", None)
+    s.block(STONE, -wide / 2 - 0.05, wide / 2 + 0.05, 2.88, 3.02, 0, 0.05, "flrtb")
+    for k in (-1, 1):
+        t = m.side(x + k * wide / 2, -d / 2 - out / 2, 90 * k)
+        t.quad(WALL, -out / 2, -DEEP, out / 2, 2.95)
+        t.quad(pale, -out / 2, 2.95, out / 2, e)
+        if near:
+            t.block(STONE, -out / 2, out / 2, 2.88, 3.02, 0, 0.05, "ftb")
+    front, rear = gable(m, 0, 0, 0, w, d, e, 3.0, near=near, sag=0)
+    gable(m, x, -3.1, 90, 3.4 + 0.4, wide, e, 1.9, over=0.3, ends=0.3, near=near, wall=pale, gutter=False, sag=0, peaks=(True, False))
+    # The dormer
+    q = m.side(2.5, -d / 2 + 0.95)
+    q.wall(pale, -0.7, 0.7, 5.4, 7.0, [(0, 0.95, 6.0, 6.85)] if near else [])
+    window(q, 0, 0.95, 6.0, 6.85, near, pale, "casement", None)
+    for k in (-1, 1):
+        m.side(2.5 + k * 0.7, -d / 2 + 2.05, 90 * k).quad(LEAD, -1.1, 5.4, 1.1, 7.0)
+    gable(m, 2.5, -d / 2 + 2.1, 90, 2.3, 1.4, 6.95, 0.7, over=0.16, ends=0.18, near=near, wall=pale, gutter=False, sag=0, peaks=(True, False))
+    hood(f, 0.95, 2.6, 2.7, 1.45, True, near)
+    # The garage
+    gx, gy, gw, gd = w / 2 + 1.6, 0.3, 3.2, 5.8
+    g = m.side(gx, gy - gd / 2)
+    g.wall(WALL, -gw / 2, gw / 2, -DEEP, 2.45, [(0, 2.35, 0, 2.05)] if near else [])
+    g.quad("concrete #9c978c", -1.175, -DEEP, 1.175, 0, 0.01)
+    shutter(g, 0, 2.35, 2.05, near)
+    m.side(gx + gw / 2, gy, 90).quad(WALL, -gd / 2, -DEEP, gd / 2, 2.45)
+    m.side(gx, gy + gd / 2, 180).quad(WALL, -gw / 2, -DEEP, gw / 2, 2.45)
+    gable(m, gx, gy, 90, gd, gw, 2.45, 1.5, over=0.22, ends=0.2, near=near, gutter=near, sag=0)
+    if near:
+        g.block(BAND, -1.3, 1.3, 2.05, 2.27, 0, 0.012, "ftb")
+        solar(rear, -1.6, 0.9, 5, 2)
+        skylight(front, 0.75, 2.6, 0.6, 0.9)
+        pipe(f, w / 2 - 0.12, 2.9, e, 0.34)
+        pipe(f, -w / 2 + 0.12, 0, e, 0.34)
+        m.side(-w / 2, 1.2, 270).block("gloss #cfcabb", -0.16, 0.16, 0.5, 0.98, 0, 0.09)
+    chimney(m, -w / 2 + 0.5, 1.0, e + 1.6, e + 4.0, 0.65, 0.65, 1, near, roof=(e + 3.13, 3.0 / 3.7, 0))
+    m.done()
+
+
+def modern(near):
+    """New: white below, a wooden box pushed out over it, flat roofs and a lot of glass."""
+    m = Model("modern" if near else "far_modern")
+    white, clad, dark = "wall #ffffff", "planks #8b6a4b", "dull #2f3336"
+    w, d, h = 10.6, 7.6, 3.0
+    f = m.side(0, -d / 2)
+    big, door_, gate = (-3.2, 3.2, 0.3, 2.6), (0.35, 1.15, 0.2, 2.45), (3.35, 2.9, 0.0, 2.25)
+    for angle, wide, out in walls(w, d):
+        s = m.side(math.sin(math.radians(angle)) * out / 2, -math.cos(math.radians(angle)) * out / 2, angle)
+        gaps = {0: [big, door_, gate], 90: [], 180: [(2.6, 4.2, 0.2, 2.5), (-2.4, 1.4, 1.1, 2.4)], 270: [(1.2, 2.2, 1.4, 2.3)]}[angle]
+        s.wall(white, -wide / 2, wide / 2, -DEEP, h, gaps if near else [])
+        for gap in gaps if angle else gaps[:1]:
+            glazing(s, *gap, 3 if gap[1] > 3 else 2, near)
+        s.block("stone #8b867b", -wide / 2, wide / 2, -DEEP, 0.12, 0, 0.02, "ft") if angle else None
+    # The door, wood with a strip of glass beside it
+    a, wide, low, high = door_
+    if near:
+        f.reveal(dark, a, wide, low, high, 0.3)
+        f.quad(DOOR, a - wide / 2, low, a + wide / 2 - 0.3, high, -0.28)
+        for i in range(5):
+            f.block(DOOR, a - wide / 2 + 0.03, a + wide / 2 - 0.33, low + 0.03 + i * 0.44, low + 0.44 + i * 0.44, -0.28, -0.255, "ftb")
+        m.rod("metal #b9bcbd", f.at(a + 0.12, low + 0.5, -0.2), f.at(a + 0.12, low + 1.7, -0.2), 0.02, sides=6)
+        f.quad(GLASS, a + wide / 2 - 0.25, low + 0.05, a + wide / 2 - 0.05, high - 0.05, -0.27)
+        f.quad(dark, a + wide / 2 - 0.3, low, a + wide / 2, high, -0.28)
+        for i, (c, top) in enumerate(((1.0, 0.2), (1.5, 0.08))):
+            f.block("concrete #aaa59a", a - 0.9 - i * 0.2, a + 0.9 + i * 0.2, -DEEP, top, -0.28 if i == 0 else 0, c, "flrt")
+        f.block("dull #35383b", a + 0.85, a + 0.97, 1.7, 1.95, 0, 0.12)
+        f.quad("gloss #f3e3bd", a + 0.87, 1.72, a + 0.95, 1.76, 0.121)
+    else:
+        f.quad(DOOR, a - wide / 2, low, a + wide / 2, high, 0.03)
+    shutter(f, gate[0], gate[1], gate[3], near, "gloss #4a4f52")
+    flat(m, 0, 0, w, d, h, near)
+    # Upstairs
+    x, y, uw, ud, top = -1.3, -0.35, 7.4, 7.7, 5.85
+    for angle, wide, out in walls(uw, ud):
+        s = m.side(x + math.sin(math.radians(angle)) * out / 2, y - math.cos(math.radians(angle)) * out / 2, angle)
+        gaps = {0: [(-1.7, 3.0, 3.55, 5.4), (1.9, 1.7, 3.55, 5.4)], 90: [(1.9, 1.9, 3.2, 5.35)], 180: [(-1.8, 1.5, 4.0, 5.3), (1.6, 2.4, 4.0, 5.3)], 270: [(-1.5, 0.7, 3.6, 5.4), (1.5, 0.7, 3.6, 5.4)]}[angle]
+        s.wall(clad, -wide / 2, wide / 2, h - 0.12, top, gaps if near else [])
+        for gap in gaps:
+            glazing(s, *gap, 1 if gap[1] < 1 else 2, near, wall=dark)
+    under = m.side(x, -d / 2)
+    under.poly("wall #e2dccd", (-uw / 2, h - 0.12, 0), (uw / 2, h - 0.12, 0), (uw / 2, h - 0.12, 0.4), (-uw / 2, h - 0.12, 0.4))
+    flat(m, x, y, uw, ud, top, near)
+    # A place to sit on the lower roof
+    g = m.side(w / 2 - 0.1, 0, 90)
+    g.block("gloss #a9b7b6", -d / 2 + 0.1, d / 2 - 0.1, h + 0.2, h + 1.05, -0.05, 0, "ftk")
+    for y0, angle in ((-d / 2 + 0.1, 0), (d / 2 - 0.1, 180)):
+        g = m.side(3.8, y0, angle)
+        g.block("gloss #a9b7b6", -1.4, 1.4, h + 0.2, h + 1.05, -0.05, 0, "ftk")
+    if near:
+        for y0 in (-d / 2 + 0.12, -1.2, 1.2, d / 2 - 0.12):
+            m.rod(dark, [w / 2 - 0.12, y0, h], [w / 2 - 0.12, y0, h + 1.12], 0.025, sides=5)
+        m.side(w / 2 - 0.12, 0, 90).block(dark, -d / 2 + 0.1, d / 2 - 0.1, h + 1.05, h + 1.11, -0.06, 0.02, "ftbk")
+        roof = Slope(m.side(x, y + 1.5), 1.9, top + 0.1, 0.27)
+        solar(roof, 0, 0, 5, 1)
+        for k in (-1, 1):  # what holds them up at the back
+            m.side(x + k * 2.4, y + 1.2, 180).quad("dull #2a2d31", -0.05, top, 0.05, top + 0.5)
+        t = m.side(x, y + 1.17, 180)
+        t.quad("dull #2a2d31", -2.5, top + 0.02, 2.5, top + 0.55)
+        pipe(f, 5.0, 0, h, 0.12)
+    else:
+        m.side(x, y).block("glass #17233a", -2.5, 2.5, top + 0.15, top + 0.4, -1.6, 0, "ft")
+    m.done()
+
+
+def flats(near):
+    """A small block of six, with balconies on both sides of the stairs."""
+    m = Model("flats" if near else "far_flats")
+    w, d, storey = 14.4, 8.6, 2.8
+    e = 3 * storey + 0.35
+    pale = "wall #d9d0be"
+    f = m.side(0, -d / 2)
+    levels = [0.3 + k * storey for k in range(3)]
+    for angle, wide, out in walls(w, d):
+        s = m.side(math.sin(math.radians(angle)) * out / 2, -math.cos(math.radians(angle)) * out / 2, angle)
+        if angle == 0:
+            rooms = [g for z in levels for k in (-1, 1) for g in ((k * 5.9, 1.2, z + 0.95, z + 2.25), (k * 3.2, 2.2, z + 0.05, z + 2.25))]
+            s.wall(WALL, -wide / 2, -1.5, -DEEP, e, rooms if near else [])
+            s.wall(WALL, 1.5, wide / 2, -DEEP, e, rooms if near else [])
+            for gap in rooms:
+                window(s, *gap, near, WALL, "casement", (BAND if near else None) if gap[1] < 2 else None)
+        else:
+            across = {90: (-2.2, 1.6), 180: (-5.6, -2.6, 2.6, 5.6), 270: (-1.6, 2.2)}[angle]
+            rooms = [(a, 1.2 if angle == 180 else 0.9, z + 0.95, z + 2.25) for z in levels for a in across]
+            s.wall(WALL, -wide / 2, wide / 2, -DEEP, e, rooms if near else [])
+            for gap in rooms:
+                window(s, *gap, near, WALL, "casement", BAND if near else None)
+        if near:
+            s.block(STONE, -wide / 2 - 0.04, wide / 2 + 0.04, -DEEP, 0.3, 0, 0.04, "flrt")
+            for z in levels[1:]:
+                for l, r in ((-wide / 2, -1.5), (1.5, wide / 2)) if angle == 0 else ((-wide / 2, wide / 2),):
+                    s.block(BAND, l, r, z - 0.16, z + 0.02, 0, 0.02, "ftb")
+    # The stairs stand forward a little, in plaster, with a tall window
+    s = m.side(0, -d / 2 - 0.5)
+    tall = [(0, 1.5, 3.35, 5.45), (0, 1.5, 5.75, 7.9)]
+    s.wall(pale, -1.5, 1.5, -DEEP, e, [*tall, (0, 1.7, 0.15, 2.45)] if near else [])
+    for k in (-1, 1):
+        m.side(k * 1.5, -d / 2 - 0.25, 90 * k).quad(pale, -0.25, -DEEP, 0.25, e)
+    for gap in tall:
+        glazing(s, *gap, 2, near)
+    if near:
+        s.reveal(pale, 0, 1.7, 0.15, 2.45, 0.35)
+        s.quad(DOOR, -0.85, 0.15, 0.85, 2.45, -0.33)
+        for k in (-1, 1):
+            s.quad(GLASS, k * 0.42 - 0.29, 0.95, k * 0.42 + 0.29, 2.2, -0.32)
+            s.block("metal #b9bcbd", k * 0.09 - 0.02, k * 0.09 + 0.02, 0.9, 1.6, -0.33, -0.26)
+        s.block("dull #8e9396", 1.02, 1.3, 1.2, 1.65, 0, 0.04)  # bells
+        for i in range(6):
+            s.quad("gloss #e9e4d6", 1.06 + (i % 2) * 0.12, 1.25 + i // 2 * 0.13, 1.15 + (i % 2) * 0.12, 1.33 + i // 2 * 0.13, 0.045)
+        s.block("concrete #aaa59a", -1.3, 1.3, -DEEP, 0.15, -0.33, 1.3, "flrt")
+    else:
+        s.quad(DOOR, -0.8, 0.15, 0.8, 2.4, 0.03)
+    s.block("dull #3b3f42", -1.4, 1.4, 2.6, 2.78, 0, 1.3)
+    # Balconies
+    for z in levels[1:]:
+        for k in (-1, 1):
+            a = k * 3.2
+            f.block("concrete #b1aca0", a - 1.4, a + 1.4, z - 0.18, z, 0, 1.35, "flrtb")
+            f.block(DOOR, a - 1.38, a + 1.38, z + 0.1, z + 0.92, 1.27, 1.32, "flrtbk")
+            for q in (-1, 1):
+                p = m.side(a + q * 1.38, -d / 2 - 0.64, 90 * q)
+                p.block(DOOR, -0.64, 0.62, z + 0.1, z + 0.92, -0.05, 0, "ftbk")
+                if near:
+                    p.block(IRON, -0.68, 0.64, z + 0.98, z + 1.04, -0.06, 0.01, "ftbk")
+                    for c in (-0.66, 0.0):
+                        p.block(IRON, c, c + 0.05, z, z + 0.98, -0.05, 0, "flrk")
+            if near:
+                f.block(IRON, a - 1.4, a + 1.4, z + 0.98, z + 1.04, 1.26, 1.34, "ftbk")
+                box = random.Random(round(z * 7 + k))
+                for i in range(3):  # what grows there
+                    x, tall_ = a - 0.9 + i * box.uniform(0.5, 0.8), box.uniform(0.35, 0.8)
+                    m.rod("stone #a8623f", f.at(x, z, 1.0), f.at(x, z + 0.28, 1.0), 0.11, 0.15, 7)
+                    m.rod(box.choice(["grass #4c6a34", "grass #5b7a3c"]), f.at(x, z + 0.24, 1.0), f.at(x, z + 0.24 + tall_, 1.0), 0.24, 0.06, 6)
+    front, rear = hipped(m, 0, 0, 0, w, d, e, 2.3, over=0.45, near=near)
+    if near:
+        for k in (-1, 1):
+            pipe(f, k * 7.02, 0, e, 0.46)
+            pipe(f, k * 1.62, 0, e, 0.46)
+            skylight(front, k * 1.1, 2.6)
+        solar(rear, 0, 1.0, 7, 2)
     m.done()
 
 
@@ -907,188 +1319,9 @@ def reeds():
     m.done()
 
 
-# ---------- on wheels ----------
-
-def wheel(m, x, y, r, wide, out, hub="dull #b9bcbd"):
-    m.rod("rubber #232325", [x, y, r], [x, y + wide * out, r], r, sides=12)
-    m.rod(hub, [x, y + wide * out, r], [x, y + (wide + 0.015) * out, r], r * 0.62, r * 0.5, 10)
-
-
-def shell(m, rows, paint):
-    """A body from slices along x. Every slice goes round from the left sill over the top to the right one: half (y, z) points, mirrored.
-    paint(i, k, half) names what is between slice i and i + 1, points k and k + 1."""
-    full = [[[x, -y, z] for y, z in half] + [[x, y, z] for y, z in reversed(half)] for x, half in rows]
-    for i, (a, b) in enumerate(zip(full, full[1:])):
-        n = len(a)
-        for k in range(n - 1):
-            side = min(k, n - 2 - k)
-            p = paint(i, side)
-            if p:
-                q = [a[k], b[k], b[k + 1], a[k + 1]]
-                if len({tuple(round(c, 4) for c in s) for s in q}) > 2:
-                    m.face(p, *[s for j, s in enumerate(q) if s != q[j - 1]])
-
-
-def car(name, body, cabin, axles, doors, r=0.31, hub="dull #b9bcbd", extra=None, near=True):
-    """body: rows of x, sill, deck and half the width, tail to nose along +x. cabin: x at the foot and at the roof, both ends, and the height of the roof."""
-    m = Model(name if near else "far_" + name)
-    if not near:
-        body = body[::3] + body[-1:]
-    skin = [(x, [(w * 0.9, sill), (w * 0.985, sill + 0.05), (w, sill + (deck - sill) * 0.45), (w * 0.985, deck - 0.09), (w * 0.93, deck - 0.015), (w * 0.8, deck + 0.015), (w * 0.4, deck + 0.04)]) for x, sill, deck, w in body]
-    shell(m, skin, lambda i, side: DOOR)
-    for (x, half), front in ((skin[0], False), (skin[-1], True)):
-        ring = [[x, -y, z] for y, z in half] + [[x, y, z] for y, z in reversed(half)]
-        m.face(DOOR, *(ring[::-1] if front else ring))
-    w = max(row[3] for row in body)
-    deck_at = lambda x: next(a[2] + (b[2] - a[2]) * (x - a[0]) / (b[0] - a[0]) for a, b in zip(body, body[1:]) if a[0] <= x <= b[0]) + 0.0
-    x0, x1, x2, x3, top = cabin  # foot of the back window, roof, foot of the windscreen
-    z0, z3 = deck_at(x0) - 0.02, deck_at(x3) - 0.02
-    low, high = w * 0.9, w * 0.74
-    foot = [[x0, -low, z0], [x3, -low, z3], [x3, low, z3], [x0, low, z0]]
-    eave = [[x1, -high, top - 0.07], [x2, -high, top - 0.07], [x2, high, top - 0.07], [x1, high, top - 0.07]]
-    roof = [[x1 + 0.12, -high * 0.84, top], [x2 - 0.14, -high * 0.84, top], [x2 - 0.14, high * 0.84, top], [x1 + 0.12, high * 0.84, top]]
-    panes = {0: doors, 1: [(0.06, 0.94)], 2: [(1 - b, 1 - a) for a, b in reversed(doors)], 3: [(0.08, 0.92)]}
-    mix = lambda a, b, k: [p + (q - p) * k for p, q in zip(a, b)]
-    for i in range(4):
-        k = (i + 1) % 4
-        m.face(DOOR, foot[i], foot[k], eave[k], eave[i])
-        m.face(DOOR, eave[i], eave[k], roof[k], roof[i])
-        n = unit(cross(sub(foot[k], foot[i]), sub(eave[i], foot[i])))
-        at = lambda u, v, out=0.006: [p + q * out for p, q in zip(mix(mix(foot[i], foot[k], u), mix(eave[i], eave[k], u), v), n)]
-        for u0, u1 in panes[i]:  # black rubber, and the glass in it
-            if near:
-                m.face("rubber #1c1c1e", at(u0 - 0.012, 0.09), at(u1 + 0.012, 0.09), at(u1 + 0.012, 0.95), at(u0 - 0.012, 0.95))
-            m.face(GLASS, at(u0, 0.13, 0.012), at(u1, 0.13, 0.012), at(u1, 0.91, 0.012), at(u0, 0.91, 0.012))
-    m.face(DOOR, *roof)
-    back, front = body[0][0], body[-1][0]
-    m.face("rubber #161617", [back + 0.1, w * 0.88, 0.21], [front - 0.1, w * 0.88, 0.21], [front - 0.1, -w * 0.88, 0.21], [back + 0.1, -w * 0.88, 0.21])
-    m.face("rubber #050505", [back + 0.6, -w * 0.75, 0.05], [front - 0.6, -w * 0.75, 0.05], [front - 0.6, w * 0.75, 0.05], [back + 0.6, w * 0.75, 0.05])  # its own shade
-    for x in axles:
-        for k in (-1, 1):
-            s = m.side(x, k * (w + 0.003), 0 if k < 0 else 180)
-            arch = lambda q, c: [(math.cos(math.pi * i / 10) * q, 0.24 + math.sin(math.pi * i / 10) * (q + 0.07), c) for i in range(11)]
-            if not near:
-                s.poly("rubber #232325", *[(math.cos(math.pi * i / 4) * r, r + math.sin(math.pi * i / 4) * r, 0.02) for i in range(8)])
-                continue
-            s.poly(DOOR, *arch(r + 0.1, 0.004))
-            s.poly("rubber #141415", *arch(r + 0.055, 0.012))
-            wheel(m, x, k * (w - 0.16), r, 0.19, k, hub)
-    if not near:
-        m.done(round=True)
-        return
-    for k in (-1, 1):
-        s = m.side(0, k * (w + 0.001), 0 if k < 0 else 180)
-        for a in (x0 + 0.45, (x0 + x3) / 2 - 0.05, x3 - 0.12):  # gaps round the doors
-            s.quad("rubber #242426", k * -a - 0.006, 0.34, k * -a + 0.006, deck_at(a) - 0.1, 0.002)
-        for a in ((x0 + x3) / 2 - 0.2, x0 + 0.65):
-            s.block("dull #a9acad", k * -a - 0.08, k * -a + 0.08, deck_at(a) - 0.2, deck_at(a) - 0.17, 0, 0.02, "flrtb")
-        s.quad("rubber #2a2a2c", -front * 0.62, 0.23, -back * 0.55, 0.29, 0.004) if k > 0 else s.quad("rubber #2a2a2c", back * 0.55, 0.23, front * 0.62, 0.29, 0.004)
-        m.side(x3 - 0.28, k * (w + 0.05), 90).block(DOOR, -0.045, 0.045, z3 + 0.03, z3 + 0.13, -0.07, 0.07, "flrtbk")
-    for x, angle, sill, deck, half in ((front, 90, *body[-1][1:]), (back, 270, *body[0][1:])):
-        s = m.side(x, 0, angle)
-        mid = sill + (deck - sill) * 0.62
-        s.block("rubber #2c2d2f", -half * 1.04, half * 1.04, sill - 0.02, sill + 0.13, -0.16, 0.055)
-        for k in (-1, 1):
-            a = k * half * 0.76
-            s.block("dull #c4c6c6" if angle == 90 else "gloss #7d241d", a - half * 0.2, a + half * 0.2, mid - 0.07, mid + 0.08, -0.04, 0.022)
-            s.quad("gloss #f1ecdd" if angle == 90 else "gloss #a8402f", a - half * 0.17, mid - 0.05, a + half * 0.17, mid + 0.06, 0.026)
-        if angle == 90:
-            s.quad("rubber #1d1d1f", -half * 0.5, mid - 0.05, half * 0.5, mid + 0.06, 0.012)
-            for i in range(3):
-                s.quad("dull #a9acad", -half * 0.5, mid - 0.035 + i * 0.035, half * 0.5, mid - 0.027 + i * 0.035, 0.016)
-        s.quad("gloss #efe8d4" if angle == 90 else "gloss #d9b63e", -0.24, sill + 0.01, 0.24, sill + 0.11, 0.06)
-    if extra:
-        extra(m, w)
-    m.done(round=True)
-
-
-def cars(near):
-    car("hatch", [(-1.86, 0.34, 0.78, 0.72), (-1.8, 0.27, 0.88, 0.79), (-1.55, 0.22, 0.93, 0.83), (-0.6, 0.2, 0.93, 0.84), (0.75, 0.2, 0.91, 0.84), (1.3, 0.22, 0.85, 0.83), (1.68, 0.25, 0.77, 0.79), (1.84, 0.3, 0.68, 0.72), (1.9, 0.36, 0.6, 0.62)],
-        (-1.72, -1.2, 0.2, 0.95, 1.43), (-1.2, 1.2), [(0.16, 0.5), (0.54, 0.83)], near=near)
-    car("estate", [(-2.24, 0.34, 0.82, 0.74), (-2.18, 0.27, 0.9, 0.81), (-1.9, 0.22, 0.93, 0.84), (-0.6, 0.2, 0.93, 0.85), (0.9, 0.2, 0.92, 0.85), (1.6, 0.22, 0.87, 0.84), (2.0, 0.26, 0.79, 0.8), (2.16, 0.31, 0.7, 0.73), (2.22, 0.36, 0.62, 0.64)],
-        (-2.12, -1.86, 0.35, 1.08, 1.45), (-1.35, 1.38), [(0.07, 0.34), (0.38, 0.62), (0.655, 0.86)], near=near)
-    # An old round one with a boot at both ends
-    car("beetle", [(-1.95, 0.4, 0.6, 0.5), (-1.88, 0.32, 0.72, 0.62), (-1.6, 0.26, 0.88, 0.73), (-1.1, 0.24, 0.96, 0.77), (0.0, 0.24, 0.95, 0.78), (0.8, 0.24, 0.92, 0.77), (1.3, 0.27, 0.84, 0.72), (1.65, 0.32, 0.72, 0.62), (1.78, 0.38, 0.6, 0.5)],
-        (-1.35, -0.72, 0.18, 0.68, 1.46), (-1.18, 1.16), [(0.2, 0.52), (0.56, 0.86)], 0.32, "dull #d8d2c2", near=near)
-
-    if not near:
-        return
-
-    def cargo(m, w):
-        for angle, y in ((0, -w), (180, w)):
-            s = m.side(-0.98, y, angle)
-            words(m, "Crumb & Co.", s, 0, 1.2, 0.012, 0.42, "gloss #7a3b2c", "georgiab")
-            s.quad("gloss #7a3b2c", -1.3, 0.72, 1.3, 0.76, 0.01)
-    van = [(-2.45, 0.38, 1.95, 0.86), (-2.4, 0.3, 2.02, 0.9), (0.55, 0.26, 2.04, 0.92), (0.72, 0.26, 1.98, 0.92), (0.76, 0.26, 1.08, 0.92), (1.6, 0.26, 1.04, 0.91), (2.1, 0.29, 0.93, 0.87), (2.32, 0.34, 0.8, 0.79), (2.38, 0.4, 0.7, 0.7)]
-    car("van", van, (0.77, 0.77, 1.08, 1.64, 1.99), (-1.6, 1.5), [(0.12, 0.72)], 0.33, "dull #d8d2c2", cargo)
-
-
-def bus():
-    """The school bus: nose to -x, like the one before it."""
-    m = Model("bus")
-    yellow, black = "gloss #d69a22", "gloss #242426"
-    w, low, waist, top = 1.15, 0.55, 1.62, 2.72
-    half = [(w, low), (w, waist), (w * 0.985, 2.38), (w * 0.9, 2.62), (w * 0.62, top), (0.02, top + 0.05)]
-    shell(m, [(x, half) for x in (-2.7, 4.4)], lambda i, side: None if side == 1 else "gloss #ece5d3" if side > 2 else yellow)
-    for x, angle in ((-2.7, 270), (4.4, 90)):
-        s = m.side(x, 0, angle)
-        s.poly(yellow, *[(y, z, 0) for y, z in half], *[(-y, z, 0) for y, z in reversed(half)])
-    n = 8
-    for angle, y in ((0, -w), (180, w)):
-        s = m.side(0.85, y, angle)
-        wide = 7.1 / n
-        gaps = [((i - (n - 1) / 2) * wide, wide - 0.1, 1.72, 2.3) for i in range(n)]
-        s.wall(yellow, -3.55, 3.55, waist, 2.38, gaps)
-        for a, gw, b0, b1 in gaps:
-            s.quad(GLASS, a - gw / 2, b0, a + gw / 2, b1, -0.05)
-            s.reveal(black, a, gw, b0, b1, 0.05)
-            s.quad(black, a - gw / 2, 2.0, a + gw / 2, 2.03, -0.03)
-        for z in (0.78, 1.18, 1.5):
-            s.block(black, -3.55, 3.55, z, z + 0.05, 0, 0.025, "ftb")
-        words(m, "SCHOOL BUS", s, 0.6 if angle == 0 else -0.6, 1.36, 0.012, 0.24, black, "bahnschrift")
-    # The bonnet
-    nose = [(0.98, low), (1.0, 1.05), (0.88, 1.32), (0.4, 1.42)]
-    tip = [(0.86, low), (0.88, 0.98), (0.76, 1.2), (0.34, 1.28)]
-    shell(m, [(-4.25, tip), (-4.1, nose), (-2.7, [(1.02, low), (1.05, 1.2), (0.94, 1.48), (0.4, 1.6)])], lambda i, side: yellow)
-    s = m.side(-4.25, 0, 270)
-    s.poly(yellow, *[(y, z, 0) for y, z in tip], *[(-y, z, 0) for y, z in reversed(tip)])
-    s.block(black, -0.42, 0.42, 0.72, 1.12, 0, 0.02)
-    for i in range(5):
-        s.block("dull #8c8f90", -0.38, 0.38, 0.76 + i * 0.07, 0.785 + i * 0.07, 0.02, 0.035, "ftb")
-    for k in (-1, 1):
-        s.block("gloss #efe8d4", k * 0.63 - 0.11, k * 0.63 + 0.11, 0.86, 1.06, 0, 0.03)
-        for x, r in ((-3.45, 0.47), (2.4, 0.47)):
-            a = m.side(x, k * (1.03 if x < 0 else w + 0.002), 0 if k < 0 else 180)
-            a.poly("rubber #161617", *[(math.cos(math.pi * i / 8) * 0.6, 0.5 + math.sin(math.pi * i / 8) * 0.5, 0.006) for i in range(9)])
-            wheel(m, x, k * (0.86 if x < 0 else 0.98), r, 0.2, k, "dull #c9b27a")
-        m.rod(black, [-3.0, k * 1.02, 1.4], [-3.35, k * 1.42, 1.75], 0.02, sides=4, caps=False)
-        m.side(-3.33, k * 1.42, 90).block(black, -0.1, 0.1, 1.6, 1.98, -0.04, 0.02, "flrtbk")
-        for x, angle in ((-2.7, 270), (4.4, 90)):
-            m.side(x, k * 0.72, angle).block("gloss #a8402f", -0.09, 0.09, 2.48, 2.62, 0, 0.04)
-    for x, angle, y0, y1 in ((-2.7, 270, 1.66, 2.36), (4.4, 90, 1.72, 2.3)):  # screens
-        s = m.side(x, 0, angle)
-        for a0, a1 in ((-0.98, -0.03), (0.03, 0.98)):
-            s.quad(GLASS, a0, y0, a1, y1, 0.012)
-    back = m.side(4.4, 0, 90)
-    back.block(black, -1.1, 1.1, 0.5, 0.7, -0.1, 0.12)
-    back.quad(black, -0.42, 0.8, -0.39, 1.65, 0.01)
-    back.quad(black, 0.39, 0.8, 0.42, 1.65, 0.01)
-    for k in (-1, 1):
-        back.block("gloss #8f2a22", k * 0.85 - 0.12, k * 0.85 + 0.12, 1.0, 1.24, 0, 0.03)
-    m.side(-4.25, 0, 270).block(black, -1.0, 1.0, 0.45, 0.66, -0.1, 0.12)
-    d = m.side(-2.1, w, 180)  # the door is on the pavement's side
-    d.quad(black, -0.42, 0.6, 0.42, 2.4, 0.03)
-    for a in (-0.2, 0.2):
-        d.quad(GLASS, a - 0.17, 0.75, a + 0.17, 2.3, 0.036)
-    for z, p in ((0.5, "rubber #161617"), (0.05, "rubber #050505")):
-        m.face(p, *([[-4.1, 1.05, z], [4.3, 1.05, z], [4.3, -1.05, z], [-4.1, -1.05, z]] if z > 0.1 else [[-4, -0.85, z], [4.2, -0.85, z], [4.2, 0.85, z], [-4, 0.85, z]]))
-    m.done(round=True)
-
-
 for near in (True, False):
-    for build in (terrace, cottage, semi, villa, timber, boarded):
+    for build in (terrace, cottage, semi, villa, timber, boarded, detached, modern, flats):
         build(near)
-    cars(near)
 cream = "gloss #ead9b0"
 shop("bakery", "Crumb & Co. Bakery", cream, "gloss #7a3b2c", ("fabric #a4513b", "fabric #e4d8bf"), font="georgiab")
 shop("books", "SECOND PAGE BOOKS", cream, "gloss #27474a", None, 6.8, 3, True)
@@ -1096,5 +1329,5 @@ shop("grocer", "Greengrocer", "gloss #3b4a2c", "gloss #d8caa6", ("fabric #4f6b4c
 shop("post", "POST OFFICE", cream, "gloss #8d2f28", None, 5.6, 3)
 inn()
 church()
-for build in (shed, greenhouse, garage, postbox, shelter, telephone, bridge, reeds, bus, trampoline, pool, parasol, hive):
+for build in (shed, greenhouse, garage, postbox, shelter, telephone, bridge, reeds, trampoline, pool, parasol, hive):
     build()

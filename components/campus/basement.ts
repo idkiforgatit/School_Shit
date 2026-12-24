@@ -10,6 +10,7 @@ import type { Stage } from "./stage";
 import { rug } from "./soft";
 import { surfaced } from "./surface";
 import type { Solid } from "./walk";
+import { t } from "./say";
 
 /** A wall or ceiling that hides while it is between the camera and you, like in building.ts. */
 export type Hide = { whole: T.Object3D; box: T.Box3; axis: "x" | "y" | "z"; plane: number };
@@ -750,8 +751,8 @@ export function createStairs(font: string) {
   }
   box(rails, [half * 2 + 0.02, 0.022, 0.09], "metal #a58449", [0, 0.004, long + 0.03], 0.006); // a brass edge where you step down
   const COLORS: [string, string, string] = ["#23463a", "#f0e6cc", "#d8ccb0"];
-  sign(rails, "Basement", font, [0.62, 0.17], [0, 0.62, -0.02], COLORS);
-  sign(group(rails, [0, 0, -0.13], Math.PI), "Basement", font, [0.62, 0.17], [0, 0.62, 0], COLORS);
+  sign(rails, t("Basement"), font, [0.62, 0.17], [0, 0.62, -0.02], COLORS);
+  sign(group(rails, [0, 0, -0.13], Math.PI), t("Basement"), font, [0.62, 0.17], [0, 0.62, 0], COLORS);
   merge(rails, paint);
 
   const { x, z } = root.position;

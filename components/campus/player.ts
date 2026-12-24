@@ -1,8 +1,10 @@
 // You: WASD, the arrow keys and the thumb stick, the swings, and the seat or thing you could use.
 import type { Place, Vec3 } from "./kit";
 import { SWINGS } from "./plan";
+import { later } from "./say";
 import type { Stage } from "./stage";
 import { type Thing, THINGS } from "./things";
+import type { Poke } from "./toys";
 import type { Solid } from "./walk";
 import { beside, RUN, SWING_BAR, WALK, type Walker } from "./walker";
 
@@ -27,7 +29,7 @@ const KEYS: Record<string, [right: number, ahead: number]> = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
-export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solids: Solid[], isFree: (seat: Place) => boolean) {
+export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solids: Solid[], isFree: (seat: Place) => boolean, pokes: () => Poke[]) {
   const listening = new AbortController();
   const { signal } = listening;
   const held = new Set<string>();
@@ -45,17 +47,17 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
   let spin = 0; // how fast your swing turns, in radians a second
   const jump = () => void (walker.jump(spin) && (spin = 0));
   const onSwing: Near = {
-    label: "Jump off",
+    label: later("Jump off"),
     at: [0, 0, 0],
     act: jump,
-    hint: ["hold W to swing higher", "Push up to swing higher"],
+    hint: [later("hold W to swing higher"), later("Push up to swing higher")],
   };
 
   const things: Seat[] = THINGS.map((thing) => ({ ...thing, thing }));
   const used = new Set(THINGS.map((thing) => thing.place));
   const chairs: Seat[] = seats
     .filter((s) => !used.has(s))
-    .map((s) => ({ label: isSwing(s) ? "Swing" : "Sit", place: s, at: [s.x, TOP[s.pose], s.z] }));
+    .map((s) => ({ label: isSwing(s) ? later("Swing") : later("Sit"), place: s, at: [s.x, TOP[s.pose], s.z] }));
   const all = [...things, ...chairs].map((near) => ({ near, foot: beside(near.place, solids) }));
 
   /** What you push: right and ahead, a bit over 1 when keys and the stick add up. */
@@ -80,17 +82,23 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
     near(): Near | undefined {
       if (walker.busy || walker.flying) return;
       if (isSwing(walker.seat)) return onSwing;
-      if (walker.seat) return things.find(({ place }) => place === walker.seat);
       let best: Near | undefined;
       let least = REACH;
       const { x, z } = walker.at;
+      const { seat } = walker;
+      for (const poke of pokes()) {
+        if (seat && !poke.sitting) continue;
+        const far = Math.hypot(poke.at[0] - x, poke.at[2] - z) / (poke.reach ?? 1.3);
+        if (far < least) [least, best] = [far, poke];
+      }
+      if (seat) return things.find(({ place }) => place === seat) ?? best;
       for (const { near, foot } of all) {
         const far = Math.min(
           Math.hypot(foot.x - x, foot.z - z),
           Math.hypot(near.place.x - x, near.place.z - z),
           near.thing ? Math.hypot(near.at[0] - x, near.at[2] - z) - 0.4 : REACH, // big things can be reached from further
         );
-        if (far < least && isFree(near.place)) [least, best] = [far, near];
+        if (far < least && (near.thing?.many || isFree(near.place))) [least, best] = [far, near];
       }
       return best;
     },

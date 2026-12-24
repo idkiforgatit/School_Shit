@@ -1,0 +1,7 @@
+{
+  "atlas": 512,
+  "cat-up": { "from": "pokes.py", "parts": ["^cat-up(\\.|$)"], "tris": 9000, "shade": 0.3 },
+  "watering-can": { "from": "pokes.py", "parts": ["^watering-can(\\.|$)"] },
+  "duck": { "from": "pokes.py", "parts": ["^duck(\\.|$)"], "tris": 9000 },
+  "sock": { "from": "pokes.py", "parts": ["^sock(\\.|$)"] }
+}

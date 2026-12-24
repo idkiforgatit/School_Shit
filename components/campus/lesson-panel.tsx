@@ -2,33 +2,42 @@
 
 import { RiDoorOpenLine } from "@remixicon/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { BEATS, boardLines, type LessonAction, type LessonState } from "./lesson";
-import { FRIENDS, RIVAL } from "./people";
-import { AnswerButton, HandIcon, MicButton, RoundButton, TalkingBars, TouchButton, useKey } from "./ui";
-import { cx } from "@/utils/cx";
-import { useCover } from "./use-room";
+import { boardLines, type LessonAction, type LessonState } from "./lesson";
+import { FRIENDS } from "./people";
+import { t } from "./say";
+import { AnswerButton, Face, HandIcon, MicButton, Quick, Slab, TalkingBars, useKey } from "./ui";
+import { useCover, useFaces } from "./use-room";
 import type { Voice } from "./use-voice";
 import type { World } from "./world";
 
+const HIM = ["michael" as const];
 const FRIEND_WAIT = 12_000;
 const readingTime = (text: string) => 1200 + text.length * 70;
 
 /** What Michael says and how you answer, along the bottom of the picture, or beside it on a phone held sideways. */
-export function LessonPanel({ world, voice, state, send, onLeave, onFly }: {
+export function LessonPanel({ world, voice, real, state, title, send, onNext, onLearn, onLeave, onExam }: {
   world: RefObject<World | null>;
   voice: Voice;
+  /** How many of the others are real friends. */
+  real: number;
   state: LessonState;
+  /** The class it is for. */
+  title?: string;
   send: (action: LessonAction) => void;
+  /** There is another lesson in this class. */
+  onNext?: () => void;
+  /** Practise what this was about, or bring something to learn when this was only an example. */
+  onLearn: () => void;
   onLeave: () => void;
-  /** Off to the paper planes, to use what you learned. */
-  onFly: () => void;
+  /** Or against the exam on the board. */
+  onExam: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [heard, setHeard] = useState("");
-  const real = voice.peers.length;
+  const [michael] = useFaces(HIM);
 
-  const beat = BEATS[state.beat];
-  const last = state.beat === BEATS.length - 1;
+  const beat = state.beats[state.beat];
+  const last = state.beat === state.beats.length - 1;
   const talking = heard !== state.say;
   const yourTurn = Boolean(beat.answers) && state.hand;
   const waiting = Boolean(beat.answers) && !state.hand && !state.friend;
@@ -50,14 +59,14 @@ export function LessonPanel({ world, voice, state, send, onLeave, onFly }: {
 
   useEffect(() => {
     const here = world.current;
-    // A real person in that seat doesn't raise the sample friend's hand
+    // Real friends take the place of the computer's, who are not here to raise a hand then
     here?.setHands([state.hand, ...FRIENDS.map((f, i) => f.name === state.friend && i >= real)]);
     return () => here?.setHands([]);
   }, [world, state.hand, state.friend, real]);
 
   useEffect(() => {
-    world.current?.setBoard(boardLines(state.beat));
-  }, [world, state.beat]);
+    world.current?.setBoard(boardLines(state));
+  }, [world, state]);
 
   useEffect(() => {
     const here = world.current;
@@ -71,59 +80,55 @@ export function LessonPanel({ world, voice, state, send, onLeave, onFly }: {
   return (
     <div
       ref={panel}
-      className="dark hud absolute inset-x-0 bottom-0 mx-auto flex w-full flex-col justify-end gap-4 rounded-t-3xl bg-background-primary-default px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:max-w-2xl landscape:max-lg:start-auto landscape:max-lg:top-0 landscape:max-lg:w-84 landscape:max-lg:rounded-s-3xl landscape:max-lg:rounded-e-none"
+      className="hud paper paper-green poster absolute inset-x-0 bottom-0 flex flex-col landscape:inset-y-0 landscape:start-auto landscape:w-[min(28rem,max(42%,21rem))]"
     >
-      <section aria-label="What Michael says" className="flex min-h-22 flex-col gap-0.5 landscape:max-lg:my-auto">
-        <p className="font-display flex items-center gap-2 text-headline-semibold text-accent-500">
-          Michael {talking ? <TalkingBars /> : null}
-        </p>
+      <section aria-label={t("What Michael says")} className="flex min-h-22 flex-1 flex-col gap-3 px-5 pt-8 pb-3 landscape:ps-12 landscape:pt-4">
+        <div className="flex items-center gap-3">
+          <Face src={michael} className="size-16 lg:size-20" />
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+            <p className="flex items-center gap-2">
+              <span className="shout shout-sm">{t("Michael")}</span>
+              {talking ? <TalkingBars /> : null}
+            </p>
+            {title ? <p dir="auto" className="max-w-full truncate text-headline-semibold">{title}</p> : null}
+          </div>
+        </div>
         <div aria-live="polite">
-          <p className="text-title-3-medium text-text-primary">{state.say}</p>
-          {yourTurn ? (
-            <p className="mt-1 text-body-2-regular text-text-secondary">Tap an answer for Michael. Only your friends hear your voice.</p>
-          ) : null}
+          <p className="text-title-2-medium lg:text-title-1-medium">{state.say}</p>
+          {yourTurn ? <p className="mt-1 text-body-regular">{t("Tap an answer for Michael. Only your friends hear your voice.")}</p> : null}
         </div>
         {yourTurn ? (
-          <div className="mt-auto grid grid-cols-2 gap-2 pt-2">
+          <div className="mt-auto grid grid-cols-2">
             {beat.answers?.map(({ label, hint }) => (
               <AnswerButton key={state.beat + label} label={label} correct={!hint} onPick={() => send({ answer: label })} />
             ))}
           </div>
         ) : null}
         {last && !talking ? (
-          <div className="mt-auto grid grid-cols-2 gap-2 pt-2">
-            <TouchButton variant="secondary" onClick={() => send("restart")}>
-              Start again
-            </TouchButton>
-            <TouchButton onClick={onFly}>Fly against {FRIENDS[RIVAL].name}</TouchButton>
+          <div className="mt-auto grid grid-cols-2">
+            <Slab tone="tomato" onClick={onLearn} className="col-span-2 h-16">{title ? t("Practise it") : t("Learn your own material")}</Slab>
+            <Slab tone="marigold" onClick={onExam}>{t("Boss exam")}</Slab>
+            <Slab onClick={onNext ?? (() => send("restart"))}>{onNext ? t("Next lesson") : t("Again")}</Slab>
           </div>
         ) : null}
-        <ul aria-label="On the board" aria-live="polite" className="sr-only">
-          {boardLines(state.beat).map((line) => (
+        <ul aria-label={t("On the board")} aria-live="polite" className="sr-only">
+          {boardLines(state).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
       </section>
 
-      <div role="toolbar" aria-label="Class controls" className="flex items-center gap-3">
-        <MicButton voice={voice} className="bg-background-tertiary-default" />
-        <button
-          type="button"
-          aria-pressed={state.hand}
-          disabled={last}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => send("hand")}
-          className={cx(
-            "font-display flex h-13 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full text-title-3-semibold outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:invisible",
-            state.hand ? "bg-background-tertiary-default text-accent-500" : "bg-accent-500 text-text-white hover:bg-accent-400 active:bg-accent-700",
-          )}
-        >
-          <HandIcon up={state.hand} />
-          {state.hand ? "Hand up" : "Raise hand"}
-        </button>
-        <RoundButton label="Leave class" letter="L" onClick={onLeave} className="bg-background-tertiary-default">
+      <div role="toolbar" aria-label={t("Class controls")} className="flex pb-[env(safe-area-inset-bottom)] landscape:ps-4">
+        <MicButton voice={voice} className="h-18" />
+        <Slab tone={state.hand ? "white" : "marigold"} aria-pressed={state.hand} disabled={last} onMouseDown={(e) => e.preventDefault()} onClick={() => send("hand")} letter="E" className="h-18 flex-1 disabled:invisible">
+          <span className="flex items-center justify-center gap-2 [&_svg]:size-7">
+            <HandIcon up={state.hand} />
+            {state.hand ? t("Hand up") : t("Raise hand")}
+          </span>
+        </Slab>
+        <Quick label={t("Leave class")} letter="L" tone="ink" onClick={onLeave} className="h-18">
           <RiDoorOpenLine aria-hidden />
-        </RoundButton>
+        </Quick>
       </div>
     </div>
   );

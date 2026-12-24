@@ -22,7 +22,8 @@ import {
 import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { cx } from "@/utils/cx";
-import { atBottom, Dock, DockButton, TouchButton } from "../ui";
+import { later, t } from "../say";
+import { atBottom, Dock, DockButton, Slab, TouchButton } from "../ui";
 import { useCover } from "../use-room";
 import type { World } from "../world";
 import type { Action, BoardState, Tool } from "./board";
@@ -30,28 +31,29 @@ import { INKS, isWritten, type Kind, LEADING, MARKS, SHAPES, SIZES } from "./ite
 
 type Icon = typeof RiText;
 const TOOLS: [tool: Tool | "shape", label: string, icon: Icon][] = [
-  ["move", "Move", RiCursorLine],
-  ["pen", "Pen", RiBallPenLine],
-  ["marker", "Highlight", RiMarkPenLine],
-  ["rub", "Rub out", RiEraserLine],
-  ["arrow", "Arrow", RiArrowRightUpLine],
-  ["shape", "Shape", RiShapesLine],
-  ["text", "Text", RiText],
-  ["note", "Note", RiStickyNoteLine],
+  ["move", later("Move"), RiCursorLine],
+  ["pen", later("Pen"), RiBallPenLine],
+  ["marker", later("Highlight"), RiMarkPenLine],
+  ["rub", later("Rub out"), RiEraserLine],
+  ["arrow", later("Arrow"), RiArrowRightUpLine],
+  ["shape", later("Shape"), RiShapesLine],
+  ["text", later("Text"), RiText],
+  ["note", later("Note"), RiStickyNoteLine],
 ];
 const SHAPE_LOOKS: Record<(typeof SHAPES)[number], [label: string, icon: Icon]> = {
-  line: ["Line", RiSubtractLine],
-  box: ["Box", RiCheckboxBlankLine],
-  oval: ["Circle", RiCircleLine],
-  triangle: ["Triangle", RiTriangleLine],
+  line: [later("Line"), RiSubtractLine],
+  box: [later("Box"), RiCheckboxBlankLine],
+  oval: [later("Circle"), RiCircleLine],
+  triangle: [later("Triangle"), RiTriangleLine],
 };
 const HOW: Partial<Record<Tool, string>> = {
-  move: "Tap something to change it",
-  marker: "Tap a text, or drag",
-  text: "Tap where to write",
-  note: "Tap where to stick it",
+  move: later("Tap something to change it"),
+  marker: later("Tap a text, or drag"),
+  text: later("Tap where to write"),
+  note: later("Tap where to stick it"),
 };
-const SIZE_NAMES = ["thin", "normal", "thick", "extra thick"];
+const SIZE_NAMES = [later("thin"), later("normal"), later("thick"), later("extra thick")];
+const COLOURS: Record<keyof typeof INKS | keyof typeof MARKS, string> = { Black: later("Black"), Blue: later("Blue"), Red: later("Red"), Green: later("Green"), Purple: later("Purple"), Yellow: later("Yellow"), Pink: later("Pink"), Orange: later("Orange") };
 const isShape = (tool: Tool): tool is (typeof SHAPES)[number] => (SHAPES as readonly string[]).includes(tool);
 
 /** You draw on the board in the room itself; this passes on the pointer, and has the tools. */
@@ -116,7 +118,7 @@ export function BoardPanel({ world }: { world: RefObject<World | null> }) {
     <>
       <div
         role="img"
-        aria-label="Whiteboard. Draw with a finger, a pen or the mouse. Two fingers or the wheel zoom."
+        aria-label={t("Whiteboard. Draw with a finger, a pen or the mouse. Two fingers or the wheel zoom.")}
         className={cx("absolute inset-0 touch-none", tool === "move" ? "cursor-default" : tool === "text" ? "cursor-text" : "cursor-crosshair")}
         onPointerDown={(e) => {
           if (e.button) return;
@@ -140,9 +142,9 @@ export function BoardPanel({ world }: { world: RefObject<World | null> }) {
       {/* A bare textarea, because it has to look like nothing: only its letters show, on the board */}
       <textarea
         ref={writing}
-        dir="auto"
-        aria-label={typing?.kind === "note" ? "Sticky note" : "Text on the board"}
-        placeholder="Type here"
+        dir={typing?.text ? "auto" : undefined}
+        aria-label={typing?.kind === "note" ? t("Sticky note") : t("Text on the board")}
+        placeholder={t("Type here")}
         maxLength={2000}
         value={typing?.text ?? ""}
         onChange={(e) => board()?.write(e.target.value)}
@@ -158,33 +160,33 @@ export function BoardPanel({ world }: { world: RefObject<World | null> }) {
       />
 
       {/* Pressing a tool must not take the keyboard away from what you are typing */}
-      <div ref={panel} className={cx(atBottom, "dark hud")} onMouseDown={(e) => e.preventDefault()}>
-        <div className="relative flex w-full max-w-md flex-col gap-1.5 rounded-3xl bg-background-primary-default p-2 lg:max-w-5xl lg:flex-row landscape:max-w-5xl landscape:flex-row">
+      <div ref={panel} className={cx(atBottom, "hud px-0 pb-0")} onMouseDown={(e) => e.preventDefault()}>
+        <div className="paper paper-white relative flex w-full max-w-md flex-col gap-1.5 px-3 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:max-w-5xl lg:flex-row landscape:max-w-5xl landscape:flex-row">
           {target ? (
-            <Extras label="What you picked">
+            <Extras label={t("What you picked")}>
               {target.kind === "text" ? (
-                <DockButton icon={<RiMarkPenLine aria-hidden />} label="Highlight" tone={target.mark ? "on" : "default"} aria-pressed={Boolean(target.mark)} onClick={() => board()?.do("highlight")} className="px-3" />
+                <DockButton icon={<RiMarkPenLine aria-hidden />} label={t("Highlight")} tone={target.mark ? "on" : "default"} aria-pressed={Boolean(target.mark)} onClick={() => board()?.do("highlight")} className="px-3" />
               ) : null}
               {!typing && isWritten(target) ? (
                 <DockButton
                   icon={<RiPencilLine aria-hidden />}
-                  label="Edit"
+                  label={t("Edit")}
                   onClick={() => type(() => board()?.do("edit"))}
                   className="px-3"
                 />
               ) : null}
-              {typing ? null : <DockButton icon={<RiFileCopyLine aria-hidden />} label="Copy" onClick={() => board()?.do("copy")} className="px-3" />}
-              <DockButton icon={<RiDeleteBinLine aria-hidden />} label="Delete" onClick={() => board()?.do("remove")} className="px-3" />
+              {typing ? null : <DockButton icon={<RiFileCopyLine aria-hidden />} label={t("Copy")} onClick={() => board()?.do("copy")} className="px-3" />}
+              <DockButton icon={<RiDeleteBinLine aria-hidden />} label={t("Delete")} onClick={() => board()?.do("remove")} className="px-3" />
             </Extras>
           ) : isShape(tool) ? (
-            <Extras label="Shapes">
+            <Extras label={t("Shapes")}>
               {SHAPES.map((name) => {
                 const [label, Picture] = SHAPE_LOOKS[name];
                 return (
                   <DockButton
                     key={name}
                     icon={<Picture aria-hidden />}
-                    label={label}
+                    label={t(label)}
                     tone={tool === name ? "on" : "default"}
                     aria-pressed={tool === name}
                     onClick={() => {
@@ -198,56 +200,55 @@ export function BoardPanel({ world }: { world: RefObject<World | null> }) {
             </Extras>
           ) : null}
 
-          <div role="group" aria-label="Colour and size" className="flex items-center justify-between gap-1.5 lg:order-2 landscape:order-2">
+          <div role="group" aria-label={t("Colour and size")} className="flex items-center justify-between gap-1.5 lg:order-2 landscape:order-2">
             {tool === "rub" && !target ? (
-              <TouchButton variant="secondary" disabled={state?.empty} leadingIcon={RiDeleteBinLine} onClick={() => board()?.do("clear")} className="h-11">
-                Clear all
-              </TouchButton>
+              <Slab size="s" tone="tomato" disabled={state?.empty} onClick={() => board()?.do("clear")}>{t("Clear all")}</Slab>
             ) : tool === "move" && !target ? (
-              <p className="px-2 text-body-regular text-text-secondary">{HOW.move}</p>
+              <p className="px-2 text-body-regular text-text-secondary">{t(HOW.move!)}</p>
             ) : (
               <div className="flex items-center gap-1">
                 {Object.entries(lit ? MARKS : INKS).map(([name, ink]) => (
                   <button
                     key={name}
                     type="button"
-                    aria-label={name}
+                    aria-label={t(COLOURS[name as keyof typeof COLOURS])}
+                    title={t(COLOURS[name as keyof typeof COLOURS])}
                     aria-pressed={color === ink}
                     onClick={() => board()?.choose({ ink })}
-                    className="grid size-10 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                    className="grid h-11 w-10 cursor-pointer place-items-center outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                   >
                     <span
                       style={{ backgroundColor: ink }}
-                      className={cx("size-7 rounded-full border border-border-button-default", color === ink && "ring-2 ring-accent-500 ring-offset-3 ring-offset-background-primary-default")}
+                      className={cx("h-8 w-7 border border-(--ink)/30", color === ink && "ring-3 ring-(--ink) ring-offset-2 ring-offset-(--white)")}
                     />
                   </button>
                 ))}
                 <button
                   type="button"
-                  aria-label={`Size: ${SIZE_NAMES[size]}`}
-                  title="Size"
+                  aria-label={t`Size: ${t(SIZE_NAMES[size])}`}
+                  title={t("Size")}
                   onClick={() => board()?.choose({ size: (size + 1) % SIZES })}
-                  className="grid size-10 cursor-pointer place-items-center rounded-xl outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                  className="grid h-11 w-10 cursor-pointer place-items-center outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                 >
                   <SizeMark kind={kind} size={size} />
                 </button>
               </div>
             )}
             <div className="flex gap-1">
-              <TouchButton variant="secondary" iconOnly aria-label="Undo" leadingIcon={RiArrowGoBackLine} disabled={!state?.canUndo} onClick={() => board()?.do("undo")} className="size-10 rounded-xl border-0" />
-              <TouchButton variant="secondary" iconOnly aria-label="Redo" leadingIcon={RiArrowGoForwardLine} disabled={!state?.canRedo} onClick={() => board()?.do("redo")} className="size-10 rounded-xl border-0" />
+              <TouchButton variant="secondary" iconOnly aria-label={t("Undo")} title={t("Undo")} leadingIcon={RiArrowGoBackLine} disabled={!state?.canUndo} onClick={() => board()?.do("undo")} className="h-11 w-10 rounded-none border-0 bg-transparent shadow-none disabled:bg-transparent rtl:[&_svg]:-scale-x-100" />
+              <TouchButton variant="secondary" iconOnly aria-label={t("Redo")} title={t("Redo")} leadingIcon={RiArrowGoForwardLine} disabled={!state?.canRedo} onClick={() => board()?.do("redo")} className="h-11 w-10 rounded-none border-0 bg-transparent shadow-none disabled:bg-transparent rtl:[&_svg]:-scale-x-100" />
             </div>
           </div>
 
-          <div role="toolbar" aria-label="Tools" className="flex flex-1 gap-1.5 max-sm:gap-1">
+          <div role="toolbar" aria-label={t("Tools")} className="flex flex-1 gap-1.5 max-sm:gap-1">
             {TOOLS.map(([name, label, Picture]) => {
               const on = name === "shape" ? isShape(tool) : tool === name;
               return (
                 <DockButton
                   key={name}
                   icon={<Picture aria-hidden />}
-                  label={<span className="max-lg:sr-only">{label}</span>}
-                  title={HOW[name as Kind] ?? label}
+                  label={<span className="max-lg:sr-only">{t(label)}</span>}
+                  title={t(HOW[name as Kind] ?? label)}
                   tone={on ? "on" : "default"}
                   aria-pressed={on}
                   onClick={() => board()?.choose({ tool: name === "shape" ? shape : name })}

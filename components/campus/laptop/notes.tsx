@@ -2,8 +2,9 @@ import { RiAddLine, RiArrowLeftLine, RiDeleteBinLine, RiDownloadLine, RiSearchLi
 import { useState } from "react";
 import { TextareaBase } from "@/components/base/textarea/textarea";
 import { cx } from "@/utils/cx";
+import { spoken, t } from "../say";
 import { TouchButton } from "../ui";
-import { type AppProps, Field, QuietButton, Scroll, UndoBar, useWanted } from "./parts";
+import { type AppProps, Field, Own, QuietButton, Scroll, UndoBar, useWanted } from "./parts";
 import { isRecord, newId, useSaved } from "./saved";
 
 type Note = { id: string; text: string; changed: number };
@@ -16,7 +17,7 @@ const check = (stored: unknown) => (Array.isArray(stored) ? stored.filter(isNote
 export const useNotes = () => useSaved("notes", NONE, check);
 
 export const lines = (note: Note) => note.text.split("\n").map((line) => line.trim()).filter(Boolean);
-export const title = (note: Note) => lines(note)[0] ?? "New note";
+export const title = (note: Note) => lines(note)[0] ?? t("New note");
 
 function saveFile(note: Note) {
   const link = document.createElement("a");
@@ -58,9 +59,9 @@ export function Notes({ wanted }: AppProps) {
         <div className={cx("flex min-w-0 flex-1 flex-col @xl:max-w-60 @xl:border-e @xl:border-separator-border", open && "hidden @xl:flex")}>
           <div className="flex flex-col gap-2 p-2">
             <TouchButton leadingIcon={RiAddLine} className="h-11 w-full" onClick={add}>
-              New note
+              {t("New note")}
             </TouchButton>
-            {notes.length > 3 ? <Field type="search" aria-label="Find a note" placeholder="Find a note" leadingIcon={RiSearchLine} value={search} onChange={setSearch} /> : null}
+            {notes.length > 3 || search ? <Field type="search" aria-label={t("Find a note")} placeholder={t("Find a note")} leadingIcon={RiSearchLine} value={search} onChange={setSearch} /> : null}
           </div>
           <Scroll className="px-2 pb-2">
             {found.length ? (
@@ -76,17 +77,17 @@ export function Notes({ wanted }: AppProps) {
                           note === open ? "bg-button-ghost-background text-button-ghost-foreground" : "text-text-primary hover:bg-background-secondary-default",
                         )}
                       >
-                        <span className="font-display w-full truncate text-headline-medium">{title(note)}</span>
-                        <span className={cx("w-full truncate text-body-regular", note !== open && "text-text-secondary")}>
-                          <span className="me-2">{new Date(note.changed).toLocaleDateString([], { day: "numeric", month: "short" })}</span>
-                          {lines(note)[1]}
+                        <Own className="font-display w-full text-headline-medium">{title(note)}</Own>
+                        <span className={cx("flex w-full gap-2 text-body-regular", note !== open && "text-text-secondary")}>
+                          <span className="shrink-0">{new Date(note.changed).toLocaleDateString(spoken(), { day: "numeric", month: "short" })}</span>
+                          <Own>{lines(note)[1]}</Own>
                         </span>
                       </button>
                     </li>
                   ))}
               </ul>
             ) : (
-              <p className="px-3 py-2 text-body-regular text-text-secondary">{notes.length ? "No note has that in it." : "Your notes show up here. They stay on this device."}</p>
+              <p className="px-3 py-2 text-body-regular text-text-secondary">{notes.length ? t("No note has that in it.") : t("Your notes show up here. They stay on this device.")}</p>
             )}
           </Scroll>
         </div>
@@ -94,15 +95,16 @@ export function Notes({ wanted }: AppProps) {
         {open ? (
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex items-center gap-1 p-2">
-              <QuietButton icon={RiArrowLeftLine} label="All notes" className="@xl:hidden" onClick={() => setOpenId(undefined)} />
-              <span className="min-w-0 flex-1 truncate px-2 text-body-regular text-text-secondary">{words ? `Saved, ${words} ${words === 1 ? "word" : "words"}` : "Saves while you type"}</span>
-              <QuietButton icon={RiDownloadLine} label="Save as a file" disabled={!words} onClick={() => saveFile(open)} />
-              <QuietButton icon={RiDeleteBinLine} label="Delete this note" onClick={() => remove(open)} />
+              <QuietButton icon={RiArrowLeftLine} label={t("All notes")} className="rtl:[&_svg]:-scale-x-100 @xl:hidden" onClick={() => setOpenId(undefined)} />
+              <span className="min-w-0 flex-1 truncate px-2 text-body-regular text-text-secondary">{words === 1 ? t("Saved, 1 word") : words ? t`Saved, ${words} words` : t("Saves while you type")}</span>
+              <QuietButton icon={RiDownloadLine} label={t("Save as a file")} disabled={!words} onClick={() => saveFile(open)} />
+              <QuietButton icon={RiDeleteBinLine} label={t("Delete this note")} onClick={() => remove(open)} />
             </div>
             <TextareaBase
               key={open.id}
-              aria-label="Note"
-              placeholder="The first line is the title"
+              dir={open.text ? "auto" : undefined}
+              aria-label={t("Note")}
+              placeholder={t("The first line is the title")}
               autoFocus={!open.text}
               value={open.text}
               onChange={(e) => {
@@ -115,13 +117,13 @@ export function Notes({ wanted }: AppProps) {
             />
           </div>
         ) : (
-          <p className="hidden flex-1 place-content-center p-6 text-center text-body-regular text-text-secondary @xl:grid">Pick a note, or start a new one.</p>
+          <p className="hidden flex-1 place-content-center p-6 text-center text-body-regular text-text-secondary @xl:grid">{t("Pick a note, or start a new one.")}</p>
         )}
       </div>
       {deleted ? (
         <UndoBar
           key={deleted.id}
-          text={`Deleted “${title(deleted)}”`}
+          text={t`Deleted “${title(deleted)}”`}
           onGone={() => setDeleted(undefined)}
           onUndo={() => {
             change((all) => [...all, deleted]);

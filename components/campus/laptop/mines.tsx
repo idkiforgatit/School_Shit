@@ -2,6 +2,7 @@ import { RiFlagFill } from "@remixicon/react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { cx } from "@/utils/cx";
+import { ltr, t } from "../say";
 import { TouchButton } from "../ui";
 import { count, dig, hide } from "./games";
 import { useNow } from "./parts";
@@ -65,35 +66,36 @@ export function Mines() {
   };
 
   const say = (i: number) => {
-    const where = `Row ${Math.floor(i / FIELD.wide) + 1}, column ${(i % FIELD.wide) + 1}`;
-    if (open.includes(i)) return `${where}, ${count(i, FIELD, mines) || "empty"}`;
-    return `${where}, ${flags.includes(i) ? "flag" : "closed"}`;
+    const what = open.includes(i) ? count(i, FIELD, mines) || t("empty") : ended && mines.includes(i) ? t("mine") : flags.includes(i) ? t("flag") : t("closed");
+    return t`Row ${Math.floor(i / FIELD.wide) + 1}, column ${(i % FIELD.wide) + 1}, ${what}`;
   };
 
   return (
     <div className="flex h-full flex-col gap-2 p-3 pt-0">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <SegmentedControl aria-label="Level" selectedKeys={[level]} onSelectionChange={([key]) => setGame(fresh(key as Level))}>
-          <SegmentedControlItem id="easy" className="min-h-11 px-3">Easy</SegmentedControlItem>
-          <SegmentedControlItem id="hard" className="min-h-11 px-3">Hard</SegmentedControlItem>
+        <SegmentedControl aria-label={t("Level")} selectedKeys={[level]} onSelectionChange={([key]) => setGame(fresh(key as Level))}>
+          <SegmentedControlItem id="easy" className="min-h-11 px-3">{t("Easy")}</SegmentedControlItem>
+          <SegmentedControlItem id="hard" className="min-h-11 px-3">{t("Hard")}</SegmentedControlItem>
         </SegmentedControl>
         <p className="font-display flex items-center gap-3 text-title-3-medium text-text-primary tabular-nums">
-          <span className="flex items-center gap-1" aria-label={`${LEVELS[level] - flags.length} mines left`}>
+          <span className="flex items-center gap-1">
             <RiFlagFill className="size-5 text-foreground-icon-error" aria-hidden />
-            {LEVELS[level] - flags.length}
+            <span aria-hidden>{ltr(LEVELS[level] - flags.length)}</span>
+            <span className="sr-only">{t`${LEVELS[level] - flags.length} mines left`}</span>
           </span>
           {clock(time)}
         </p>
-        <SegmentedControl aria-label="A tap will" selectedKeys={[flagging ? "flag" : "dig"]} onSelectionChange={([key]) => setFlagging(key === "flag")}>
-          <SegmentedControlItem id="dig" className="min-h-11 px-3">Dig</SegmentedControlItem>
-          <SegmentedControlItem id="flag" className="min-h-11 px-3">Flag</SegmentedControlItem>
+        <SegmentedControl aria-label={t("A tap will")} selectedKeys={[flagging ? "flag" : "dig"]} onSelectionChange={([key]) => setFlagging(key === "flag")}>
+          <SegmentedControlItem id="dig" className="min-h-11 px-3">{t("Dig")}</SegmentedControlItem>
+          <SegmentedControlItem id="flag" className="min-h-11 px-3">{t("Flag")}</SegmentedControlItem>
         </SegmentedControl>
       </div>
       <div className="@container-size -m-1 grid min-h-0 flex-1 overflow-auto p-1">
         <div
           ref={board}
+          dir="ltr" // the arrow keys count from the left
           role="group"
-          aria-label="Mine field. Arrow keys move, Enter digs, F puts a flag."
+          aria-label={t("Mine field. Arrow keys move, Enter digs, F puts a flag.")}
           onKeyDown={onKeyDown}
           onContextMenu={(e) => e.preventDefault()}
           // Squares stay big enough for a thumb, also on a phone on its side. Then you scroll.
@@ -129,11 +131,11 @@ export function Mines() {
       </div>
       <div className="flex min-h-12 shrink-0 items-center justify-between gap-3">
         <p role="status" className="px-1 text-body-regular text-text-secondary">
-          {won ? <span className="text-headline-medium text-text-primary">You found them all in {clock(time)}</span> : hit !== undefined ? <span className="text-headline-medium text-text-primary">That was a mine</span> : best[level] ? `Best ${clock(best[level])}` : "A number says how many mines touch it."}
+          {won ? <span className="text-headline-medium text-text-primary">{t`You found them all in ${clock(time)}`}</span> : hit !== undefined ? <span className="text-headline-medium text-text-primary">{t("That was a mine")}</span> : best[level] ? t`Best ${clock(best[level])}` : t("A number says how many mines touch it.")}
         </p>
         {since || hit !== undefined ? (
           <TouchButton variant={ended ? "primary" : "secondary"} onClick={() => setGame(fresh(level))}>
-            New game
+            {t("New game")}
           </TouchButton>
         ) : null}
       </div>

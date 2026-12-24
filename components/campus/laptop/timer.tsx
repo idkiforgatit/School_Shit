@@ -2,6 +2,7 @@ import { RiPauseFill, RiPlayFill, RiRestartLine } from "@remixicon/react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { cx } from "@/utils/cx";
+import { t } from "../say";
 import { TouchButton } from "../ui";
 import { chime } from "./audio";
 import { useNow } from "./parts";
@@ -31,7 +32,7 @@ export function useFocusTimer() {
     leftNow: times.ends ? Math.max(0, times.ends - now) : times.left,
     goneNow: times.gone + (times.since ? Math.max(0, now - times.since) : 0),
     change,
-    begin: (minutes: number) => change((t) => ({ ...t, ...fresh(minutes), ends: Date.now() + minutes * MINUTE })),
+    begin: (minutes: number) => change((old) => ({ ...old, ...fresh(minutes), ends: Date.now() + minutes * MINUTE })),
   };
 }
 
@@ -48,9 +49,9 @@ export function Timer() {
   const [what, setWhat] = useState<"timer" | "stopwatch">("timer");
   return (
     <div className="flex h-full flex-col items-center gap-3 p-3 pt-0">
-      <SegmentedControl aria-label="What to use" selectedKeys={[what]} onSelectionChange={([key]) => setWhat(key as "timer" | "stopwatch")} className="shrink-0">
-        <SegmentedControlItem id="timer" className="min-h-11 px-4">Timer</SegmentedControlItem>
-        <SegmentedControlItem id="stopwatch" className="min-h-11 px-4">Stopwatch</SegmentedControlItem>
+      <SegmentedControl aria-label={t("What to use")} selectedKeys={[what]} onSelectionChange={([key]) => setWhat(key as "timer" | "stopwatch")} className="shrink-0">
+        <SegmentedControlItem id="timer" className="min-h-11 px-4">{t("Timer")}</SegmentedControlItem>
+        <SegmentedControlItem id="stopwatch" className="min-h-11 px-4">{t("Stopwatch")}</SegmentedControlItem>
       </SegmentedControl>
       {what === "timer" ? <Countdown /> : <Stopwatch />}
     </div>
@@ -74,24 +75,24 @@ function Countdown() {
           </text>
         </svg>
       </div>
-      <div role="group" aria-label="Minutes" className="flex shrink-0 gap-2">
+      <div role="group" aria-label={t("Minutes")} className="flex shrink-0 gap-2">
         {LENGTHS.map((n) => (
-          <TouchButton key={n} variant={n === minutes ? "ghost" : "secondary"} aria-pressed={n === minutes} aria-label={`${n} minutes`} className="h-11 min-w-12" onClick={() => change((t) => ({ ...t, ...fresh(n) }))}>
+          <TouchButton key={n} variant={n === minutes ? "ghost" : "secondary"} aria-pressed={n === minutes} aria-label={t`${n} minutes`} className="h-11 min-w-12" onClick={() => change((old) => ({ ...old, ...fresh(n) }))}>
             {n}
           </TouchButton>
         ))}
       </div>
       <div className="flex w-full max-w-80 shrink-0 gap-2">
-        <TouchButton variant="secondary" disabled={full && !ends} leadingIcon={RiRestartLine} className="flex-1" onClick={() => change((t) => ({ ...t, ...fresh(minutes) }))}>
-          Reset
+        <TouchButton variant="secondary" disabled={full && !ends} leadingIcon={RiRestartLine} className="flex-1" onClick={() => change((old) => ({ ...old, ...fresh(minutes) }))}>
+          {t("Reset")}
         </TouchButton>
         {ends ? (
-          <TouchButton className="flex-1" leadingIcon={RiPauseFill} onClick={() => change((t) => ({ ...t, left: Math.max(0, (t.ends ?? 0) - Date.now()), ends: undefined }))}>
-            Pause
+          <TouchButton className="flex-1" leadingIcon={RiPauseFill} onClick={() => change((old) => ({ ...old, left: Math.max(0, (old.ends ?? 0) - Date.now()), ends: undefined }))}>
+            {t("Pause")}
           </TouchButton>
         ) : (
-          <TouchButton className="flex-1" leadingIcon={RiPlayFill} onClick={() => (leftNow ? change((t) => ({ ...t, ends: Date.now() + t.left })) : begin(minutes))}>
-            {full || !leftNow ? "Start" : "Go on"}
+          <TouchButton className="flex-1" leadingIcon={RiPlayFill} onClick={() => (leftNow ? change((old) => ({ ...old, ends: Date.now() + old.left })) : begin(minutes))}>
+            {full || !leftNow ? t("Start") : t("Go on")}
           </TouchButton>
         )}
       </div>
@@ -107,15 +108,15 @@ function Stopwatch() {
         {clock(goneNow)}
       </p>
       <div className="flex w-full max-w-80 shrink-0 gap-2">
-        <TouchButton variant="secondary" disabled={!goneNow} leadingIcon={RiRestartLine} className="flex-1" onClick={() => change((t) => ({ ...t, gone: 0, since: undefined }))}>
-          Reset
+        <TouchButton variant="secondary" disabled={!goneNow} leadingIcon={RiRestartLine} className="flex-1" onClick={() => change((old) => ({ ...old, gone: 0, since: undefined }))}>
+          {t("Reset")}
         </TouchButton>
         <TouchButton
           className="flex-1"
           leadingIcon={since ? RiPauseFill : RiPlayFill}
-          onClick={() => change((t) => (t.since ? { ...t, gone: t.gone + Date.now() - t.since, since: undefined } : { ...t, since: Date.now() }))}
+          onClick={() => change((old) => (old.since ? { ...old, gone: old.gone + Date.now() - old.since, since: undefined } : { ...old, since: Date.now() }))}
         >
-          {since ? "Stop" : goneNow ? "Go on" : "Start"}
+          {since ? t("Stop") : goneNow ? t("Go on") : t("Start")}
         </TouchButton>
       </div>
     </>
@@ -128,10 +129,11 @@ export function Bell() {
   const [rang, setRang] = useState(0); // how long the timer was
 
   const ring = useEffectEvent((ended: number) => {
-    change((t) => ({ ...t, ...fresh(t.minutes) })); // ready for the next round
-    if (Date.now() - ended > MINUTE) return; // the laptop was off
+    change((old) => ({ ...old, ...fresh(old.minutes) })); // ready for the next round
+    const late = Date.now() - ended; // the laptop was off, or the phone asleep
+    if (late > 180 * MINUTE) return;
     setRang(minutes);
-    chime();
+    if (late < MINUTE) chime();
   });
   useEffect(() => {
     if (!ends) return;
@@ -145,16 +147,16 @@ export function Bell() {
     // It doesn't take the keyboard: you may be in the middle of a sentence
     <div role="alert" className="card-in absolute inset-x-3 top-18 z-20 mx-auto flex max-w-88 flex-col gap-3 rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xl">
       <div>
-        <p className="font-display text-title-2-medium text-text-primary">Time&apos;s up</p>
-        <p className="text-body-regular text-text-secondary">{rest ? `You worked for ${rang} minutes. Stand up, look out of a window.` : "Break's over. Ready to go again?"}</p>
+        <p className="font-display text-title-2-medium text-text-primary">{t("Time's up")}</p>
+        <p className="text-body-regular text-text-secondary">{rest ? t`You worked for ${rang} minutes. Stand up, look out of a window.` : t("Break's over. Ready to go again?")}</p>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <TouchButton variant="secondary" onClick={() => setRang(0)}>Close</TouchButton>
+        <TouchButton variant="secondary" onClick={() => setRang(0)}>{t("Close")}</TouchButton>
         <TouchButton onClick={() => {
           setRang(0);
           begin(rest ? 5 : 25);
         }}>
-          {rest ? "5 min break" : "Focus 25 min"}
+          {rest ? t("5 min break") : t("Focus 25 min")}
         </TouchButton>
       </div>
     </div>

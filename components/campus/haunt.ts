@@ -10,6 +10,7 @@ import { strike } from "./piano-sound";
 import { HALL, HIDES, HOUSE, LOCKER, TALL, wallSolids } from "./plan";
 import type { Near } from "./player";
 import type { Question } from "./questions";
+import { later } from "./say";
 import { sounds } from "./sounds";
 import type { Stage, View } from "./stage";
 import { type Solid, walk } from "./walk";
@@ -221,8 +222,8 @@ export function createHaunt(
       if (hunt.over || hunt.held || you.busy) return;
       if (hidden !== undefined) {
         if (hunt.asking) return;
-        const how = blot.mode === "gone" || blot.mode === "flee" ? "It's away for a moment" : "It is listening";
-        return same(how, { label: "Come out", act: hunt.leave, hint: [how, how] });
+        const how = blot.mode === "gone" || blot.mode === "flee" ? later("It's away for a moment") : later("It is listening");
+        return same(how, { label: later("Come out"), act: hunt.leave, hint: [how, how] });
       }
       let best = -1;
       let least = 9;
@@ -235,7 +236,7 @@ export function createHaunt(
       if (!hide) return;
       const free = hunt.free(best);
       return same(`${best} ${free}`, {
-        label: free ? "Hide" : "It watches this one",
+        label: free ? later("Hide") : later("It watches this one"),
         at: [hide.x + Math.sin(hide.turn) * 0.24, 1.5, hide.z + Math.cos(hide.turn) * 0.24],
         act: free ? () => hunt.hide(best) : undefined,
       });
@@ -244,13 +245,13 @@ export function createHaunt(
     goal(): { label: string; on: Sight } | undefined {
       if (hunt.over || hunt.asking || hidden !== undefined) return;
       const nearest = <P extends { x: number; z: number }>(spots: P[]) => spots.sort((a, b) => Math.hypot(a.x - you.at.x, a.z - you.at.z) - Math.hypot(b.x - you.at.x, b.z - you.at.z))[0];
-      if (hunt.light) return { label: "Light", on: sightOf(stage, { ...hunt.light, y: 0.6 }) };
+      if (hunt.light) return { label: later("Light"), on: sightOf(stage, { ...hunt.light, y: 0.6 }) };
       if (hunt.carrying) {
         const lamp = nearest(lamps.flatMap(({ at: [x, y, z] }, i) => (hunt.lit[i] ? [] : [{ x, y, z }])));
-        return lamp && { label: "Dark lamp", on: sightOf(stage, lamp) };
+        return lamp && { label: later("Dark lamp"), on: sightOf(stage, lamp) };
       }
       const hide = nearest(HIDES.filter((_, i) => hunt.free(i)).map(({ x, z }) => ({ x, y: 1.9, z })));
-      return hide && { label: "Locker", on: sightOf(stage, hide) };
+      return hide && { label: later("Locker"), on: sightOf(stage, hide) };
     },
     /** Which side Blot comes from, while it is near and you can't see it. For those who play without sound. */
     threat(): Sight | undefined {

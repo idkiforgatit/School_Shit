@@ -589,16 +589,243 @@ show(sums.done("chalk-sum"), 2.2, 1.3, Matrix())
 
 # ---------- the take-off place ----------
 
-prop = "platform"  # you stand on it, so it is only 28 mm high; its end to -y
+prop = "platform"  # you stand on it, so it is only 28 mm high; the ramp is at its -y
 r = random.Random(3)
-for i in range(13):
-    y = -0.93 + i * 0.155
+for i in range(6):
+    y = -0.3875 + i * 0.155
     box("wood " + r.choice(["#8f7a60", "#86725b", "#97805f"]), (1.9 + r.uniform(-0.03, 0.03), 0.146, 0.05), (r.uniform(-0.01, 0.01), y, 0.003 + r.uniform(-0.001, 0)), 0.005)
 for s in (-1, 1):  # where to put your feet, and which way to throw
-    foot = [(s * 0.12 + 0.042 * math.cos(a) * (1.1 if math.sin(a) < 0 else 0.85), 0.02 - 0.125 * math.sin(a)) for a in np.linspace(0, tau, 11)[:-1]]
+    foot = [(s * 0.12 + 0.042 * math.cos(a) * (1.1 if math.sin(a) < 0 else 0.85), 0.22 - 0.125 * math.sin(a)) for a in np.linspace(0, tau, 11)[:-1]]
     slab("chipped " + MUSTARD, foot[::-1], 0.0275, 0.0285)
-slab("chipped " + CREAM, [(-0.045, -0.24), (-0.045, -0.62), (0.045, -0.62), (0.045, -0.24)][::1], 0.0275, 0.0285)
-slab("chipped " + CREAM, [(-0.16, -0.62), (0, -0.84), (0.16, -0.62)], 0.0275, 0.0285)
+slab("chipped " + CREAM, [(-0.045, 0), (-0.045, -0.2), (0.045, -0.2), (0.045, 0)], 0.0275, 0.0285)
+slab("chipped " + CREAM, [(-0.16, -0.2), (0, -0.42), (0.16, -0.2)], 0.0275, 0.0285)
+
+SKY, INK = "#4c8fd0", "#33485c"
+STICKS = ["#b39668", "#a98b5f", "#9d8259", "#bda274", "#94805f", "#a59676"]  # new wood and old, whatever there was
+
+
+def bolt(where):
+    """The head of a coach bolt, facing up before it is turned."""
+    lathe("dull #77736b", [(0.02, 0), (0.018, 0.007), (0, 0.012)], where, 6)
+
+
+def flat(paint, outline, where):
+    """Paint on wood: it only has an upper side."""
+    put(paint, [(x, y, 0) for x, y in outline], [(0, 0, 1)] * len(outline), [list(range(len(outline)))], where, list(outline))
+
+
+prop = "pallet"  # its long side along x
+r = random.Random(5)
+old = lambda: "wood " + r.choice(["#a08a68", "#94805f", "#a89472", "#8b7858", "#9c8b72"])
+for y, wide in ((-0.345, 0.11), (-0.18, 0.098), (0, 0.13), (0.175, 0.098), (0.345, 0.11)):
+    box(old(), (1.2, wide, 0.022), at(0, y + r.uniform(-0.008, 0.008), 0.133, (0, 0, r.uniform(-0.012, 0.012))))
+for x in (-0.53, 0, 0.53):
+    box(old(), (0.1, 0.8, 0.02), (x, 0, 0.01))
+    for y in (-0.33, 0, 0.33):  # blocks: there are twenty pallets, so only the four sides one can see
+        q = at(x + r.uniform(-0.006, 0.006), y, 0.071)
+        for turn, wide, far in ((0, 0.1, 0.065), (pi / 2, 0.13, 0.05), (pi, 0.1, 0.065), (-pi / 2, 0.13, 0.05)):
+            flat(old(), [(-wide / 2, -0.051), (wide / 2, -0.051), (wide / 2, 0.051), (-wide / 2, 0.051)], q @ at(turn=(0, 0, turn)) @ at(0, -far, 0, UPRIGHT))
+
+# A ramp of scrap wood. It rises to +y; what lies on it is laid out flat, x across and y up the slope from its lower end
+prop = "launch-ramp"
+WIDE, DEEP, LOW, HIGH = 3.6, 3.5, 0.09, 1.33
+lean, SLOPE = math.atan2(HIGH - LOW, DEEP), math.hypot(HIGH - LOW, DEEP)
+up = at(0, -DEEP / 2, LOW, (lean, 0, 0))
+floor = lambda y: LOW + (y + DEEP / 2) * (HIGH - LOW) / DEEP  # how high the top of its boards is
+r = random.Random(8)
+beams = [-1.72, -0.6, 0.6, 1.72]
+for x in beams:
+    box("wood " + r.choice(STICKS), (0.05, SLOPE - 0.3, 0.14), up @ at(x, SLOPE / 2 + 0.14, -0.1))
+box("wood #94805f", (3.56, 0.07, 0.05), up @ at(0, 0.06, -0.055))
+rows = 25
+step = SLOPE / rows
+GOLD, BLUE = "chipped #dca032", "chipped " + SKY
+for i in range(rows):
+    y = (i + 0.5) * step
+    cuts = [-WIDE / 2 + r.uniform(-0.025, 0.02), WIDE / 2 + r.uniform(-0.02, 0.025)]
+    if i % 3:
+        cuts.insert(1, beams[1 + i % 2])  # two shorter boards that meet on a beam
+    lift = r.uniform(-0.0025, 0.0025)
+    for a, b in zip(cuts, cuts[1:]):
+        box("wood " + r.choice(STICKS), (b - a - 0.004, step - r.uniform(0.006, 0.013), 0.03), up @ at((a + b) / 2, y, -0.015 + lift, (0, r.uniform(-0.002, 0.002), 0)))
+    half = step / 2 - 0.009
+    for s, paint in ((-1, GOLD), (1, BLUE)):  # a lane for each of you
+        a, b = sorted((s * (0.89 + r.uniform(-0.008, 0.008)), s * (1.51 + r.uniform(-0.008, 0.008))))
+        flat(paint, [(a, y - half), (b, y - half), (b, y + half), (a, y + half)], up @ at(0, 0, 0.004))
+    for x in {beams[0], beams[3], *cuts[1:-1]}:  # nails
+        for k in (0.03 if i % 2 else -0.03,):
+            flat("dull #4b4238", [(x - 0.007, y + k - 0.007), (x + 0.007, y + k - 0.007), (x + 0.007, y + k + 0.007), (x - 0.007, y + k + 0.007)], up @ at(0, 0, 0.0045))
+for k in range(4):  # arrows up the middle
+    y = 0.62 + k * 0.78
+    for s in (-1, 1):
+        arrow = [(0, y + 0.24), (0, y + 0.42), (s * 0.36, y + 0.12), (s * 0.36, y - 0.06)]
+        flat("chipped " + CREAM, arrow if s < 0 else arrow[::-1], up @ at(0, 0, 0.0055))
+for s in (-1, 1):  # a kerb in two colours, so that nobody rolls off
+    for i in range(6):
+        box("chipped " + ("#c4553a" if (i + (s > 0)) % 2 else "#efe6d2"), (0.055, SLOPE / 6 - 0.006, 0.09), up @ at(s * 1.79, (i + 0.5) * SLOPE / 6, 0.045))
+for n, x in (("1", -1.2), ("2", 1.2)):
+    curve = bpy.data.curves.new("number", "FONT")
+    curve.body, curve.align_x, curve.size, curve.resolution_u = n, "CENTER", 0.72, 3
+    curve.font = bpy.data.fonts.load("C:/Windows/Fonts/ROCKB.TTF", check_existing=True)
+    words = bpy.data.objects.new("number", curve)
+    mesh = words.to_mesh()
+    for p in mesh.polygons:
+        flat("chipped #f3ead6", [mesh.vertices[i].co[:2] for i in p.vertices], up @ at(x, 0.1, 0.0065))
+    words.to_mesh_clear()
+# What holds it up: the pallets are props of their own, under a beam on each stack; here are its legs and braces
+for y in (1.2, 0.02):
+    box("wood " + r.choice(STICKS), (3.6, 0.1, 0.09), (0, y, floor(y) - 0.22))
+for s in (-1, 1):
+    for y in (1.66, 0.12):
+        high = floor(y) - 0.02
+        box("wood #8b7a62", (0.09, 0.09, high), (s * 1.79, y, high / 2), 0.008)
+        bolt(at(s * 1.835, y, high - 0.1, (0, s * pi / 2, 0)))
+    a, b = Vector((s * 1.85, -0.9, 0.1)), Vector((s * 1.85, 1.62, 0.98))
+    box("wood " + r.choice(STICKS), (0.03, (b - a).length, 0.09), at(*((a + b) / 2), (math.atan2(b.z - a.z, b.y - a.y), 0, 0)))
+    bolt(at(s * 1.866, 1.6, 0.965, (0, s * pi / 2, 0)))
+    bolt(at(s * 1.866, 0.12, 0.455, (0, s * pi / 2, 0)))
+    box("wood " + r.choice(STICKS), (3.62, 0.03, 0.09), at(0, 1.72 + s * 0.016, 0.62, (0, s * 0.24, 0)))  # a cross at the back
+box("chipped #efe6d2", (WIDE + 0.06, 0.03, 0.2), at(0, DEEP / 2 + 0.02, HIGH - 0.115), 0.006)
+for i in range(8):  # stripes along its upper edge
+    x = -1.62 + i * 0.46
+    q = at(0, DEEP / 2 + 0.0355, HIGH - 0.115, (pi / 2, 0, pi))
+    flat("chipped #c4553a", [(x - 0.17, -0.09), (x + 0.02, -0.09), (x + 0.19, 0.09), (x, 0.09)], q)
+# Stands for the two big planes: a groove for the keel, and a fork under the nose
+for s in (-1, 1):
+    for k in (-1, 1):
+        box("wood #a98b5f", (0.035, 1.0, 0.07), up @ at(s * 1.2 + k * 0.05, 1.6, 0.036))
+        box("wood #94805f", (0.04, 0.05, 0.44), up @ at(s * 1.2 + k * 0.075, 2.62, 0.21, (0, k * 0.16, 0)))
+    box("wood #94805f", (0.26, 0.05, 0.05), up @ at(s * 1.2, 2.62, 0.03))
+
+prop = "paint-pots"  # and a brush, left there by whoever painted it
+for x, y, paint in ((-0.1, 0, "gloss #dca032"), (0.12, 0.05, "gloss " + SKY)):
+    lathe("metal #9ea09c", [(0.068, 0), (0.066, 0.13), (0.071, 0.136), (0.06, 0.14), (0.058, 0.118)], (x, y, 0), 10)
+    lathe(paint, [(0.06, 0.12), (0, 0.12)], (x, y, 0), 10)
+    flat(paint, [(-0.03, 0.03), (0.0, 0.035), (0.02, 0.1), (-0.02, 0.13)], at(x, y - 0.0672, 0, UPRIGHT))
+q = at(-0.1, 0, 0.142, (0, 0.08, 0.5))
+box("wood #b5542f", (0.16, 0.022, 0.012), q @ at(0.06, 0, 0.004))
+box("metal #b9b4a6", (0.035, 0.045, 0.014), q @ at(-0.035, 0, 0.004))
+box("fabric #dca032", (0.05, 0.042, 0.012), q @ at(-0.075, 0, 0.003))
+
+prop = "launch-gate"  # over the lower end of the ramp: a board that can be read from both sides
+r = random.Random(12)
+for s in (-1, 1):
+    box("wood #7d6b54", (0.11, 0.11, 3.26), at(s * 1.95, 0, 1.6, (0, s * -0.006, 0)), 0.012)
+    box("wood #8f7a5c", (0.07, 0.06, 0.62), at(s * 1.74, 0, 2.93, (0, s * 0.8, 0)), 0.006)
+    for z in (2.76, 3.1):
+        bolt(at(s * 1.95, -0.056, z, UPRIGHT))
+    for k in range(2):  # stones at its foot
+        a = k * 2.4 + s
+        lathe("rubble #8d877b", [(0.11, -0.03), (0.09, 0.06), (0.04, 0.09), (0, 0.09)], at(s * 1.95 + math.cos(a) * 0.12, math.sin(a) * 0.12, 0, (0, 0, a)), 7)
+box("wood #8b7657", (4.3, 0.09, 0.13), at(0, 0, 3.2, (0, 0.004, 0)), 0.01)
+BOARD = (2.75, 0.96)
+for i in range(4):  # its planks
+    box("wood #3f6266", (BOARD[0] + r.uniform(-0.03, 0.03), 0.034, 0.236), (r.uniform(-0.01, 0.01), 0, 2.19 + 0.12 + i * 0.24), 0.006)
+for s in (-1, 1):
+    box("wood #7d6b54", (0.07, 0.03, 1.02), (s * 1.12, 0.034, 2.68), 0.005)  # what holds the planks together, and it to the beam
+    for z in (2.31, 2.55, 2.79, 3.03):
+        bolt(at(s * 1.12, -0.0175, z, UPRIGHT))
+LETTERS |= {"F": ([[(0, 0), (0.01, 0.9), (0.46, 0.92)], [(0.01, 0.48), (0.38, 0.5)]], 0.46), "y": ([[(0, 0.47), (0.2, 0.02)], [(0.42, 0.47), (0.1, -0.34)]], 0.4), "!": ([[(0.03, 0.92), (0.02, 0.28)], [(0.02, 0.03), (0.025, 0.035)]], 0.12)}
+board = Sheet(*BOARD, 190, "#3d6468", 2)
+board.lay(np.clip(board.grain * 1.6 - 1.05, 0, 1), "#6b8789")
+for i in range(1, 4):  # the gaps between the planks show through the paint
+    board.line([(0, i * 0.24), (BOARD[0], i * 0.24 + 0.002)], "#22383c", 0.012)
+board.write("Fly!", 0.2, 0.28, 0.66, "#f6ecd4", 0.115, 0.1)
+board.write("paper planes", 1.12, 0.1, 0.16, "#efb740", 0.029, 0.1)
+for i, (a, b, c) in enumerate(((1.22, 0.52, 0.26), (1.32, 0.39, 0.3), (1.2, 0.33, 0.1))):  # it goes that fast
+    board.line([(a, b), (a + c, b + c * 0.55)], "#efb740", 0.03, 0.15)
+board = board.done("launch-board")
+for side in (0, pi):
+    show(board, *BOARD, at(0, 0, 2.67, (0, 0, side)) @ at(0, -0.0185 if not side else -0.0515, 0, UPRIGHT))
+# A plane sawn out of plywood that flies off the board
+SAWN = [("#f7f0df", [(0.86, 0.5), (-0.74, 0.22), (-0.24, -0.02)]), ("#a9bdc6", [(0.86, 0.5), (-0.24, -0.02), (-0.2, -0.42)]), ("#e9dfc8", [(0.86, 0.5), (-0.08, -0.13), (0.24, -0.5)])]
+for q, size in ((at(0.62, -0.03, 2.86, UPRIGHT), 1), (at(turn=(0, 0, pi)) @ at(0.66, -0.055, 2.7, UPRIGHT), 0.84)):  # the one at the back stays on its board
+    for i, (paint, outline) in enumerate(SAWN):
+        middle = [sum(p[k] for p in outline) / 3 for k in (0, 1)]
+        grown = [tuple(p[k] + (p[k] - middle[k]) / math.dist(p, middle) * 0.075 for k in (0, 1)) for p in outline]
+        for edge, wood, low in ((grown, "wood " + INK, 0), (outline, "chipped " + paint, 0.012)):
+            slab(wood, [(x * size, y * size) for x, y in edge], low + i * 0.002, low + i * 0.002 + 0.012, q)
+
+
+def big_plane(name, sheet, few=False):
+    """A dart of 1.9 m, folded from a sheet as large as a door, nose to +y, its wings at 0. The picture lies on it as seen from above."""
+    global prop
+    prop = name
+    LONG, SPAN, KEEL, TAIL = 1.9, 0.81, 0.36, -0.86
+    along = lambda v: TAIL + LONG * (1 - v)  # v runs from the nose to the tail, u from the fold to the tip
+
+    def skin(points, across, turn, uv, both=0.006):
+        """A sheet of paper through rows of points, with its other side and its edges."""
+        rows = len(points) // across
+        faces = [[a, a + 1, a + across + 1, a + across] for k in range(rows - 1) for a in range(k * across, k * across + across - 1)]
+        points = [Vector(p) for p in points]
+        normals = [Vector() for _ in points]
+        for f in faces:
+            n = (points[f[2]] - points[f[0]]).cross(points[f[3]] - points[f[1]])
+            for i in f:
+                normals[i] += n.normalized() * max(n.length, 1e-5) ** 0.5
+        normals = [n.normalized() * turn for n in normals]
+        front = faces if turn > 0 else [f[::-1] for f in faces]
+        put(sheet, points, normals, front, Matrix(), uv)
+        under = [p - n * both for p, n in zip(points, normals)]
+        put(sheet, under, [-n for n in normals], [f[::-1] for f in front], Matrix(), uv)
+        edge = [k * across + across - 1 for k in range(rows)] + [(rows - 1) * across + i for i in range(across - 1)][::-1]
+        for a, b in zip(edge, edge[1:]):
+            out = (points[b] - points[a]).cross(normals[a]).normalized() * (1 if turn > 0 else -1)
+            put(sheet, [points[a], points[b], under[b], under[a]], [out] * 4, [[0, 1, 2, 3] if (points[b] - points[a]).cross(under[b] - points[a]).dot(out) > 0 else [3, 2, 1, 0]], Matrix(), [uv[a], uv[b], uv[b], uv[a]])
+
+    flat_uv = lambda x, y: (0.5 + x / 1.7, (y - TAIL + 0.02) / 1.95)
+    VS = [0, 0.2, 0.5, 0.76, 1] if few else [0, 0.1, 0.25, 0.42, 0.6, 0.74, 0.87, 1]
+    US = [0, 0.5, 1] if few else [0, 0.28, 0.56, 0.84, 1]
+    for s in (-1, 1):
+        # The wing: a little hollow, its trailing edge bent up, soft at the tips
+        fold = lambda v: 0.012 + 0.05 * v
+        rise = lambda u, v: v * (0.13 * u + 0.022 * math.sin(pi * u)) + 0.03 * u * max(0, v - 0.7) ** 2 / 0.09 - 0.012 * math.sin(v * 5 + s) * u
+        wing = lambda u, v: (s * (fold(v) + u * (SPAN * v + 0.006 - 0.05 * v)), along(v), rise(u, v))
+        spots = [wing(u, v) for v in VS for u in US]
+        skin(spots, len(US), -s, [flat_uv(x, y) for x, y, _ in spots])
+        # The corner folded in on top of it, which ends in a straight edge
+        spots = [(x, y, z + 0.009) for x, y, z in (wing(u, v) for v in ((0.05, 0.36, 0.64) if few else (0.05, 0.2, 0.36, 0.52, 0.64)) for u in ((0, 0.5, 0.965) if few else (0, 0.4, 0.8, 0.965)))]
+        skin(spots, 3 if few else 4, -s, [flat_uv(x, y + 0.1) for x, y, _ in spots])
+        # Half of the body: the paper goes down to the keel, and the two halves stand open a little
+        spots = [(s * (fold(v) * (1 - d) + 0.004 * d + 0.016 * math.sin(pi * d) * v), along(v) + 0.07 * d * v, -KEEL * d * (0.04 + 0.96 * v)) for v in VS for d in (0, 0.5, 1)]
+        skin(spots, 3, s, [flat_uv(s * (0.03 - z), y) for _, y, z in spots], 0.004)
+        # The tip of the wing, folded up
+        spots = []
+        for v in (0.7, 0.85, 1):
+            x, y, z = wing(1, v)
+            high = 0.2 * (v - 0.68) / 0.32
+            spots += [(x, y, z), (x + s * high * 0.18, y - high * 0.12, z + high)]
+        skin(spots, 2, -s, [flat_uv(s * (abs(x) - 0.05 - (z - 0.13) * 0.8), y) for x, y, z in spots])
+
+
+def paper(name, ground, seed, squared, stripe=None):
+    """Paper from an exercise book, as large as a door, with somebody's sums on it."""
+    p = Sheet(1.7, 1.95, 180, ground, seed)
+    p.lay(np.clip(p.grain * 0.5 - 0.1, 0, 0.35), "#d8cdb4")
+    every = 0.075 if squared else 0.088
+    for i in range(1, int(1.95 / every) + 1):
+        p.line([(0, i * every), (1.7, i * every)], "#86a9cb", 0.0085)
+    if squared:
+        for i in range(1, int(1.7 / every) + 1):
+            p.line([(i * every, 0), (i * every, 1.95)], "#86a9cb", 0.0085)
+    else:
+        p.line([(1.12, 0), (1.12, 1.95)], "#cf7f78", 0.01)
+    for text, x, y in (("3x + 5 = 26", 0.2, 0.42), ("x = 7", 0.34, 0.24), ("a2 + b2 = c2", 0.96, 0.33)) if not squared else (("7 + 8 = 15", 0.28, 0.4), ("12 x 12 = 144", 0.94, 0.24)):
+        p.write(text, x, y, 0.1, "#3e4c78", 0.013)
+    if stripe:
+        for x in (-0.01, 1.7 - 0.27):
+            p.area(x, 0, 0.28, 1.95, stripe, 0.06)
+        for x in (0.31, 1.7 - 0.35):
+            p.area(x, 0, 0.04, 1.95, stripe, 0.06)
+    for x in (0.85 - 0.06, 0.85 + 0.06):  # where it was folded
+        p.line([(x, 0), (0.85, 1.93)], "#c9bfa8", 0.008)
+    return p.done(name)
+
+
+big_plane("plane-yellow", paper("paper-yellow", "#f7f1e2", 31, False, "#eda91f"))
+big_plane("plane-blue", paper("paper-blue", "#f7f1e2", 32, True, "#3f8fdc"))
+big_plane("plane-plain", paper("paper-plain", "#f9f4e8", 33, False), True)  # also the ones in the air (planes.ts)
 
 
 def paper_plane(where, paint, band=None):
@@ -646,20 +873,6 @@ for i in range(6):
 ring("dull #5e6462", 0.162, 0.007, at(0.1, 0, 3.2, (0, 0, pi / 2)), 16, 5)
 tube("dull #5e6462", [(0, 0, 3.36), (0.1, 0, 3.36)], 0.008, 5)
 tube("dull #5e6462", [(0, 0, 3.04), (0.1, 0, 3.04)], 0.008, 5)
-
-board = Sheet(1.24, 0.44, 330, "#47676a", 2)
-board.lay(np.clip(board.grain * 1.6 - 1.05, 0, 1), "#7f9291")
-board.write("Paper planes", 0.08, 0.17, 0.176, "#efe6d2", 0.024, 0.12)
-board.line([(0.1, 0.055), (0.45, 0.066), (0.95, 0.052)], "#d9a441", 0.012, 0.25)
-board.line([(1.0, 0.045), (1.17, 0.095), (1.02, 0.09), (1.0, 0.045), (1.17, 0.095)], "#efe6d2", 0.012)
-prop = "plane-sign"
-box(GREY, (0.08, 0.06, 1.5), at(-0.36, 0.045, 0.75, (0, -0.015, 0)))
-box(GREY, (0.08, 0.06, 1.46), at(0.38, 0.045, 0.73, (0, 0.02, 0)))
-board = board.done("plane-sign")
-for side in (0, pi):  # to be read from the yard and from the school
-    q = at(0, 0.045, 0) @ at(turn=(0, 0, side)) @ at(0, -0.045, 1.18, (0, 0.035, 0))
-    box("wood #47676a", (1.26, 0.028, 0.46), q, 0.006)
-    show(board, 1.24, 0.44, q @ at(0, -0.0155, 0, UPRIGHT))
 
 papers = Sheet(1.16, 0.72, 560, "#8a6a47", 3)
 papers.lay(np.clip(papers.grain * 1.4 - 0.9, 0, 1), "#a98c63")

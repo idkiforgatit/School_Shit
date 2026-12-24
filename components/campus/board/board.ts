@@ -2,6 +2,7 @@
 import * as T from "three";
 import { block, box, COLOR, drawn, group, merge, rod, seeded, type Vec3 } from "../kit";
 import { HOUSE } from "../plan";
+import { spoken, t } from "../say";
 import type { Stage, View } from "../stage";
 import { bounds, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, MARKS, newId, read, rub, SHEET, shift, straight, type Wide, widthOf } from "./items";
 
@@ -143,8 +144,9 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
     if (!items.length) {
       g.fillStyle = INKS.Blue;
       g.font = `600 130px ${font}`;
+      g.direction = spoken() === "he" ? "rtl" : "ltr";
       g.textAlign = "center";
-      g.fillText("draw on me!", SHEET.w / 2, SHEET.h / 2 + 40);
+      g.fillText(t("draw on me!"), SHEET.w / 2, SHEET.h / 2 + 40);
     }
     // ponytail: draws everything again on each move; keep the finished part in a second canvas if a full board lags
     for (const item of items) draw(item);
@@ -172,6 +174,14 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
       g.restore();
     }
     texture.needsUpdate = true;
+  }
+
+  /** Writes its own words again, in the language that is on. Hebrew letters come when they are first needed. */
+  function say() {
+    const face = `600 100px ${font}`;
+    const text = t("draw on me!") + items.map((item) => item.text ?? "").join("");
+    if (!document.fonts.check(face, text)) void document.fonts.load(face, text).then(redraw, () => {});
+    redraw();
   }
 
   /* ---------- what is on it ---------- */
@@ -275,10 +285,12 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   };
 
   const board = {
+    say,
     /** Hears about every change; the last one who asks. Returns how to stop. */
     watch(listener: (state: BoardState) => void) {
       tell = listener;
       listener(state);
+      say();
       return () => {
         if (tell === listener) tell = () => {};
       };
@@ -470,7 +482,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
       set({ picked: undefined });
     },
   };
-  redraw();
+  say();
   return board;
 }
 

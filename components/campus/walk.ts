@@ -40,6 +40,13 @@ export function walk(from: Spot2, dx: number, dz: number, solids: Solid[], radiu
   return { x: from.x, z: from.z };
 }
 
+/** Walks `far` metres one way in small steps: no wall is thin enough to get through like that. */
+export function stroll(from: Spot2, turn: number, far: number, solids: Solid[]): Spot2 {
+  let at = from;
+  for (let gone = 0; gone < far; gone += 0.2) at = walk(at, Math.sin(turn) * Math.min(0.2, far - gone), Math.cos(turn) * Math.min(0.2, far - gone), solids);
+  return at;
+}
+
 /** The four walls round a floor of `width` by `depth` metres centred on 0, 0. */
 export function outside(width: number, depth: number): Solid[] {
   const [x, z, far] = [width / 2, depth / 2, 5];
@@ -52,6 +59,7 @@ export function outside(width: number, depth: number): Solid[] {
 }
 
 const CELL = 0.25; // metres between the spots a route is made of
+const MOST = 40_000; // cells to look at: the whole school and its yard are 28,000. Past the walls there is no end to them
 const known = new WeakMap<Solid[], Map<number, boolean>>(); // which cells are free, worked out once per set of solids
 
 /**
@@ -85,19 +93,26 @@ export function route(from: Spot2, to: Spot2, solids: Solid[], clearance = 0.3):
   const end = nearest(to);
   if (!start || !end) return;
 
-  // Spread out from the end in steps of 2, or 3 on the diagonal, until the start is reached
+  // Spread out from the end in steps of 2, or 3 on the diagonal, until the start is reached: first where the whole way would be shortest
   const next = new Map<number, [number, number] | null>();
-  const rings: [i: number, k: number, back: [number, number] | null][][] = [[[...end, null]]];
+  const left = (i: number, k: number) => {
+    const [a, b] = [Math.abs(i - start[0]), Math.abs(k - start[1])];
+    return Math.max(a, b) + a + b;
+  };
+  const rings: [i: number, k: number, back: [number, number] | null, cost: number][][] = [];
   const goal = id(...start);
-  for (let cost = 0, empty = 0; empty < 4 && !next.has(goal); cost++) {
-    empty = rings[cost]?.length ? 0 : empty + 1;
-    for (const [i, k, back] of rings[cost] ?? []) {
+  const first = left(...end);
+  rings[first] = [[...end, null, 0]];
+  for (let whole = first, empty = 0; empty < 7 && !next.has(goal) && next.size < MOST; whole++) {
+    empty = rings[whole]?.length ? 0 : empty + 1;
+    for (const [i, k, back, cost] of rings[whole] ?? []) {
       if (next.has(id(i, k))) continue;
       next.set(id(i, k), back);
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         if (next.has(id(i + a, k + b)) || !free(i + a, k + b)) continue;
         if (a && b && !(free(i + a, k) && free(i, k + b))) continue; // no cutting corners
-        (rings[cost + (a && b ? 3 : 2)] ??= []).push([i + a, k + b, [i, k]]);
+        const far = cost + (a && b ? 3 : 2);
+        (rings[far + left(i + a, k + b)] ??= []).push([i + a, k + b, [i, k], far]);
       }
     }
   }

@@ -15,6 +15,7 @@ near = lambda k: rnd.uniform(-k, k)
 OLD, OAK, TAR = "boards #a07a55 uv", "boards #b58d63 uv", "boards #6d5644 uv"
 IRON, RUST, STEEL, BRASS = "dull #4a4340", "stone #6d4632", "metal #b9b4ab", "metal #b98f47"
 RED, WHITE = "chipped #b03a2c", "chipped #e6dcc6"
+WORN = "chipped #a8402e"
 BOARD = 78 / 512 * 1.1  # how wide one of the boards in the picture is
 
 
@@ -175,9 +176,30 @@ def lantern():
         box((0.04, 0.05, 0.05), (0, -0.01, -0.1), IRON, 0.008)
 
 
+def painted(half_x, half_y, side):
+    """A plate of sheet iron over the boards, in the colour of who rides in it: tunnel.ts paints what is WORN. It leans as they do."""
+    low, high, thick = FLOOR + 0.09, RIM - 0.07, 0.012
+    for s in (-1, 1):
+        rows = []
+        for z in (low, (low + high) / 2, high):
+            out = (wide if side else long)(z) + 0.02
+            half = (half_y if side else half_x) + 0.1 * (z - low)
+            line = [(-half, 0), (-half * 0.4, 0.006), (half * 0.35, 0.004), (half, 0)]
+            rows.append([(s * (out + d + e), u, z) if side else (u, s * (out + d + e), z) for e in (0, thick) for u, d in (line if e else line[::-1])])
+        loft(rows, WORN)
+        for z in (low + 0.045, high - 0.045):
+            out = (wide if side else long)(z) + 0.022 + thick
+            half = (half_y if side else half_x) - 0.03
+            for k in range(5 if side else 3):
+                u = -half + k * half * 2 / (4 if side else 2)
+                rivets([(s * out, u, z) if side else (u, s * out, z)], IRON, 0.013, (0, 90 * s, 0) if side else (-90 * s, 0, 0))
+
+
 with prop("cart"):
     bounds(0.7, 1.1, 0, 1.3)
     body()
+    painted(0, 0.64, True)
+    painted(0.38, 0, False)
     # A bench across it with a cushion, a lever for the brake, a bar to hold on to
     plank(1.0, 0.3, 0.04, (0, -0.3, 0.9 - 0.045), paint=OAK)
     loft([[(x, y - 0.3, z) for x, y in corners(0.86 - 2 * e, 0.3 - 2 * e, 0.05)] for e, z in ((0.012, 0.878), (0, 0.892), (0, 0.915), (0.02, 0.933), (0.07, 0.94))], "leather #8c3b2c")
@@ -186,8 +208,23 @@ with prop("cart"):
         rod(0.02, 0.15, (0.043, -0.125, 1.24), "wood #7a4a2c", (18, 6, 0), 0.023, 8, 0.004)
         box((0.02, 0.22, 0.05), (0.0, 0.0, 0.44), IRON, 0.006)
     pipe([(-0.36, 0.62, RIM - 0.06), (-0.36, 0.6, RIM + 0.1), (0.36, 0.6, RIM + 0.1), (0.36, 0.62, RIM - 0.06)], 0.014, STEEL, 6, bend=0.06)
-    with moved((0, 0.93, RIM + 0.06)):
+    for s in (-1, 1):
+        rod(0.021, 0.16, (s * 0.24 - 0.08, 0.6, RIM + 0.1), "leather #2f2622", (0, 90, 0), sides=8)
+    # The headlamp: a large one, on an iron of its own, with a guard of wire and a hood
+    with moved((0, 0.95, RIM + 0.09), size=1.42):
         lantern()
+        for k in (-0.045, 0, 0.045):
+            pipe([(k, 0.09, -math.sqrt(0.1**2 - k * k)), (k, 0.112, 0), (k, 0.09, math.sqrt(0.1**2 - k * k))], 0.0035, IRON, 4, bend=0.03)
+        sweep([(0.118 * math.sin(a), 0.0, 0.118 * math.cos(a)) for a in (math.radians(-80 + 20 * k) for k in range(9))], [(0.0, 0.03), (0.01, 0.105), (0.014, 0.105), (0.004, 0.03)], BRASS, up=(0, 1, 0))
+    box((0.09, 0.16, 0.12), (0, 0.9, RIM - 0.02), IRON, 0.01)
+    # A bell on a bracket, with a cord
+    pipe([(-0.46, 0.74, RIM), (-0.47, 0.76, RIM + 0.26), (-0.4, 0.78, RIM + 0.31), (-0.33, 0.78, RIM + 0.29)], 0.011, IRON, 6, bend=0.05)
+    lathe([(0.075, 0), (0.07, 0.012), (0.05, 0.045), (0.043, 0.085), (0.022, 0.105), (0.0, 0.108)], (-0.33, 0.78, RIM + 0.17), BRASS, 14)
+    ball(0.017, (-0.33, 0.78, RIM + 0.165), IRON, sides=6, rows=4)
+    pipe([(-0.33, 0.78, RIM + 0.16), (-0.325, 0.72, RIM + 0.08), (-0.33, 0.62, RIM + 0.02)], 0.005, "leather #8c3b2c", 4)
+    # Irons that hold the plates with the number, in front and at the back (tunnel.ts hangs them)
+    for s in (-1, 1):
+        box((0.36, 0.018, 0.27), (0, s * (long(0.8) + 0.05), 0.8), IRON, 0.006, (-LEAN_Y * s, 0, 0))
 
 with prop("cart-wreck"):
     bounds(0.7, 1.1, 0, 1.2)
@@ -404,3 +441,209 @@ def horseshoe(side):
 
 cliff("rock_face_01", "rock-left", horseshoe(-1), 1.0, True)
 cliff("rock_face_02", "rock-right", horseshoe(1), 1.6, True)
+
+
+# ---------- where the bridge is gone: ahead, into the gap, is +y here ----------
+
+YELLOW, BLACK = "chipped #c99a2b", "chipped #26231f"
+
+
+def splinters(wide, thick, reach, at, turn=(0, 0, 0), paint=OLD, teeth=5):
+    """Where a beam along +y broke: long wedges that end in points. `at` is the middle of what is left of it."""
+    edges = [-0.5] + sorted(near(0.42) for _ in range(teeth - 1)) + [0.5]
+    with moved(at, turn):
+        for a, b in zip(edges, edges[1:]):
+            long, low = reach * rnd.uniform(0.25, 1.0), rnd.uniform(-0.5, 0.2)
+            x0, x1, z0, z1 = a * wide, b * wide, -thick / 2, thick / 2
+            tip = ((x0 + x1) / 2 + near(0.02), long, low * thick)
+            points = [(x0, -0.25, z0), (x1, -0.25, z0), (x1, -0.25, z1), (x0, -0.25, z1), (x0, long * 0.35, z0 * 0.9), (x1, long * 0.3, z0 * 0.9), (x1, long * 0.45, z1 * 0.8), (x0, long * 0.3, z1), tip]
+            faces = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 8), (5, 6, 8), (6, 7, 8), (7, 4, 8)]
+            row, shift = rnd.randrange(5), rnd.random()
+            uv = [[(points[i][1] + shift, 1 - ((60 + 78 * row) / 512 * 1.1 + (points[i][0] + points[i][2]) * 0.5)) for i in f] for f in faces]
+            put(points, faces, paint, uv)
+
+
+def bent_rail(x, line):
+    """A rail along +y whose end is torn: `line` is where it goes from there, as sideways, ahead and up."""
+    outline = [(-0.052, -0.13), (0.052, -0.13), (0.052, -0.112), (0.012, -0.095), (0.012, -0.04), (0.034, -0.028), (0.032, 0.0), (-0.032, 0.0), (-0.034, -0.028), (-0.012, -0.04), (-0.012, -0.095), (-0.052, -0.112)]
+    points = [Vector((x, -0.12, 0)), Vector((x, 0.02, 0))] + [Vector((x + a, b, c)) for a, b, c in line]
+    smooth = []
+    for i in range(len(points) - 1):
+        p = [points[max(0, i - 1)], points[i], points[i + 1], points[min(len(points) - 1, i + 2)]]
+        for t in (0, 0.33, 0.67):
+            smooth.append(0.5 * ((2 * p[1]) + (p[2] - p[0]) * t + (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3]) * t * t + (3 * p[1] - p[0] - 3 * p[2] + p[3]) * t**3))
+    sweep(smooth + [points[-1]], outline, "dull #6b5444")
+
+
+with prop("torn"):
+    bounds(4, 2.6, -3, 1.2)
+    ways = [
+        [(0.02, 0.4, 0.05), (0.1, 0.85, 0.3), (0.28, 1.2, 0.72)], [(0.0, 0.5, -0.03), (-0.06, 1.1, -0.28), (-0.1, 1.5, -0.85)],
+        [(0.0, 0.3, 0.02), (-0.05, 0.7, 0.12), (-0.22, 1.05, 0.2)], [(0.02, 0.6, 0.0), (0.05, 1.3, -0.12), (0.2, 2.0, -0.5)],
+        [(0.0, 0.4, -0.04), (0.02, 0.75, -0.25), (0.0, 0.95, -0.7)], [(0.0, 0.45, 0.08), (0.06, 0.8, 0.38), (0.02, 0.95, 0.86)],
+    ]
+    for i, line in enumerate(ways):
+        bent_rail((i // 2 - 1) * 2.2 + (-0.45 if i % 2 == 0 else 0.45), line)
+    for lane in (-2.2, 0, 2.2):
+        # Sleepers that hang on by a nail, and what is left of others
+        for k in range(2):
+            y, low = 0.28 + k * 0.5 + near(0.08), -0.24 - k * 0.12 - rnd.random() * 0.1
+            with moved((lane + near(0.25), y, low), (near(24), near(20), near(26))):
+                side = rnd.choice((-1, 1))
+                box((0.8, 0.22, 0.12), (side * 0.3, 0, 0), "boards #5a4636", 0.012)
+                splinters(0.22, 0.12, 0.5, (side * -0.05, 0, 0), (0, 0, 90 * side), "boards #8f7354 uv", 4)
+        for s in (-0.55, 0.5):
+            splinters(0.26, 0.1, 0.7, (lane + s + near(0.1), -0.05, -0.2), (near(8), near(10), near(10)), "boards #8f7354 uv", 4)
+    for x in (-3, -1.1, 1.1, 3):
+        splinters(0.26, 0.36, 1.3, (x, 0, -0.45), (near(4) - 5, 0, near(6)), "boards #7d6248 uv", 6)
+    # A plank that swings from its last nail
+    plank(1.9, 0.2, 0.05, (2.6, 0.75, -1.1), (62, 12, 80), OLD, 0.012)
+    plank(1.5, 0.2, 0.05, (-3.1, 0.5, -0.8), (48, -20, 96), OLD, 0.012)
+
+
+def stripes(w, h, at, turn=(0, 0, 0), wide=0.2):
+    """A board with slanting stripes, facing -y, worn by the years."""
+    with moved(at, turn):
+        box((w + 0.01, 0.028, h + 0.01), (0, 0.016, 0), "boards #8a6a48", 0.004)
+        x, k = -w / 2 - h, 0
+        while x < w / 2:
+            clip = lambda v: max(-w / 2, min(w / 2, v))
+            points = [(clip(x), 0, -h / 2), (clip(x + wide), 0, -h / 2), (clip(x + wide + h), 0, h / 2), (clip(x + h), 0, h / 2)]
+            if points[1][0] > points[0][0] or points[2][0] > points[3][0]:
+                put(points, [(0, 1, 2, 3)], BLACK if k % 2 else YELLOW)
+            x, k = x + wide, k + 1
+
+
+with prop("warning"):
+    # Beside the tracks, on a post, with a red lamp on top (lamp-red)
+    bounds(0.5, 0.3, 0, 1.9)
+    plank(1.8, 0.1, 0.09, (0, 0.06, 0.9), (0, 90, 0), OLD, 0.006)
+    stripes(0.78, 0.2, (0, -0.01, 1.42), (0, 5, 0))
+    stripes(0.78, 0.2, (0, -0.01, 1.12), (0, -4, 0))
+    rivets([(0, -0.025, 1.42), (0, -0.025, 1.12)], IRON, 0.018, (90, 0, 0))
+
+with prop("gantry"):
+    # Over all three tracks. Words go on the board, above the beam
+    bounds(3.6, 0.4, -0.4, 4)
+    for s in (-1, 1):
+        post(3.6, 0.1, (s * 3.14, 0, -0.35), (0, near(1), 0), OLD)
+        post(0.95, 0.06, (s * 3.08, 0, 2.45), (0, -s * 45, 0), OLD, 6)
+        box((0.26, 0.24, 0.02), (s * 3.12, 0, 3.05), IRON, 0.006)
+    post(6.7, 0.1, (-3.35, 0, 3.2), (0, 90, 0), OLD)
+    for x in (-1.15, 1.15):
+        plank(0.75, 0.09, 0.05, (x, 0.06, 3.55), (0, 90, 0), OLD, 0.004)
+    for z in (3.42, 3.6, 3.78):
+        plank(2.75, 0.17, 0.035, (near(0.03), 0.01, z), (90, near(0.6), 0), OAK, 0.005)
+    stripes(1.1, 0.16, (-2.05, -0.1, 3.2), (0, 0, 0), 0.16)
+    stripes(1.1, 0.16, (2.05, -0.1, 3.2), (0, 0, 0), 0.16)
+
+
+# ---------- a train of ore: comes along -y here, its front at y = 0 ----------
+
+GREENISH, ORE = "chipped #4d6a52", "stone #4e3a30"
+
+
+def wheel_set(y, r=0.2):
+    rod(0.03, 0.9, (-0.45, y, r), IRON, (0, 90, 0), sides=6)
+    for s in (-1, 1):
+        lathe([(0.0, -0.05), (r + 0.035, -0.05), (r + 0.035, -0.028), (r, -0.02), (r, 0.045), (r * 0.8, 0.045), (r * 0.72, 0.01), (0.06, 0.015), (0.05, 0.06), (0, 0.062)], (s * 0.45, y, r), RUST, 14, (0, 90 * s, 0))
+
+
+with prop("loco"):
+    bounds(0.9, 3.5, 0, 2.2)
+    for y in (0.85, 2.35):
+        wheel_set(y)
+        for s in (-1, 1):
+            box((0.12, 0.34, 0.2), (s * 0.6, y, 0.3), IRON, 0.02)
+            for k in range(5):
+                box((0.07, 0.62 - k * 0.09, 0.016), (s * 0.63, y, 0.44 + k * 0.02), RUST, 0)
+    # The frame of thick plate, with a buffer beam in front
+    for s in (-1, 1):
+        box((0.05, 3.0, 0.34), (s * 0.64, 1.6, 0.52), "dull #4b443d", 0.01)
+        rivets([(s * 0.665, 0.25 + k * 0.3, 0.64) for k in range(10)], IRON, 0.016, (0, 90 * s, 0))
+    box((1.36, 0.12, 0.46), (0, 0.06, 0.5), "dull #4b443d", 0.02)
+    stripes(1.34, 0.2, (0, -0.02, 0.6), (0, 0, 0), 0.17)
+    for s in (-1, 1):
+        lathe([(0.05, 0), (0.05, 0.1), (0.13, 0.12), (0.135, 0.14), (0.1, 0.16), (0, 0.165)], (s * 0.42, 0.0, 0.42), IRON, 14, (90, 0, 0))
+    pipe([(0, 0.0, 0.36), (0, -0.12, 0.36), (0, -0.17, 0.3), (0, -0.12, 0.24)], 0.025, IRON, 6)
+    # The hood, round at its top, with a grille in front and slits at the sides
+    side = [(-0.56, 0.66), (-0.56, 1.22), (-0.5, 1.36), (-0.36, 1.43), (0.36, 1.43), (0.5, 1.36), (0.56, 1.22), (0.56, 0.66)]
+    loft([[(x * k, y, 0.66 + (z - 0.66) * (0.5 + 0.5 * k)) for x, z in side] for y, k in ((0.16, 0.94), (0.2, 1.0), (1.95, 1.0))], GREENISH)
+    for k in range(6):
+        box((0.62, 0.03, 0.03), (0, 0.15, 0.74 + k * 0.062), "dull #2c2a28", 0, (30, 0, 0))
+    for s in (-1, 1):
+        for k in range(8):
+            box((0.02, 0.1, 0.36), (s * 0.565, 0.5 + k * 0.16, 0.98), "dull #38463b", 0, (0, 0, s * 24))
+        rivets([(s * 0.562, 0.3 + k * 0.32, 1.24) for k in range(6)], GREENISH, 0.013, (0, 90 * s, 0))
+        pipe([(s * 0.6, 0.35, 1.1), (s * 0.64, 0.37, 1.32), (s * 0.64, 1.8, 1.32), (s * 0.6, 1.82, 1.1)], 0.014, IRON, 6, bend=0.05)
+        # The lamps
+        lathe([(0.03, -0.16), (0.1, -0.13), (0.165, -0.04), (0.17, 0.03), (0.195, 0.045), (0.195, 0.07), (0.17, 0.075), (0.15, 0.03), (0, -0.02)], (s * 0.31, 0.12, 1.24), BRASS, 18, (90, 0, 0))
+    lathe([(0.05, 0), (0.05, 0.16), (0.075, 0.18), (0.075, 0.22), (0, 0.23)], (0.2, 0.7, 1.42), IRON, 10)
+    lathe([(0.02, 0), (0.055, 0.02), (0.075, 0.08), (0.1, 0.1), (0.095, 0.105), (0, 0.09)], (-0.12, 0.42, 1.44), BRASS, 12)
+    # The cab: an open roof on four irons, a seat and a wheel
+    box((1.24, 0.05, 0.75), (0, 1.98, 1.0), GREENISH, 0.012)
+    box((1.24, 0.05, 1.1), (0, 3.08, 1.15), GREENISH, 0.012)
+    for s in (-1, 1):
+        box((0.045, 1.1, 0.5), (s * 0.6, 2.53, 0.9), GREENISH, 0.01)
+        for y in (2.0, 3.06):
+            rod(0.024, 0.95, (s * 0.58, y, 1.05), IRON, sides=6)
+    loft([[(x, y, 1.98 + 0.07 * math.cos(x / 0.72 * 1.4) + dz) for x, dz in ((-0.72, 0), (-0.4, 0), (0, 0), (0.4, 0), (0.72, 0), (0.72, 0.03), (0.4, 0.03), (0, 0.03), (-0.4, 0.03), (-0.72, 0.03))] for y in (1.78, 3.2)], "dull #6b4a3a")
+    box((0.9, 0.4, 0.1), (0, 2.75, 0.95), "leather #3b2c26", 0.02)
+
+with prop("wagon"):
+    bounds(0.9, 1.35, 0, 1.9)
+    for y in (-0.62, 0.62):
+        wheel_set(y)
+        box((1.0, 0.1, 0.12), (0, y, 0.44), IRON, 0.012)
+    for x in (-0.3, 0.3):
+        box((0.09, 2.5, 0.14), (x, 0, 0.42), "dull #4b443d", 0.012)
+    for s in (-1, 1):
+        lathe([(0.03, 0), (0.03, 0.08), (0.1, 0.1), (0.1, 0.12), (0, 0.13)], (0, s * 1.22, 0.42), IRON, 10, (-90 * s, 0, 0))
+    # A tub of sheet iron with a rim, dented
+    line = [(-0.66, 1.34), (-0.66, 0.95), (-0.34, 0.54), (0.34, 0.54), (0.66, 0.95), (0.66, 1.34)]
+    ring_at = lambda y, k: [(x * k + near(0.012), y, 0.94 + (z - 0.94) * k + near(0.01)) for x, z in line]
+    tubs = [ring_at(y, 1) for y in (-1.08, -0.4, 0.4, 1.08)]
+    loft(tubs, "dull #7a4e38")
+    for y in (-0.72, 0, 0.72):
+        sweep([(x * 1.015, y, 0.94 + (z - 0.94) * 1.015) for x, z in line], [(0.03, 0.0), (0.03, 0.02), (-0.03, 0.02), (-0.03, 0.0)], "dull #5a3b2c", up=(0, 1, 0))
+    for s in (-1, 1):
+        pipe([(s * 0.67, -1.1, 1.34), (s * 0.67, 1.1, 1.34)], 0.024, RUST, 6)
+        pipe([(-0.67, s * 1.1, 1.34), (0.67, s * 1.1, 1.34)], 0.024, RUST, 6)
+    # The ore, heaped
+    heap = lambda x, y: 1.32 + 0.3 * max(0, 1 - (x / 0.72) ** 2) * max(0, 1 - (y / 1.15) ** 2)
+    n, m = 6, 9
+    points = [(x, y, heap(x, y) + near(0.05) * (0 < i < n and 0 < k < m)) for i in range(n + 1) for k in range(m + 1) for x, y in [((i / n - 0.5) * 1.26, (k / m - 0.5) * 2.1)]]
+    put(points, [(i * (m + 1) + k, (i + 1) * (m + 1) + k, (i + 1) * (m + 1) + k + 1, i * (m + 1) + k + 1) for i in range(n) for k in range(m)], ORE)
+    for k in range(20):
+        x, y, r = near(0.5), near(0.92), rnd.uniform(0.07, 0.17)
+        bumps = [near(0.4) for _ in range(6)]
+        ball(r, (x, y, heap(x, y) + r * 0.25), rnd.choice((ORE, "stone #6b4a38", "stone #3a3230", "stone #7d5a3c")), (1.2, 1, 0.8), 6, 3, lambda p: p * (1 + bumps[int((p.x + p.y * 2 + p.z * 3 + 6) * 1.7) % 6]), (near(90), near(90), near(90)))
+
+
+# ---------- an iron trestle, 6 m of it, for the cave with the river of lava: its deck is at 0 ----------
+
+GIRDER = "dull #5d4a40"
+
+
+def girder(a, b, w, h, paint=GIRDER, up=(0, 0, 1)):
+    """An I of iron from point to point."""
+    t = 0.022
+    sweep([a, b], [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, -h / 2 + t), (t / 2, -h / 2 + t), (t / 2, h / 2 - t), (w / 2, h / 2 - t), (w / 2, h / 2), (-w / 2, h / 2), (-w / 2, h / 2 - t), (-t / 2, h / 2 - t), (-t / 2, -h / 2 + t), (-w / 2, -h / 2 + t)], paint, up=up)
+
+
+with prop("trestle"):
+    bounds(4.4, 0.6, -10, 0)
+    girder((-3.7, 0, -0.17), (3.7, 0, -0.17), 0.24, 0.34)
+    legs = lambda s, z: s * (2.7 + -z * 0.13)
+    for s in (-1, 1):
+        girder((legs(s, 0), 0, -0.3), (legs(s, -9.6), 0, -9.6), 0.3, 0.26, up=(0, 1, 0))
+        for z in (-2.9, -5.9):
+            box((0.42, 0.05, 0.5), (legs(s, z), -0.16, z), GIRDER, 0.006)
+            rivets([(legs(s, z) + a, -0.19, z + b) for a in (-0.14, 0.14) for b in (-0.17, 0, 0.17)], IRON, 0.02, (90, 0, 0))
+        box((0.5, 0.05, 0.5), (legs(s, -0.6), -0.16, -0.55), GIRDER, 0.006)
+        rivets([(legs(s, -0.6) + a, -0.19, -0.55 + b) for a in (-0.17, 0.17) for b in (-0.17, 0.17)], IRON, 0.02, (90, 0, 0))
+    for z in (-2.9, -5.9):
+        girder((legs(-1, z), 0, z), (legs(1, z), 0, z), 0.16, 0.18)
+    for top, foot in ((-0.5, -2.9), (-2.9, -5.9), (-5.9, -9.4)):
+        for s in (-1, 1):
+            rod(0.026, math.dist((legs(-s, top), top), (legs(s, foot), foot)), (legs(-s, top), s * 0.05, top), RUST, (0, 180 - math.degrees(math.atan2(legs(s, foot) - legs(-s, top), top - foot)), 0), sides=6)

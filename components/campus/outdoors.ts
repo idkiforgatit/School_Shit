@@ -135,6 +135,7 @@ export function createSky(stage: Stage, paints: Paints) {
   light.shadow.radius = 2.2;
   Object.assign(light.shadow.camera, { left: -REACH / 2, right: REACH / 2, top: REACH / 2, bottom: -REACH / 2, near: 1, far: 90 });
   light.shadow.normalBias = 0.03;
+  light.shadow.autoUpdate = !stage.light; // phones draw it every other frame, see tick()
   // What stands still casts its shadow into this one, which is only drawn when the sun has moved. It has no light of its own: see light.ts
   const wide = new T.DirectionalLight("#ffffff", 0);
   wide.castShadow = true;
@@ -149,6 +150,7 @@ export function createSky(stage: Stage, paints: Paints) {
   const blind = new T.Camera(); // sees nothing but that light
   blind.layers.set(1);
   let moved = true;
+  let odd = false;
   /** Meshes with `userData.still` cast no other shadow than this. */
   function castWide() {
     room.userData.onlySeen();
@@ -175,6 +177,9 @@ export function createSky(stage: Stage, paints: Paints) {
   const [b, c] = [new T.Color(), new T.Color()];
 
   return {
+    /** The sun or the moon, and which way it is. */
+    shine: light,
+    toLight,
     /** How dark it is outside, 0 to 1. */
     dark: 0,
     /** The colour of the light that comes in through a window. */
@@ -231,6 +236,7 @@ export function createSky(stage: Stage, paints: Paints) {
     },
     /** Call once the camera has moved. */
     tick(seconds: number, you: Spot2) {
+      if (stage.light && (odd = !odd)) light.shadow.needsUpdate = true;
       if (moved) castWide();
       moved = false;
       room.userData.onlySeen(camera);

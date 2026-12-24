@@ -17,7 +17,8 @@ export const dayOf = (date: Date) => Math.floor((date.getTime() - date.getTimezo
 /** Half-written cards never come up. */
 export const isDue = (card: Card, day: number) => card.due <= day && card.front.trim() !== "" && card.back.trim() !== "";
 
-export function answer(card: Card, right: boolean, day: number): Card {
+/** Also for a unit of a course, or a mistake (../learn.ts). */
+export function answer<C extends Pick<Card, "box" | "due">>(card: C, right: boolean, day: number): C {
   const box = right ? Math.min(card.box + 1, DAYS_AWAY.length) : 1;
   return { ...card, box, due: day + DAYS_AWAY[box - 1] };
 }

@@ -1,6 +1,7 @@
 import { RiAddLine, RiFocus3Line, RiSubtractLine } from "@remixicon/react";
 import { type PointerEvent, useRef, useState } from "react";
 import { cx } from "@/utils/cx";
+import { t } from "../say";
 import { Field, QuietButton, useSize } from "./parts";
 import { useSaved } from "./saved";
 import { work, write } from "./sums";
@@ -57,8 +58,13 @@ export function Graphs() {
         continue;
       }
       const py = h / 2 - (y - view.y) * view.zoom;
-      // tan jumps from the very top to the very bottom. That is not a line.
-      const jump = before === undefined || (Math.abs(py - before) > h && py < 0 !== before < 0);
+      // tan jumps from the top to the bottom. That is not a line: halfway it is somewhere else altogether.
+      let jump = before === undefined;
+      if (before !== undefined && Math.abs(py - before) > 20) {
+        const middle = at(formula, view.x + (px - 0.75 - w / 2) / view.zoom);
+        const half = middle === undefined ? NaN : h / 2 - (middle - view.y) * view.zoom;
+        jump = !(half >= Math.min(py, before) - 2 && half <= Math.max(py, before) + 2);
+      }
       d += `${jump ? "M" : "L"}${px} ${Math.max(-9999, Math.min(py, 9999)).toFixed(1)}`;
       before = py;
     }
@@ -103,23 +109,24 @@ export function Graphs() {
       <div className="flex shrink-0 flex-col gap-2 p-3 pt-0 @2xl:w-60">
         {LINES.map(({ dot, hint }, i) => (
           <div key={hint} className="flex flex-col">
-            <div className="flex items-center gap-2">
+            <div dir="ltr" className="flex items-center gap-2">
               <span className={cx("size-3 shrink-0 rounded-full", dot)} aria-hidden />
               <span className="font-display text-headline-medium whitespace-nowrap text-text-secondary">y =</span>
-              <Field aria-label={`Line ${i + 1}, y =`} placeholder={hint} autoComplete="off" spellCheck="false" maxLength={80} className="min-w-0 flex-1" value={formulas[i]} onChange={(to) => change((all) => all.with(i, to))} />
+              <Field inputDir="ltr" inputClassName="text-left" aria-label={t`Line ${i + 1}, y =`} placeholder={hint} autoComplete="off" spellCheck="false" maxLength={80} className="min-w-0 flex-1" value={formulas[i]} onChange={(to) => change((all) => all.with(i, to))} />
             </div>
-            {lines[i].problem ? <p className="ps-14 pt-1 text-body-regular text-text-error-primary">{lines[i].problem}</p> : null}
+            {lines[i].problem ? <p role="status" className="ps-14 pt-1 text-body-regular text-text-error-primary">{lines[i].problem}</p> : null}
           </div>
         ))}
-        <p className="hidden text-body-regular text-text-secondary @2xl:block">Drag to move, scroll to zoom. sin, cos and tan are in radians.</p>
+        <p className="hidden text-body-regular text-text-secondary @2xl:block">{t("Drag to move, scroll to zoom. sin, cos and tan are in radians.")}</p>
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden border-t border-separator-border @2xl:border-s">
         <div
           ref={paper}
+          dir="ltr"
           data-focus-first
           tabIndex={0}
           role="application"
-          aria-label="Graph. Move with the arrow keys, zoom with plus and minus."
+          aria-label={t("Graph. Move with the arrow keys, zoom with plus and minus.")}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -152,7 +159,7 @@ export function Graphs() {
           </svg>
         </div>
         {over === undefined ? null : (
-          <dl className="pointer-events-none absolute start-2 top-2 rounded-2xl bg-background-primary-default px-3 py-2 text-body-medium text-text-primary tabular-nums shadow-sm">
+          <dl dir="ltr" className="pointer-events-none absolute start-2 top-2 rounded-2xl bg-background-primary-default px-3 py-2 text-body-medium text-text-primary tabular-nums shadow-sm">
             <div>x = {write(Number(over.toPrecision(3)))}</div>
             {lines.map(({ d, formula, dot }, i) => {
               const y = d ? at(formula, over) : undefined;
@@ -160,10 +167,10 @@ export function Graphs() {
             })}
           </dl>
         )}
-        <div className="absolute end-2 bottom-2 flex rounded-2xl bg-background-primary-default shadow-sm">
-          <QuietButton icon={RiSubtractLine} label="Zoom out" onClick={() => zoomBy(0.8)} />
-          <QuietButton icon={RiFocus3Line} label="Back to the middle" onClick={() => setView(HOME)} />
-          <QuietButton icon={RiAddLine} label="Zoom in" onClick={() => zoomBy(1.25)} />
+        <div dir="ltr" className="absolute end-2 bottom-2 flex rounded-2xl bg-background-primary-default shadow-sm">
+          <QuietButton icon={RiSubtractLine} label={t("Zoom out")} onClick={() => zoomBy(0.8)} />
+          <QuietButton icon={RiFocus3Line} label={t("Back to the middle")} onClick={() => setView(HOME)} />
+          <QuietButton icon={RiAddLine} label={t("Zoom in")} onClick={() => zoomBy(1.25)} />
         </div>
       </div>
     </div>

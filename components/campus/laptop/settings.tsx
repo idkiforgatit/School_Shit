@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Kbd } from "@/components/base/kbd/kbd";
 import { Radio, RadioGroup } from "@/components/base/radio/radio";
 import { Switch } from "@/components/base/switch/switch";
+import { later, t } from "../say";
 import { TouchButton } from "../ui";
 import { Scroll } from "./parts";
 import { clearSaved, useSaved } from "./saved";
@@ -32,9 +33,9 @@ async function shrink(file: File) {
 }
 
 const TIPS: [keys: string[], what: string][] = [
-  [["Ctrl", "K"], "Search everything, or type a sum"],
-  [["Shift", "←"], "On a title bar: fill half the screen. Dragging to the edge does the same"],
-  [["Shift", "↑"], "On a title bar: fill the whole screen"],
+  [["Ctrl", "K"], later("Search everything, or type a sum")],
+  [["Shift", "←"], later("On a title bar: fill half the screen. Dragging to the edge does the same")],
+  [["Shift", "↑"], later("On a title bar: fill the whole screen")],
 ];
 
 export function Settings() {
@@ -53,7 +54,7 @@ export function Settings() {
       wallpaper.pick("own");
       setProblem("");
     } catch {
-      setProblem("That file isn't a picture this browser can open.");
+      setProblem(t("That file isn't a picture this browser can open."));
     }
   };
 
@@ -62,16 +63,16 @@ export function Settings() {
       <Scroll className="flex flex-col gap-7 p-4 pt-1">
         <section className="flex flex-col gap-3">
           <h3 id="os-wallpaper" className="font-display text-title-3-medium text-text-primary">
-            Wallpaper
+            {t("Wallpaper")}
           </h3>
           <RadioGroup aria-labelledby="os-wallpaper" value={wallpaper.id} onChange={wallpaper.pick} className="grid grid-cols-2 gap-3 @md:grid-cols-3">
-            {[...WALLPAPERS, ...(picture ? [{ id: "own", name: "Your picture" }] : [])].map(({ id, name }) => (
+            {[...WALLPAPERS, ...(picture ? [{ id: "own", name: later("Your picture") }] : [])].map(({ id, name }) => (
               // The round mark sits on the picture's corner
               <Radio key={id} value={id} className="relative *:last:w-full *:aria-hidden:absolute *:aria-hidden:end-2 *:aria-hidden:top-2 *:aria-hidden:z-10">
                 <span className="block aspect-[16/10] overflow-hidden rounded-2xl">
                   <Wallpaper id={id} picture={picture} />
                 </span>
-                <span className="block px-1 py-1.5">{name}</span>
+                <span className="block px-1 py-1.5">{t(name)}</span>
               </Radio>
             ))}
           </RadioGroup>
@@ -80,36 +81,36 @@ export function Settings() {
             e.target.value = ""; // so the same file can be picked again
           }} />
           <TouchButton variant="secondary" leadingIcon={RiImageAddLine} className="self-start" onClick={() => file.current?.click()}>
-            Use your own picture
+            {t("Use your own picture")}
           </TouchButton>
           {problem ? <p role="alert" className="text-body-regular text-text-error-primary">{problem}</p> : null}
         </section>
 
         <Switch size="lg" isSelected={dark} onChange={(to) => setDark(() => to)} className="min-h-11 w-full flex-row-reverse justify-between">
-          <span className="font-display text-title-3-medium text-text-primary">Dark mode</span>
+          <span className="font-display text-title-3-medium text-text-primary">{t("Dark mode")}</span>
         </Switch>
 
         <section className="flex flex-col gap-3">
-          <h3 className="font-display text-title-3-medium text-text-primary">Good to know</h3>
+          <h3 className="font-display text-title-3-medium text-text-primary">{t("Good to know")}</h3>
           <dl className="flex flex-col gap-2.5">
             {TIPS.map(([keys, what]) => (
               <div key={what} className="flex items-baseline gap-3">
-                <dt className="flex w-24 shrink-0 gap-1">{keys.map((key) => <Kbd key={key}>{key}</Kbd>)}</dt>
-                <dd className="text-body-regular text-text-secondary">{what}</dd>
+                <dt className="w-24 shrink-0"><span dir="ltr" className="inline-flex gap-1">{keys.map((key) => <Kbd key={key}>{key}</Kbd>)}</span></dt>
+                <dd className="text-body-regular text-text-secondary">{t(what)}</dd>
               </div>
             ))}
           </dl>
         </section>
 
         <section className="flex flex-col items-start gap-3">
-          <h3 className="font-display text-title-3-medium text-text-primary">Saved on this device</h3>
-          <p className="text-body-regular text-text-secondary">Everything you make here stays in this browser. It is never sent anywhere.</p>
+          <h3 className="font-display text-title-3-medium text-text-primary">{t("Saved on this device")}</h3>
+          <p className="text-body-regular text-text-secondary">{t("Everything you make here stays in this browser. It is never sent anywhere.")}</p>
           {step === "asking" ? (
-            <div role="alertdialog" aria-label="Delete everything?" className="flex w-full flex-col gap-3 rounded-3xl bg-background-secondary-default p-4">
-              <p className="text-body-medium text-text-primary">Delete all your notes, cards, homework, drawings and scores? You can&apos;t undo this.</p>
+            <div role="alertdialog" aria-label={t("Delete everything?")} className="flex w-full flex-col gap-3 rounded-3xl bg-background-secondary-default p-4">
+              <p className="text-body-medium text-text-primary">{t("Delete all your notes, cards, homework, drawings and scores? You can't undo this.")}</p>
               <div className="flex flex-wrap gap-2">
                 <TouchButton variant="secondary" autoFocus onClick={() => setStep("idle")}>
-                  Keep them
+                  {t("Keep them")}
                 </TouchButton>
                 <TouchButton
                   variant="danger"
@@ -118,17 +119,17 @@ export function Settings() {
                     setStep("cleared");
                   }}
                 >
-                  Delete everything
+                  {t("Delete everything")}
                 </TouchButton>
               </div>
             </div>
           ) : (
             <TouchButton variant="secondary" onClick={() => setStep("asking")}>
-              Delete everything
+              {t("Delete everything")}
             </TouchButton>
           )}
           <p role="status" className="text-body-medium text-text-primary">
-            {step === "cleared" ? "All gone. The laptop is like new." : ""}
+            {step === "cleared" ? t("All gone. The laptop is like new.") : ""}
           </p>
         </section>
       </Scroll>

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+// @ts-expect-error newer than its types here
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-// @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { dateOn, dayIn, groupOf } from "./days.ts";
+// The app leaves out the ".ts" that Node needs
+registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\.?\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
+const { dateOn, dayIn, groupOf } = await import("./days");
 
 test("homework lands in the right group", () => {
   const today = dayIn("2026-12-30");

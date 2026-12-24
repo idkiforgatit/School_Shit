@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { cx } from "@/utils/cx";
+import { spoken, t } from "../say";
 import { TouchButton } from "../ui";
 import { type AppProps, Scroll, useWanted } from "./parts";
-import { ELEMENTS, type Kind } from "./table";
+import { ELEMENTS, type Kind, nameOf } from "./table";
 
 const LOOK: Record<Kind, string> = {
   Nonmetal: "bg-chart-4/35",
@@ -17,6 +18,9 @@ const LOOK: Record<Kind, string> = {
   Actinide: "bg-chart-9/25",
 };
 
+/** Names that mean something else too, in the Hebrew and in the English Wikipedia. */
+const UNCLEAR = { he: ["B", "Ar", "Ag"], en: ["Hg"] };
+
 export function Elements({ wanted, onOpen }: AppProps) {
   const [symbol, setSymbol] = useState("H");
   useWanted(wanted, setSymbol);
@@ -30,23 +34,24 @@ export function Elements({ wanted, onOpen }: AppProps) {
           <span className="font-display text-title-1-medium">{one.symbol}</span>
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="font-display truncate text-title-2-medium text-text-primary">{one.name}</h3>
-          <p className="text-body-regular text-text-secondary">{one.kind}</p>
-          <p className="text-body-regular text-text-secondary">Atomic mass {one.weight}, {one.row > 7 ? `period ${one.row - 3}` : `group ${one.column}, period ${one.row}`}</p>
+          <h3 className="font-display truncate text-title-2-medium text-text-primary">{nameOf(one)}</h3>
+          <p className="text-body-regular text-text-secondary">{t(one.kind)}</p>
+          <p className="text-body-regular text-text-secondary">{one.row > 7 ? t`Atomic mass ${one.weight}, period ${one.row - 3}` : t`Atomic mass ${one.weight}, group ${one.column}, period ${one.row}`}</p>
         </div>
-        <TouchButton variant="secondary" onClick={() => onOpen("wikipedia", one.name === "Mercury" ? "Mercury (element)" : one.name)}>
-          Read more
+        <TouchButton variant="secondary" onClick={() => onOpen("wikipedia", UNCLEAR[spoken()].includes(one.symbol) ? t`${nameOf(one)} (element)` : nameOf(one))}>
+          {t("Read more")}
         </TouchButton>
       </div>
-      <Scroll className="px-3 pt-1 pb-3">
+      {/* The table starts with hydrogen on the left, also in Hebrew */}
+      <Scroll dir="ltr" className="px-3 pt-1 pb-3">
         <ul className="grid w-max grid-cols-[repeat(18,2.75rem)] grid-rows-[repeat(7,2.75rem)_0.75rem_repeat(2,2.75rem)] gap-1 @5xl:w-full @5xl:grid-cols-[repeat(18,minmax(0,1fr))]">
           {ELEMENTS.map((e) => (
             <li key={e.symbol} style={{ gridRow: e.row, gridColumn: e.column }}>
               <button
                 type="button"
-                aria-label={e.name}
+                aria-label={`${nameOf(e)}, ${t(e.kind)}`}
                 aria-pressed={e === one}
-                title={e.name}
+                title={nameOf(e)}
                 onClick={() => setSymbol(e.symbol)}
                 className={cx(
                   "flex size-full cursor-pointer flex-col items-center justify-center rounded-lg text-text-primary outline-none hover:ring-2 hover:ring-border-button-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring",
@@ -60,11 +65,11 @@ export function Elements({ wanted, onOpen }: AppProps) {
             </li>
           ))}
         </ul>
-        <ul aria-label="Colours" className="flex flex-wrap gap-x-4 gap-y-1.5 pt-4">
+        <ul dir="auto" aria-label={t("Colours")} className="flex flex-wrap gap-x-4 gap-y-1.5 pt-4">
           {Object.entries(LOOK).map(([kind, look]) => (
             <li key={kind} className="flex items-center gap-1.5 text-body-regular text-text-secondary">
               <span className={cx("size-3.5 rounded-sm", look)} aria-hidden />
-              {kind}
+              {t(kind)}
             </li>
           ))}
         </ul>

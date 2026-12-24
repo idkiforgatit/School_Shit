@@ -4,11 +4,12 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Mines } from "./laptop/mines";
 import { Snake } from "./laptop/snake";
 import { Twos } from "./laptop/twos";
-import { TouchButton } from "./ui";
+import { later, t } from "./say";
+import { Slab } from "./ui";
 import { useCover } from "./use-room";
 import type { World } from "./world";
 
-const GAMES = [["Snake", Snake], ["2048", Twos], ["Mines", Mines]] as const;
+const GAMES = [[later("Snake"), Snake], ["2048", Twos], [later("Mines"), Mines]] as const;
 
 /** The machines in the basement run the games of the laptop, on a bigger screen and with the same best scores. */
 export function ArcadePanel({ world }: { world: RefObject<World | null> }) {
@@ -20,17 +21,15 @@ export function ArcadePanel({ world }: { world: RefObject<World | null> }) {
   return (
     <section
       ref={panel}
-      aria-label="Arcade"
-      className="dark hud absolute inset-x-0 bottom-0 mx-auto flex h-[min(84dvh,44rem)] w-full max-w-xl flex-col gap-3 rounded-t-3xl bg-background-primary-default pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] landscape:max-lg:start-auto landscape:max-lg:h-dvh landscape:max-lg:w-[72vw] landscape:max-lg:rounded-s-3xl landscape:max-lg:rounded-e-none"
+      aria-label={t("Arcade")}
+      className="hud paper paper-ink poster absolute inset-x-0 bottom-0 flex h-[min(84dvh,44rem)] flex-col gap-2 pt-7 pb-[max(0.5rem,env(safe-area-inset-bottom))] landscape:start-auto landscape:h-dvh landscape:w-[72%] landscape:max-w-3xl landscape:ps-12 landscape:pt-2"
     >
-      <div role="group" aria-label="Machine" className="flex gap-2 px-4">
+      <div role="group" aria-label={t("Machine")} className="flex px-3">
         {GAMES.map(([title], i) => (
-          <TouchButton key={title} variant="secondary" aria-pressed={on === i} onClick={() => setOn(i)} className={on === i ? "border-transparent ring-3 ring-accent-500" : undefined}>
-            {title}
-          </TouchButton>
+          <Slab key={title} size="s" tone={on === i ? "marigold" : "white"} aria-pressed={on === i} onClick={() => setOn(i)}>{t(title)}</Slab>
         ))}
       </div>
-      <div className="recess-os @container min-h-0 flex-1">
+      <div className="recess-os dark @container min-h-0 flex-1">
         <Game key={name} />
       </div>
     </section>

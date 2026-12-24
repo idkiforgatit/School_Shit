@@ -1,16 +1,88 @@
 import assert from "node:assert/strict";
+// @ts-expect-error newer than its types here
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-// @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { cardTopic, createQuiz, type Question, rightAnswer, TOPICS } from "./questions.ts";
+import type { Fact } from "./facts";
+import type { Question } from "./questions";
+// The app leaves out the ".ts" that Node needs
+registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
+const { cardTopic, createQuiz, isHebrew, keepSums, rightAnswer, TOPICS } = await import("./questions");
+const { speak } = await import("./say");
+const english: Record<string, Fact[]> = { ...(await import("./facts")) };
+const hebrew: Record<string, Fact[]> = { ...(await import("./he/facts")) };
+
+/** Does something with the game in Hebrew. */
+const inHebrew = (what: () => void) => {
+  speak("he");
+  try {
+    what();
+  } finally {
+    speak("en");
+  }
+};
+/** What is left of a line without what stands in marks. */
+function bare(text: string): string {
+  const less = text.replace(/[\u2066\u2068][^\u2066-\u2069]*\u2069/g, "");
+  return less === text ? text : bare(less);
+}
+
+test("in Hebrew too, and what runs from left to right stands in marks", () =>
+  inHebrew(() => {
+    for (const topic of TOPICS) {
+      assert.match(topic.name, /^[א-ת ]+$/);
+      for (let level = 1; level <= 5; level++)
+        for (let i = 0; i < 400; i++) {
+          const q: Question = topic.make(level);
+          assert.equal(new Set(q.options.map((o) => o.text)).size, 4, `${q.ask} ${q.options.map((o) => o.text)}`);
+          assert.equal(q.options.filter((o) => o.hint === undefined).length, 1, q.ask);
+          const hints = q.options.flatMap((o) => o.hint ?? []);
+          for (const hint of hints) assert.match(bare(hint), /[א-ת]/, hint);
+          for (const line of [q.ask, q.why, ...q.options.map((o) => o.text), ...hints]) {
+            assert.ok(line.trim());
+            assert.doesNotMatch(line, /NaN|undefined|Infinity|\+ -|\+ −|\d\.\d{3}|\{\d/, line);
+            const rest = bare(line);
+            assert.doesNotMatch(rest, /[\u2066-\u2069]/, line);
+            if (!/[א-ת]/.test(line)) continue; // only maths
+            assert.doesNotMatch(rest, /[A-Za-z−+×÷=√/²³¹⁰-⁹]/, line);
+            assert.ok(isHebrew(line) && isHebrew(keepSums(line)), line);
+          }
+        }
+    }
+  }));
+
+test("the facts in Hebrew are the same ones, each with its own answer", () => {
+  for (const [name, all] of Object.entries(english)) {
+    const same = hebrew[name];
+    assert.equal(same.length, all.length, name);
+    assert.equal(new Set(same.map(([ask]) => ask)).size, same.length, name);
+    assert.equal(new Set(same.map(([, answer]) => answer.split("\n")[0])).size, same.length, name);
+    same.forEach(([ask, answer], i) => {
+      assert.match(ask, /^[א-ת].*\?$/);
+      assert.equal(answer.includes("\n"), all[i][1].includes("\n"), ask);
+      // The year, the unit and the English word are the same in both
+      if (name === "YEARS") assert.equal(answer.split("\n")[0], all[i][1].split("\n")[0]);
+      if (name === "UNITS") assert.equal(answer.match(/\(\u2066(.+)\u2069\)/)![1], all[i][1].match(/\((.+)\)/)![1]);
+      if (name === "WORDS") assert.equal(ask.match(/\u2066(.+)\u2069/)![1], all[i][0].split(" ")[0]);
+    });
+  }
+});
+
+test("another language makes new questions, also of the ones you missed", () => {
+  const quiz = createQuiz(TOPICS.find((t) => t.id === "facts:body")!, 1);
+  for (let i = 0; i < 4; i++) quiz.answered(quiz.next(), false);
+  inHebrew(() => {
+    for (let i = 0; i < 6; i++) assert.ok(isHebrew(quiz.next().ask));
+  });
+});
 
 const js = (text: string) => text.replaceAll("−", "-");
 
-test("every question has three different options, one right, and a hint for each wrong one", () => {
+test("every question has four different options, one right, and a hint for each wrong one", () => {
   for (const topic of TOPICS)
     for (let level = 1; level <= 5; level++)
       for (let i = 0; i < 400; i++) {
         const q: Question = topic.make(level);
-        assert.equal(new Set(q.options.map((o) => o.text)).size, 3, q.ask);
+        assert.equal(new Set(q.options.map((o) => o.text)).size, 4, `${q.ask} ${q.options.map((o) => o.text)}`);
         assert.equal(q.options.filter((o) => !o.hint).length, 1, q.ask);
         assert.doesNotMatch(JSON.stringify(q), /NaN|undefined|Infinity|\+ -|\+ −|\d\.\d{3}/, q.ask);
       }
@@ -36,6 +108,53 @@ test("the right percentage is right", () => {
   }
 });
 
+const topic = (id: string) => TOPICS.find((t) => t.id === `maths:${id}`)!;
+/** What a sum with fractions, minuses and small raised numbers comes to. */
+function worth(text: string) {
+  const sum = text.replace(", as simple as it goes", "").replace(/\d+\/\d+/g, "($&)").replaceAll(" of ", " * ").replace(/√(\d+)/g, "Math.sqrt($1)")
+    .replace(/([⁻]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, minus, small) => `**(${minus && "-"}${[...small].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(d)).join("")})`)
+    .replaceAll("×", "*").replaceAll("÷", "/").replaceAll("−", "-").replace(/^-(\d+)/, "(-$1)");
+  return new Function(`return ${sum}`)() as number;
+}
+
+test("fractions, numbers below zero and powers: the right one comes to the same, the others don't", () => {
+  for (const id of ["fractions", "negatives", "powers"])
+    for (let i = 0; i < 4000; i++) {
+      const q: Question = topic(id).make(1 + (i % 5));
+      const right = worth(q.ask);
+      for (const { text, hint } of q.options) assert.equal(Math.abs(worth(text) / right - 1) < 1e-9 || worth(text) === right, !hint, `${q.ask}: ${text}`);
+      if (id === "fractions") assert.doesNotMatch(rightAnswer(q), /^(\d+)\/\1$|\/1$/, q.ask);
+    }
+});
+
+test("angles add up", () => {
+  const sides: Record<string, number> = { quadrilateral: 4, pentagon: 5, hexagon: 6, octagon: 8, decagon: 10 };
+  for (let i = 0; i < 2000; i++) {
+    const q: Question = topic("angles").make(1 + (i % 5));
+    const given = (q.ask.match(/\d+/g) ?? []).map(Number).reduce((a, b) => a + b, 0);
+    const answer = parseInt(rightAnswer(q));
+    const shape = sides[q.ask.match(/of an? (\w+)|in an? (\w+)/)?.slice(1).find(Boolean) ?? ""];
+    if (shape) assert.equal(q.ask.endsWith("One angle?") ? (180 - answer) * shape : (shape * 180 - answer), 360, q.ask); // outside they always make 360
+    else assert.equal(given + answer * (q.ask.startsWith("Two sides") ? 2 : 1), 180, q.ask);
+    assert.ok(q.options.every((o) => parseInt(o.text) > 0), q.ask);
+  }
+});
+
+test("facts: every question has one answer of its own, short enough for a balloon", () => {
+  const check = () => TOPICS.filter((o) => o.id.startsWith("facts:")).forEach((t) => {
+    const seen = new Map<string, string>();
+    for (let i = 0; i < 600; i++) {
+      const q: Question = t.make(1);
+      assert.equal(seen.get(q.ask) ?? rightAnswer(q), rightAnswer(q));
+      seen.set(q.ask, rightAnswer(q));
+    }
+    assert.equal(new Set(seen.values()).size, seen.size, t.name);
+    assert.equal(seen.size, english[t.id.slice(6).toUpperCase()].length, t.name); // none was too long
+  });
+  check();
+  inHebrew(check);
+});
+
 test("your own cards need three different short answers", () => {
   const card = (front: string, back: string) => ({ id: front, front, back });
   assert.equal(cardTopic("d", "D", [card("a", "1"), card("b", "1"), card("c", "2")]), undefined);
@@ -49,7 +168,10 @@ test("a question you missed comes back two questions later", () => {
   const missed = quiz.next();
   quiz.answered(missed, false);
   assert.equal(quiz.level, 2);
-  assert.notEqual(quiz.next().id, missed.id);
+  const other = quiz.next();
+  assert.notEqual(other.id, missed.id);
+  assert.equal(other.options.length, 3); // a balloon each
+  assert.ok(rightAnswer(other));
   quiz.next();
   assert.equal(quiz.next().id, missed.id);
 });

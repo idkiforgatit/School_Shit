@@ -1,9 +1,8 @@
 "use client";
 // What the learning games share on screen (duel-panel.tsx, hunt-panel.tsx): what they ask, their sheets, labels on the picture, and what to look at again.
 
-import { RiArrowRightLine } from "@remixicon/react";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from "react";
-import { Kbd } from "@/components/base/kbd/kbd";
+import { RiArrowDownSLine, RiArrowRightLine } from "@remixicon/react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollFade, useScrollFade } from "@/components/foundations/scroll-fade/scroll-fade";
 import { cx } from "@/utils/cx";
 import type { Sight } from "./flight";
@@ -11,7 +10,9 @@ import { practised, useDecks } from "./laptop/decks";
 import { dayOf } from "./laptop/leitner";
 import { isRecord, useSaved } from "./laptop/saved";
 import { cardTopic, createQuiz, type Question, TOPICS } from "./questions";
-import { TouchButton, useKey } from "./ui";
+import { t } from "./say";
+import { Slab, type Tone, useKey } from "./ui";
+import { useClasses } from "./use-classes";
 
 export type Tried = { question: Question; right: boolean };
 export type Quiz = ReturnType<typeof useQuiz>;
@@ -20,20 +21,32 @@ const isPart = (v: unknown, from: number, to: number): v is number => typeof v =
 const check = (v: unknown) =>
   isRecord(v) && typeof v.topic === "string" && isPart(v.level, 1, 5) && Number.isInteger(v.level) && isPart(v.skill, 0, 1) ? { topic: v.topic, level: v.level, skill: v.skill } : undefined;
 
-/** What a game asks, how hard, and how good the other side is, from 0 to 1. Kept for next time under `name`. */
+/** What a game asks, how hard, and how good the other side is, from 0 to 1. Kept for next time under `name`. The class you picked goes for all games. */
 export function useQuiz(name: string, skill: number) {
+  const { study, classes, place, choose } = useClasses();
   const [decks, changeDecks] = useDecks();
   const [saved, save] = useSaved(name, { topic: TOPICS[0].id, level: 2, skill }, check);
-  const topics = useMemo(() => [...TOPICS, ...decks.flatMap((d) => cardTopic(d.id, d.name || "New deck", d.cards) ?? [])], [decks]);
-  const topic = topics.find((t) => t.id === saved.topic) ?? topics[0];
+  const topics = useMemo(() => [...TOPICS, ...decks.flatMap((d) => cardTopic(d.id, d.name || t("New deck"), d.cards) ?? [])], [decks]);
+  const topic = study?.topic ?? topics.find((t) => t.id === saved.topic) ?? topics[0];
   const kept = useRef<{ id: string; quiz: ReturnType<typeof createQuiz> }>(null); // so what you missed still comes back when you play again
   return {
     topics,
     topic: topic.id,
+    /** What that is called. */
+    about: study ? (place?.name ?? topic.name) : topic.name,
+    /** The ones there is something to ask about, and the one you are in. */
+    classes: classes.filter((c) => c.materials.some((m) => m.state === "ready")),
+    inClass: study && place?.id,
+    pickClass: (id: string) => choose({ id }),
+    /** Questions in parts that Claude made for this class. */
+    riddles: study?.riddles ?? [],
     skill: saved.skill,
     /** Whether it asks cards made on the laptop. */
     cards: decks.some((d) => d.id === topic.id),
-    choose: (id: string) => save((was) => ({ ...was, topic: id })),
+    choose(id: string) {
+      choose({});
+      save((was) => ({ ...was, topic: id }));
+    },
     /** Questions for one game. `hear` gets your first try at each: only that one counts. */
     round(hear: (tried: Tried) => void) {
       if (kept.current?.id !== topic.id) kept.current = { id: topic.id, quiz: createQuiz(topic, saved.level) };
@@ -59,68 +72,115 @@ export function useQuiz(name: string, skill: number) {
   };
 }
 
-/** A plum sheet at the bottom, or beside the picture on a phone held sideways. Its text scrolls when there is no room, its `actions` always show. */
-export function Sheet({ ref, label, actions, children }: { ref: RefObject<HTMLDivElement | null>; label: string; actions: ReactNode; children: ReactNode }) {
+export type Poster = { tone?: Tone; shape?: "wing" | "tunnel" | "torn" | "drip" | "rink" };
+
+/** A poster beside the picture, or along the bottom when the screen is upright. What doesn't fit scrolls, its `actions` always show. */
+export function Sheet({ ref, label, title, tone = "white", shape, small, quiz, actions, children }: Poster & {
+  ref: RefObject<HTMLDivElement | null>;
+  label: string;
+  title: string;
+  /** The title doesn't shout. */
+  small?: boolean;
+  /** For a game that asks something: you can change about what. */
+  quiz?: Quiz;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
   const fade = useScrollFade();
+  const [choosing, setChoosing] = useState(false);
   useEffect(() => ref.current?.focus({ preventScroll: true }), [ref]); // a screen reader reads it then
+  const wing = shape === "wing" && !choosing;
+  const about = quiz ? (
+    <p className={cx("flex max-w-full min-w-0 items-center gap-2 text-headline-semibold", !wing && "pt-1 landscape:flex-col landscape:items-end landscape:gap-1.5")}>
+      {t("Asks about")}
+      <Slab size="s" tone={tone === "white" ? "ink" : "white"} trailingIcon={RiArrowDownSLine} aria-label={t`Asks about ${quiz.about}. Change it`} onClick={() => setChoosing(true)} className="max-w-full min-w-0">{quiz.about}</Slab>
+    </p>
+  ) : null;
   return (
     <section
       ref={ref}
       tabIndex={-1}
       aria-label={label}
-      className="dark hud absolute inset-x-0 bottom-0 mx-auto flex max-h-[70dvh] w-full flex-col gap-3 rounded-t-3xl bg-background-primary-default px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:max-w-xl landscape:max-lg:start-auto landscape:max-lg:top-0 landscape:max-lg:max-h-none landscape:max-lg:w-96 landscape:max-lg:justify-center-safe landscape:max-lg:rounded-s-3xl landscape:max-lg:rounded-e-none outline-none"
+      className={cx(
+        `hud paper paper-${tone} poster`, !choosing && shape && `poster-${shape}`,
+        "absolute inset-x-0 bottom-0 flex max-h-[80dvh] flex-col outline-none landscape:inset-y-0 landscape:start-auto landscape:max-h-none landscape:w-[56%] landscape:max-w-152",
+      )}
     >
-      <div className="relative -mx-5 -mt-1 flex min-h-0 flex-col">
-        <div onScroll={fade.onScroll} className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-1 *:shrink-0">{children}</div>
+      <div className={cx("relative flex min-h-0 flex-1 flex-col ps-6 pe-5 pt-8 pb-3 landscape:ps-14 landscape:pt-3", !choosing && (shape === "torn" ? "landscape:ps-[21%]" : shape === "tunnel" && "landscape:ps-[19%]"))}>
+        <div onScroll={fade.onScroll} className={cx("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain py-2 *:shrink-0", wing && "landscape:items-end landscape:text-end")}>
+          {choosing && quiz ? (
+            <Topics quiz={quiz} onDone={() => setChoosing(false)} />
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-4 portrait:flex-col">
+                {/* A game's name stands in two lines, as on a poster */}
+                <h2 className={cx("shout", small ? "shout-md" : title.length < 6 ? "shout-xl" : title.length < 13 ? "shout-lg" : "shout-md", quiz && !wing && "shrink-0 landscape:w-min", tone === "white" && "text-accent-500")}>{title}</h2>
+                {wing ? null : about}
+              </div>
+              {children}
+              {wing ? about : null}
+            </>
+          )}
+        </div>
         <ScrollFade progress={fade.progress} />
       </div>
-      {actions}
+      {actions && !choosing ? <div className="flex shrink-0 pb-[env(safe-area-inset-bottom)] landscape:ps-6 [&>*]:-ms-1.5 [&>*]:min-w-0 [&>*]:flex-1">{actions}</div> : null}
     </section>
   );
 }
 
-/** Before a game: how it goes, and what it asks. */
-export function Topics({ quiz }: { quiz: Quiz }) {
+/** What a game can ask about: first the classes of this room, then a few quick ones, then your own cards from the laptop. */
+function Topics({ quiz, onDone }: { quiz: Quiz; onDone: () => void }) {
+  const list = (label: string, topics: { id: string; name: string }[], picked = quiz.topic, pick = quiz.choose) =>
+    topics.length ? (
+      <div role="group" aria-label={label} className="flex flex-col gap-1.5">
+        <p aria-hidden className="text-headline-medium">{label}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {topics.map(({ id, name }) => (
+            <Slab
+              key={id}
+              aria-pressed={picked === id}
+              tone={picked === id ? "ink" : "white"}
+              onClick={() => {
+                pick(id);
+                onDone();
+              }}
+              className="h-12 max-w-full"
+            >
+              {name}
+            </Slab>
+          ))}
+        </div>
+      </div>
+    ) : null;
   return (
-    <div role="group" aria-label="What it asks" className="flex flex-wrap gap-2">
-      {quiz.topics.map(({ id, name }) => (
-        <TouchButton
-          key={id}
-          variant="secondary"
-          aria-pressed={quiz.topic === id}
-          onClick={() => quiz.choose(id)}
-          className={cx("max-w-full", quiz.topic === id && "border-transparent ring-3 ring-accent-500")}
-        >
-          <span className="truncate">{name}</span>
-        </TouchButton>
-      ))}
-    </div>
+    <>
+      <h2 className="shout shout-md">{t("Ask me about")}</h2>
+      {list(t("Your classes"), quiz.classes, quiz.inClass ?? "", quiz.pickClass)}
+      {list(t("Or something quick"), quiz.topics.slice(0, TOPICS.length))}
+      {list(t("Your cards"), quiz.topics.slice(TOPICS.length))}
+    </>
   );
 }
 
 /** The game waits while you read what was right. Without `onGo` there is nothing to go on with. */
-export function Explained({ question, words, onGo, sheet }: { question: Question; words: string; onGo?: () => void; /** On a surface of its own, where the picture behind is too bright. */ sheet?: boolean }) {
+export function Explained({ question, words, onGo }: { question: Question; words: string; onGo?: () => void }) {
   return (
-    <section aria-label="What was right" aria-live="assertive" className={cx("dark hud font-display absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-3xl flex-col items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]", sheet && "max-w-2xl rounded-t-3xl bg-background-primary-default pt-4 text-text-primary")}>
-      <div className={cx("flex flex-col items-center gap-1 text-center", !sheet && "on-scene")}>
-        <p className="text-title-3-semibold text-balance">{question.ask}</p>
-        <p className="text-title-1-bold text-balance text-accent-500">{question.why}</p>
-        <p className="max-w-xl text-title-3-semibold text-balance">{words}</p>
+    <section aria-label={t("What was right")} aria-live="assertive" className="card-in hud paper paper-white absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-4xl flex-col gap-3 pt-4 pb-[env(safe-area-inset-bottom)] landscape:flex-row landscape:items-stretch landscape:pt-0">
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-6 landscape:py-4">
+        <p className="text-headline-medium text-balance">{question.ask}</p>
+        <p className="text-display-4-bold text-balance text-state-success-text max-lg:text-title-1-bold">{question.why}</p>
+        <p className="text-title-3-regular text-balance">{words}</p>
       </div>
-      {onGo ? (
-        <TouchButton onClick={onGo} className="h-14 w-full max-w-sm text-title-3-semibold">
-          <Kbd aria-hidden className="me-1 hidden size-6 rounded-md pointer-fine:inline-flex">E</Kbd>
-          Go on
-        </TouchButton>
-      ) : null}
+      {onGo ? <Slab tone="tomato" size="l" letter="E" onClick={onGo} className="landscape:h-auto landscape:min-w-52">{t("Go on")}</Slab> : null}
     </section>
   );
 }
 
 /** After a game: how it ended, what you got wrong and why, and another go. */
-export function Ended({ ref, title, none, tried, cards, onDone, onAgain }: { ref: RefObject<HTMLDivElement | null>; title: string; none: string; tried: Tried[]; cards: boolean; onDone: () => void; onAgain: () => void }) {
-  const missed = tried.filter((t, i) => !t.right && tried.findIndex((o) => !o.right && o.question.id === t.question.id) === i);
-  const first = tried.filter((t, i) => tried.findIndex((o) => o.question.id === t.question.id) === i);
+export function Ended({ ref, title, note, none, tried, cards, again = t("Again"), onDone, onAgain, children, ...poster }: Poster & { ref: RefObject<HTMLDivElement | null>; title: string; /** The score, in words. */ note?: string; none: string; tried: Tried[]; cards: boolean; again?: string; onDone: () => void; onAgain: () => void; children?: ReactNode }) {
+  const missed = tried.filter((one, i) => !one.right && tried.findIndex((o) => !o.right && o.question.id === one.question.id) === i);
+  const first = tried.filter((one, i) => tried.findIndex((o) => o.question.id === one.question.id) === i);
   const still = missed.some(({ question }) => !tried.findLast((o) => o.question.id === question.id)?.right);
   const ready = useRef(false); // a tap that was meant for the game doesn't count here
   useEffect(() => {
@@ -132,27 +192,28 @@ export function Ended({ ref, title, none, tried, cards, onDone, onAgain }: { ref
   return (
     <Sheet
       ref={ref}
-      label="How it ended"
+      label={t("How it ended")}
+      title={title}
+      {...poster}
       actions={
-        <div className="grid grid-cols-2 gap-2">
-          <TouchButton variant="secondary" onClick={once(onDone)} className="h-14 text-title-3-semibold">Done</TouchButton>
-          <TouchButton onClick={once(onAgain)} className="h-14 text-title-3-semibold">Again</TouchButton>
-        </div>
+        <>
+          <Slab size="l" tone={poster.tone === "ink" || !poster.tone || poster.tone === "white" ? "tomato" : poster.tone === "blue" ? "marigold" : "ink"} onClick={once(onAgain)} className="grow-2">{again}</Slab>
+          <Slab size="l" tone={poster.tone && poster.tone !== "white" ? "white" : "ink"} onClick={once(onDone)}>{t("Done")}</Slab>
+        </>
       }
     >
-      <div className="flex flex-col gap-1">
-        <h2 className="font-display text-title-1-semibold text-text-primary">{title}</h2>
-        <p className="text-headline-regular text-text-secondary">
-          {tried.length ? `You got ${first.filter((t) => t.right).length} of ${first.length} right the first time.` : none}
-          {still && cards ? " What you still missed is back in your cards for today." : ""}
-        </p>
-      </div>
+      <p className="text-title-3-medium">
+        {note ? `${note} ` : ""}
+        {tried.length ? t`You got ${first.filter((one) => one.right).length} of ${first.length} right the first time.` : none}
+        {still && cards ? ` ${t("What you still missed is back in your cards for today.")}` : ""}
+      </p>
+      {children}
       {missed.length ? (
-        <ul aria-label="Look at these again" className="flex flex-col gap-3">
+        <ul aria-label={t("Look at these again")} className="flex flex-col gap-3">
           {missed.map(({ question }) => (
-            <li key={question.id} className="flex flex-col">
-              <span className="font-display text-title-3-semibold text-text-primary">{question.ask}</span>
-              <span className="text-headline-regular text-text-secondary">{question.why}</span>
+            <li key={question.id} className="flex flex-col border-t-2 border-current pt-2">
+              <span className="text-title-2-bold">{question.ask}</span>
+              <span className="text-headline-regular whitespace-pre-line">{question.why}</span>
             </li>
           ))}
         </ul>

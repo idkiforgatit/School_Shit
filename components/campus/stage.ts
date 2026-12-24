@@ -17,8 +17,8 @@ export type Stage = ReturnType<typeof createStage>;
 T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
   "vec3 CustomToneMapping( vec3 color ) { return color; }",
   `vec3 CustomToneMapping( vec3 color ) {
-    color = pow( AgXToneMapping( color ), vec3( 1.17 ) ) * 1.08;
-    return max( vec3( 0.0 ), mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.18 ) );
+    color = pow( AgXToneMapping( color ), vec3( 1.32 ) ) * 1.15;
+    return max( vec3( 0.0 ), mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.3 ) );
   }`,
 );
 
@@ -26,12 +26,13 @@ const LOW = 0.02; // the flattest and steepest you can look, in radians
 const HIGH = 1.1;
 
 export function createStage(host: HTMLElement) {
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.hasAttribute("data-calm"); // see settings.tsx
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   host.prepend(canvas);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  let sharp = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(sharp);
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = T.CustomToneMapping;
 
@@ -43,6 +44,7 @@ export function createStage(host: HTMLElement) {
   const light = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 600;
   let occlusion = light ? undefined : createOcclusion(renderer, camera);
   let slow = 0; // seconds that the frame rate has been low for
+  const softest = Math.max(1, sharp * 0.6);
   let width = 0;
   let height = 0;
   function fit() {
@@ -64,14 +66,16 @@ export function createStage(host: HTMLElement) {
   let yaw = 0;
   let pitch = 0.24;
   let zoom = 1;
-  let drag: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
+  let drag: { id: number; x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
   let looked = -9e9; // when you last looked round yourself
+  canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onpointerdown = (e) => {
-    drag = { x: e.clientX, y: e.clientY, yaw, pitch, moved: false };
+    if (e.button || drag) return; // one finger looks round, other ones don't count
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw, pitch, moved: false };
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = (e) => {
-    if (!drag) return;
+    if (drag?.id !== e.pointerId) return;
     const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
     drag.moved ||= Math.hypot(dx, dy) > 6;
     if (!drag.moved || wanted.pitch !== undefined) return;
@@ -80,11 +84,12 @@ export function createStage(host: HTMLElement) {
     pitch = T.MathUtils.clamp(drag.pitch + dy * 0.005, LOW, HIGH);
   };
   canvas.onpointerup = (e) => {
-    if (drag && !drag.moved) stage.onTap(e.clientX, e.clientY);
+    if (drag?.id !== e.pointerId) return;
+    if (!drag.moved) stage.onTap(e.clientX, e.clientY);
     drag = null;
   };
-  canvas.onpointercancel = () => {
-    drag = null;
+  canvas.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) drag = null;
   };
   canvas.onwheel = (e) => {
     zoom = T.MathUtils.clamp(zoom * Math.exp(e.deltaY * 0.001), 0.55, 2.2);
@@ -93,7 +98,7 @@ export function createStage(host: HTMLElement) {
   let wanted: View = { x: 0, y: 1, z: 0, width: 4, height: 5 };
   let settle = 0; // 1 at a set view, then back to 0: how gently the camera turns
   let seen: { x: number; y: number; z: number; away: number; pitch: number; yaw: number } | undefined;
-  const cover = { top: 0, right: 0, bottom: 0 }; // pixels that cards hide, eased
+  const cover = { top: 0, side: 0, bottom: 0 }; // pixels that cards hide, eased
   function aim(delta: number) {
     if (flying !== Boolean(wanted.eye)) {
       flying = !flying;
@@ -110,9 +115,9 @@ export function createStage(host: HTMLElement) {
     }
     const half = Math.tan((camera.fov * Math.PI) / 360);
     const quick = calm || !seen ? 1 : 1 - Math.exp(-delta * 7);
-    for (const side of ["top", "right", "bottom"] as const) cover[side] += (stage.cover[side] - cover[side]) * quick;
-    camera.setViewOffset(width || 1, height || 1, cover.right / 2, (cover.bottom - cover.top) / 2, width || 1, height || 1);
-    const [across, down] = [width / Math.max(1, width - cover.right), height / Math.max(1, height - cover.bottom - cover.top)];
+    for (const side of ["top", "side", "bottom"] as const) cover[side] += (stage.cover[side] - cover[side]) * quick;
+    camera.setViewOffset(width || 1, height || 1, cover.side / 2, (cover.bottom - cover.top) / 2, width || 1, height || 1);
+    const [across, down] = [width / Math.max(1, width - Math.abs(cover.side)), height / Math.max(1, height - cover.bottom - cover.top)];
     const fixed = wanted.pitch !== undefined;
     const next = {
       ...wanted,
@@ -135,6 +140,10 @@ export function createStage(host: HTMLElement) {
   const labels = new Set<() => void>();
   const frees: (() => void)[] = [];
   let unsettle: (() => void) | undefined;
+  let fresh = true; // there are shaders to make before the next picture
+  let held = false; // while they are being made
+  let begin = () => {};
+  const ready = new Promise<void>((done) => (begin = done));
   const v = new T.Vector3();
   const sight = new T.Ray();
   const stage = {
@@ -149,13 +158,19 @@ export function createStage(host: HTMLElement) {
     bake: (scene: T.Scene) => pmrem.fromScene(scene, 0.03, 0.1, 100),
     /** Calls `free` when this stage goes. */
     onDispose: (free: () => void) => void frees.push(free),
+    /** When there is something to see. */
+    ready,
+    /** Say so when you add lights or many things: everything holds still while their shaders are made side by side. One by one they would freeze the page for seconds. */
+    prepare: () => void (fresh = true),
     /** Finds out where things stand close to the ground, once all are in place. */
     settle() {
       unsettle?.();
       unsettle = bakeContact(renderer, room, light ? 26 : 48);
     },
     /** How many pixels cards hide at the top, right and bottom: the picture is centred in the rest. */
-    cover: { top: 0, right: 0, bottom: 0 },
+    cover: { top: 0, side: 0, bottom: 0 },
+    /** Something lies over all of it: nothing needs drawing then. */
+    hidden: false,
     /** Of the picture, in CSS pixels. */
     get size() {
       return { width, height };
@@ -220,20 +235,34 @@ export function createStage(host: HTMLElement) {
     const seconds = (performance.now() - start) / 1000;
     const real = seconds - last;
     const delta = Math.min(0.05, real) || 0.001; // a slow frame can't jump through furniture
-    if (occlusion && real < 0.5 && !document.hidden) {
-      slow = Math.max(0, slow + (real > 0.028 ? real : -real));
+    // What has enough to do goes without the dark in corners, and then without some of the sharpness. Loading doesn't count
+    if ((occlusion || sharp > softest) && seconds > 8 && real < 0.5 && !document.hidden) {
+      slow = Math.max(0, slow + (real > 0.026 ? real : -real));
       if (slow > 2.5) {
-        occlusion.dispose();
-        occlusion = undefined; // this computer has enough to do
+        slow = 0;
+        if (occlusion) occlusion.dispose();
+        else renderer.setPixelRatio((sharp = Math.max(softest, sharp * 0.8)));
+        occlusion = undefined;
       }
     }
     last = seconds;
+    if (held) return;
     fit();
     stage.onFrame(seconds, delta);
     aim(delta);
     stage.onView();
     for (const place of labels) place();
-    if (occlusion) occlusion.render(room);
+    if (stage.hidden && !fresh) return;
+    if (fresh) {
+      fresh = false;
+      held = true;
+      renderer.setRenderTarget(occlusion?.picture ?? null); // they depend on what is drawn into
+      void renderer.compileAsync(room, camera).then(() => {
+        held = false;
+        begin();
+      });
+      renderer.setRenderTarget(null);
+    } else if (occlusion) occlusion.render(room);
     else renderer.render(room, camera);
   });
   return stage;

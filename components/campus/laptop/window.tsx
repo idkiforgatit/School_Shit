@@ -1,6 +1,7 @@
 import { RiCloseLine, RiCollapseDiagonalLine, RiExpandDiagonalLine, RiSubtractLine } from "@remixicon/react";
 import { type ComponentProps, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "@/utils/cx";
+import { t } from "../say";
 import { AppIcon, type AppId } from "./icons";
 import { type Area, QuietButton } from "./parts";
 
@@ -165,7 +166,7 @@ export function Window({ id, name, size, nth, area, z, front, hidden, big, full,
                   if (big !== (to === "top")) onBig();
                   setSide(to === "left" || to === "right" ? to : undefined);
                 }}
-                aria-label={`Move ${name} with the arrow keys`}
+                aria-label={t`Move ${name} with the arrow keys`}
                 onDoubleClick={onBig}
                 className={cx(
                   "flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
@@ -175,25 +176,26 @@ export function Window({ id, name, size, nth, area, z, front, hidden, big, full,
                 <AppIcon id={id} />
                 <span className={cx("font-display truncate text-title-3-medium", front ? "text-text-primary" : "text-text-secondary")}>{name}</span>
               </Handle>
-              <QuietButton icon={RiSubtractLine} label={`Minimise ${name}`} onClick={onHide} />
-              <QuietButton icon={big ? RiCollapseDiagonalLine : RiExpandDiagonalLine} label={big ? `Make ${name} smaller` : `Maximise ${name}`} onClick={onBig} />
-              <QuietButton icon={RiCloseLine} label={`Close ${name}`} onClick={onClose} />
+              <QuietButton icon={RiSubtractLine} label={t`Minimise ${name}`} onClick={onHide} />
+              <QuietButton icon={big ? RiCollapseDiagonalLine : RiExpandDiagonalLine} label={big ? t`Make ${name} smaller` : t`Maximise ${name}`} onClick={onBig} />
+              <QuietButton icon={RiCloseLine} label={t`Close ${name}`} onClick={onClose} />
             </div>
           )}
           <div className="@container min-h-0 flex-1">{children}</div>
         </div>
         {free ? (
-          // Partly outside the window, to be big enough for a thumb without covering what's inside
+          // Partly outside the window, to be big enough for a thumb without covering what's inside.
+          // On the right in every language: a window is measured from its left.
           <Handle
             onGrab={() => now}
             onPull={(from, x, y) => {
               setSide(undefined);
               setBox(fit({ ...from, w: Math.min(from.w + x, area.w - from.x), h: Math.min(from.h + y, area.h - from.y) }, area));
             }}
-            aria-label={`Resize ${name} with the arrow keys`}
-            className="group absolute -end-4 -bottom-4 size-11 cursor-nwse-resize"
+            aria-label={t`Resize ${name} with the arrow keys`}
+            className="group absolute -right-4 -bottom-4 size-11 cursor-nwse-resize"
           >
-            <span className="absolute end-5.5 bottom-5.5 size-3 rounded-ee-xl border-e-2 border-b-2 border-foreground-icon-quaternary group-hover:border-foreground-icon-secondary group-focus-visible:border-accent-600" />
+            <span className="absolute right-5.5 bottom-5.5 size-3 rounded-br-xl border-r-2 border-b-2 border-foreground-icon-quaternary group-hover:border-foreground-icon-secondary group-focus-visible:border-accent-600" />
           </Handle>
         ) : null}
       </section>

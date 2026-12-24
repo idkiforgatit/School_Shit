@@ -1,18 +1,19 @@
 import { RiDrizzleLine, RiFireLine, RiMusic2Line, RiMoonLine, RiPlayFill, RiSailboatLine, RiStopFill, RiWindyLine } from "@remixicon/react";
 import { Slider } from "@/components/base/slider/slider";
 import { cx } from "@/utils/cx";
+import { later, t } from "../say";
 import { TouchButton } from "../ui";
 import { type Levels, play, silence, type SoundId, useIsPlaying } from "./audio";
 import { type Icon, Scroll } from "./parts";
 import { isRecord, useSaved } from "./saved";
 
 const SOUNDS: { id: SoundId; name: string; icon: Icon }[] = [
-  { id: "rain", name: "Rain", icon: RiDrizzleLine },
-  { id: "waves", name: "Waves", icon: RiSailboatLine },
-  { id: "wind", name: "Wind", icon: RiWindyLine },
-  { id: "fire", name: "Campfire", icon: RiFireLine },
-  { id: "hum", name: "Low hum", icon: RiMoonLine },
-  { id: "piano", name: "Slow piano", icon: RiMusic2Line },
+  { id: "rain", name: later("Rain"), icon: RiDrizzleLine },
+  { id: "waves", name: later("Waves"), icon: RiSailboatLine },
+  { id: "wind", name: later("Wind"), icon: RiWindyLine },
+  { id: "fire", name: later("Campfire"), icon: RiFireLine },
+  { id: "hum", name: later("Low hum"), icon: RiMoonLine },
+  { id: "piano", name: later("Slow piano"), icon: RiMusic2Line },
 ];
 
 const NONE: Levels = {};
@@ -23,6 +24,7 @@ export function Sounds() {
   const [levels, change] = useSaved("sounds", NONE, check);
   const on = useIsPlaying();
   const picked = SOUNDS.filter(({ id }) => levels[id]);
+  const names = picked.map((s) => t(s.name).toLowerCase()).join(", ");
 
   const set = (id: SoundId, level: number) => {
     const next = { ...levels, [id]: level };
@@ -48,11 +50,11 @@ export function Sounds() {
                   )}
                 >
                   <Picture className="size-7" aria-hidden />
-                  {name}
+                  {t(name)}
                 </button>
                 {level ? (
                   <div className="px-3 pb-1">
-                    <Slider aria-label={`${name}, how loud`} thumbLabel={`${name}, how loud`} showTooltip={false} className="*:h-11" minValue={5} value={level} onChange={(to) => set(id, to)} />
+                    <Slider aria-label={t`${t(name)}, how loud`} thumbLabel={t`${t(name)}, how loud`} showTooltip={false} className="*:h-11" minValue={5} value={level} onChange={(to) => set(id, to)} />
                   </div>
                 ) : null}
               </li>
@@ -62,10 +64,10 @@ export function Sounds() {
       </Scroll>
       <div className="flex items-center gap-3 border-t border-separator-border p-3">
         <p role="status" className="min-w-0 flex-1 truncate px-1 text-body-regular text-text-secondary">
-          {picked.length ? `${on ? "Playing" : "Stopped"}: ${picked.map((s) => s.name.toLowerCase()).join(", ")}` : "Tap a sound. You can mix them."}
+          {!picked.length ? t("Tap a sound. You can mix them.") : on ? t`Playing: ${names}` : t`Stopped: ${names}`}
         </p>
         <TouchButton variant={on ? "secondary" : "primary"} disabled={!picked.length} leadingIcon={on ? RiStopFill : RiPlayFill} onClick={() => (on ? silence() : play(levels))}>
-          {on ? "Stop" : "Play"}
+          {on ? t("Stop") : t("Play")}
         </TouchButton>
       </div>
     </div>

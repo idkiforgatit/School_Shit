@@ -2,7 +2,7 @@
 import * as T from "three";
 import { type Cell, lawn, planting, you } from "./foliage";
 import { add, block, box, drawn, footprint, group, merge, rod, seeded, stringLights, type Vec3 } from "./kit";
-import { DOOR_TREES, FENCE_Z, HALL, HOLES, type Hole, HOUSE, LAUNCH, OUTER, PICNIC, STREET, SWINGS, TALL, TREE, WORLD } from "./plan";
+import { DOOR_TREES, FENCE_Z, HALL, HOLES, type Hole, HOUSE, LAUNCH, OUTER, PICNIC, RAMP, STREET, SWINGS, TALL, TREE, WORLD } from "./plan";
 import { prop } from "./props";
 import type { Paints } from "./shell";
 import { finishOf, surfaced } from "./surface";
@@ -10,7 +10,7 @@ import { buildTown, GRASS } from "./town";
 import type { Solid, Spot2 } from "./walk";
 
 const POST = "dull #3a3634"; // painted iron
-const SLABS = ["#a59c8c", "#9b9181", "#aea593", "#a0907d", "#948c80"].map((c) => `stone ${c}`);
+const SLABS = ["#b8a68a", "#a8957a", "#c4b294", "#b2957a", "#9d8f7a"].map((c) => `stone ${c}`);
 const BOARDS = ["#82766a", "#8b7d6d", "#776c60", "#8f8374", "#7f7058"].map((c) => `wood ${c}`);
 const { x0: WEST, x1: EAST, z0: NORTH } = WORLD;
 const [WIDE, DEEP] = [EAST - WEST, WORLD.z1 - NORTH];
@@ -20,15 +20,16 @@ const TERRACE = -8.9; // where it ends
 /** Somebody, and how far they swing if they sit on a swing, in radians. */
 export type Swinger = Spot2 & { sway?: number };
 
-/** Something tall outside that disappears while it is between the camera and you. */
-export type Tall = { thing: T.Object3D; box: T.Box3 };
+/** Something tall outside that disappears while it is between the camera and you, or the camera is nearer to it than `near`. */
+export type Tall = { show: (on: boolean) => void; box: T.Box3; near?: number };
 
 type Way = [x: number, z: number][];
 /** Where everybody walks: how wide, how worn from 0 to 1, and along which points. */
 const WAYS: [wide: number, worn: number, way: Way][] = [
-  [0.62, 0.8, [[9, -8.6], [9.2, -10.6], [8.4, -13], [6.6, -15.6]]],
-  [0.55, 0.75, [[9.4, -9.8], [10.6, -12.2], [12.6, -14.6]]],
-  [0.5, 0.7, [[9.4, -9.6], [11.6, -10.4]]],
+  [0.62, 0.8, [[9, -8.6], [9.5, -10.8], [9.3, -13.6], [8.6, -15.6], [7.2, -16.4]]],
+  [0.55, 0.75, [[9.5, -10.2], [10.9, -12.4], [12.6, -14.6]]],
+  [0.6, 0.85, [[3.3, -8.7], [4.2, -9.5], [LAUNCH.x, LAUNCH.z]]],
+  [0.5, 0.7, [[8.7, -8.9], [7.2, -9.5], [LAUNCH.x + 0.4, LAUNCH.z]]],
   [0.66, 0.85, [[3.1, -8.6], [2.2, -11], [-0.4, -13], [-2.6, -13.4]]],
   [0.55, 0.75, [[1.6, -11.8], [2.4, -14.4], [3.4, -16.4]]],
   [0.55, 0.7, [[-5.8, -15.4], [-7.8, -17.4], [-9.6, -18.4]]],
@@ -88,7 +89,9 @@ function drawMap(random: () => number) {
     for (const { x, z } of PICNIC) for (const s of [-1, 1]) patch(x, z + s * 0.85, 2, 0.6, EARTH, 0.6);
     patch(-9.6, -12.6, 2.6, 2.4, EARTH, 0.6);
     patch(15.2, -14.4, 5, 0.8, EARTH, 0.6);
-    patch(LAUNCH.x, LAUNCH.z, 2.6, 2.6, EARTH, 0.6);
+    patch(LAUNCH.x, LAUNCH.z + 0.4, 3.2, 2, EARTH, 0.7);
+    patch(RAMP.x, RAMP.z, 4.2, 4, EARTH, 0.6);
+    for (const [x, z, wide, deep] of [[-2.4, 0.2, 0.7, 3.6], [0, -2.4, 3.6, 0.8], [3.4, 0.2, 0.7, 2.6]]) patch(RAMP.x + x, RAMP.z + z, wide, deep, EARTH, 0.45); // all want to see it from close by
     // Gravel round the terrace, through the kitchen garden and under the windows
     for (let x = -7.4; x < 14.5; x += 0.3) dab(x, TERRACE - 0.1 + (random() - 0.5) * 0.4, 0.55 + random() * 0.35, GRAVEL, 0.8);
     patch(15.6, -8.2, 5, 1.8, GRAVEL, 0.9);
@@ -169,6 +172,29 @@ function slices(mesh: T.Mesh): Slice[] {
   mesh.geometry.setIndex(found.flatMap((slice) => slice.corners));
   let end = 0;
   return found.filter((slice) => slice.corners.length).map(({ box, corners }) => ({ box, end: (end += corners.length) }));
+}
+
+/** A switch for the triangles that reach into `box`. They are part of large meshes, so they are emptied in their index. */
+function cutOut(all: T.Object3D[], box: T.Box3) {
+  const at = new T.Vector3();
+  const parts = all.flatMap((mesh) => {
+    if (!(mesh instanceof T.Mesh) || !mesh.geometry.index) return [];
+    const { index, attributes: { position } } = mesh.geometry as T.BufferGeometry & { index: T.BufferAttribute };
+    const found: number[] = [];
+    for (let i = 0; i < index.count; i += 3)
+      if ([i, i + 1, i + 2].some((k) => box.containsPoint(at.fromBufferAttribute(position, index.getX(k))))) found.push(i, i + 1, i + 2);
+    return found.length ? [{ index, found, corners: found.map((i) => index.getX(i)) }] : [];
+  });
+  let shown = true;
+  return (show: boolean) => {
+    if (show === shown) return;
+    shown = show;
+    for (const { index, found, corners } of parts) {
+      for (const [k, i] of found.entries()) index.setX(i, show ? corners[k] : 0);
+      index.addUpdateRange(found[0], found.at(-1)! - found[0] + 1);
+      index.needsUpdate = true;
+    }
+  };
 }
 
 /** Leaves out what the camera doesn't see of `all`. While you are indoors that is everything but what is behind a window or beside the house. Without a camera all of it shows. */
@@ -268,7 +294,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   };
   function hide(thing: T.Object3D) {
     merge(thing, paints.outside);
-    tall.push({ thing, box: new T.Box3().setFromObject(thing) });
+    tall.push({ show: (on) => void (thing.visible = on), box: new T.Box3().setFromObject(thing) });
   }
   function lampPost(to: T.Object3D, x: number, z: number, side: number) {
     const l = group(to, [x, 0, z]);
@@ -380,7 +406,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
     put(i ? "table-lunch" : "table-game", x, z, i ? Math.PI : 0, 1, 0.755 - (i ? 0 : 0.345)); // a prop stands on its lowest point: here a sleeve
   }
   pools.push([4, -17.8, 6.5]);
-  const poles: Vec3[] = [[-1.1, 3.43, -21], [8, 3.43, -20.4], [8, 3.43, -14.6], [0, 3.43, -15.2]];
+  const poles: Vec3[] = [[-1.1, 3.43, -21], [8, 3.43, -20.4], [8.3, 3.43, -14.6], [0, 3.43, -15.2]];
   for (const [x, , z] of poles) stand("light-pole", x, z, Math.atan2(x - 3.8, z + 17.8) + Math.PI / 2);
   const wires = group(room, [0, 0, 0]);
   for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2]]) {
@@ -390,14 +416,8 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
     stringLights(wires, Array.from({ length: count + 1 }, (_, i) => spot(i)), "#f0d3a0", 0.03);
   }
 
-  // Where paper planes take off
-  put("platform", LAUNCH.x, LAUNCH.z, Math.PI);
-  stand("plane-crate", LAUNCH.x + 1.45, LAUNCH.z - 0.05, -0.25);
-  stand("plane-sign", LAUNCH.x + 1.7, LAUNCH.z + 1.15, -0.35);
-  for (const [x, z, turn] of [[-1.3, -1.6, 0.6], [1.1, -2.3, 2.4], [-0.4, -3.1, 4], [1.9, -0.55, 1.2]]) put("paper-plane", LAUNCH.x + x, LAUNCH.z + z, turn, 1, 0.03);
-  const [mast, blows] = [{ x: LAUNCH.x - 1.5, z: LAUNCH.z + 0.6 }, 2.7];
-  put("windsock", mast.x + 0.625 * Math.cos(blows), mast.z - 0.625 * Math.sin(blows), blows);
-  solids.push({ x0: mast.x - 0.1, x1: mast.x + 0.1, z0: mast.z - 0.1, z1: mast.z + 0.1 });
+  const beams = takeOff(put, solids, wires, plots[0]);
+  pools.push([LAUNCH.x, LAUNCH.z + 0.5, 2.6]);
 
   // The kitchen garden
   for (const [i, [x, z]] of BEDS.entries()) {
@@ -563,7 +583,22 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
       thing.traverse((node) => {
         if (node instanceof T.Mesh) mine.push(node);
       });
-  room.userData.onlySeen = onlySeen(mine); // outdoors.ts calls it, which has the camera
+  // The gate of the ramp gets out of the way too. It is only cut out of the large meshes, so it costs no draw calls
+  const see = onlySeen(mine);
+  let gate: ReturnType<typeof cutOut> | undefined;
+  room.userData.onlySeen = (camera?: T.Camera) => { // outdoors.ts calls it, which has the camera
+    see(camera);
+    gate ??= cutOut([...plots[0].children, ...wires.children], GATE); // only now, because `see` has sorted the triangles
+    if (!camera) gate(true); // the coarse shadow has all of it
+  };
+  tall.push({
+    show(on) {
+      gate?.(on);
+      spots.count = shine.length - (on ? 0 : 4); // the light on its board
+    },
+    box: GATE,
+    near: 3,
+  });
 
   // Pools of lamplight
   const glow = drawn(64, 64, (g) => {
@@ -575,8 +610,9 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
     g.fillRect(0, 0, 64, 64);
   });
   const light = new T.MeshBasicMaterial({ map: glow, color: "#000000", blending: T.AdditiveBlending, depthWrite: false, fog: false });
-  const spots = new T.InstancedMesh(new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2), light, pools.length);
-  for (const [i, [x, z, r]] of pools.entries()) spots.setMatrixAt(i, new T.Matrix4().makeScale(r, 1, r).setPosition(x, 0.045, z));
+  const shine = [...pools.map(([x, z, r]) => new T.Matrix4().makeScale(r, 1, r).setPosition(x, 0.045, z)), ...beams];
+  const spots = new T.InstancedMesh(new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2), light, shine.length);
+  for (const [i, spot] of shine.entries()) spots.setMatrixAt(i, spot);
   room.add(spots);
 
   return {
@@ -605,6 +641,64 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
       }
     },
   };
+}
+
+const GATE_Z = RAMP.z + RAMP.deep / 2 + 0.09; // over the lower end of the ramp
+/** The gate from a metre up: a triangle of its posts always reaches into that, and nothing of the ramp does. */
+const GATE = new T.Box3(new T.Vector3(RAMP.x - 2.3, 1, GATE_Z - 0.3), new T.Vector3(RAMP.x + 2.3, 3.6, GATE_Z + 0.3));
+
+/** The ramp where paper planes take off, with the big ones on it. Returns where lamplight falls on it. */
+function takeOff(put: (name: string, x: number, z: number, turn?: number, scale?: number | Vec3, y?: number) => T.Mesh, solids: Solid[], wires: T.Object3D, yard: T.Object3D) {
+  const { x, z, low, high, deep } = RAMP;
+  const lean = Math.atan2(high - low, deep);
+  const random = seeded(29);
+  const near = (by: number) => (random() - 0.5) * 2 * by;
+  put("platform", LAUNCH.x, LAUNCH.z, Math.PI);
+  put("launch-ramp", x, z);
+  put("launch-gate", x, GATE_Z, 0, 1, -0.03);
+  /** Pallets on top of each other, none of them quite straight. */
+  const pile = (px: number, pz: number, count: number, turn = 0) => {
+    for (let i = 0; i < count; i++) put("pallet", px + near(0.02), pz + near(0.02), turn + near(0.03) + (i % 2) * Math.PI, 1, i * 0.144);
+  };
+  for (const s of [-1, 1]) {
+    pile(x + s * 0.95, z - 1.32, 6);
+    pile(x + s * 0.95, z - 0.2, 3);
+  }
+  // Theirs is the yellow one, and yours the one that is left: they lie in their stands, noses a little up
+  for (const [name, s] of [["plane-yellow", -1], ["plane-blue", 1]] as const) {
+    const [along, up] = [2.09 - s * 0.09, 0.046];
+    put(name, x + s * 1.2, z + deep / 2 - along * Math.cos(lean) + up * Math.sin(lean), 0, 1, low + along * Math.sin(lean) + up * Math.cos(lean)).rotation.x = lean + 0.044;
+  }
+  // A third one is still being painted, on two pallets beside the ramp
+  const bench = { x: x + 2.42, z: z + 0.55 };
+  pile(bench.x, bench.z, 2, Math.PI / 2);
+  put("plane-plain", bench.x, bench.z - 0.1, 0, 1, 0.3).rotation.set(0.3, Math.PI - 0.35, 0.05, "YXZ");
+  put("paint-pots", bench.x + 0.2, bench.z + 0.5, 0.4, 1, 0.288);
+  put("plane-crate", bench.x - 0.1, bench.z + 1.05, 0.2);
+  for (const [px, pz, turn] of [[-3.1, 0.6, 0.6], [-2.6, -2.4, 2.4], [0.8, -3.2, 4], [1.6, 2.4, 1.2]]) put("paper-plane", x + px, z + pz, turn, 1.2, 0.03);
+  const [mast, blows] = [{ x: x + 1.95, z: z - 1.72 }, 2.9];
+  put("windsock", mast.x + 0.625 * 1.25 * Math.cos(blows), mast.z - 0.625 * 1.25 * Math.sin(blows), blows, 1.25);
+  solids.push({ x0: x - 2.02, x1: x + 2.02, z0: z - 1.8, z1: GATE_Z + 0.08 }, { x0: x + 2, x1: bench.x + 0.78, z0: bench.z - 1.02, z1: bench.z + 1.3 });
+
+  // Bulbs over the board and along the ramp, like on a runway, and flags on lines to the poles of the tables
+  const v = (px: number, py: number, pz: number) => new T.Vector3(px, py, pz);
+  const row = (count: number, spot: (t: number) => T.Vector3, size: number) => stringLights(wires, Array.from({ length: count + 1 }, (_, i) => spot(i / count)), "#f0d3a0", size);
+  row(11, (t) => v(x - 2 + t * 4, 3.12, GATE_Z + 0.07), 0.04);
+  for (const s of [-1, 1]) {
+    row(6, (t) => v(x + s * 1.79, low + 0.12 + t * (high - low), z + deep / 2 - t * deep), 0.034);
+    const [from, to] = [v(x + s * 2, 3.2, GATE_Z), s < 0 ? v(0, 3.43, -15.2) : v(8.3, 3.43, -14.6)];
+    const line = (t: number) => from.clone().lerp(to, t).add(v(0, -Math.sin(t * Math.PI) * 0.4, 0));
+    const count = Math.round(from.distanceTo(to) / 0.34);
+    row(Math.round(count * 0.6), line, 0.03);
+    for (let i = 0; i < count; i++) {
+      const [a, b] = [line((i + 0.12) / count), line((i + 0.88) / count)];
+      const tip = a.clone().lerp(b, 0.5).add(v(near(0.05), -0.3, 0.05 + near(0.05)));
+      add(yard, new T.BufferGeometry().setFromPoints([a, tip, b, b, tip, a]), `fabric ${["#c4553a", "#efe3c8", "#4c8fb0", "#dca032"][i % 4]}`, [0, 0, 0]);
+    }
+  }
+  const onRamp = new T.Matrix4().makeRotationX(lean).scale(v(1.75, 1, 1.8)).setPosition(x, (low + high) / 2 + 0.03, z);
+  const onBoard = [1, -1].flatMap((s) => [-0.68, 0.68].map((px) => new T.Matrix4().makeRotationX((s * Math.PI) / 2).scale(v(0.95, 1, 0.52)).setPosition(x + px, 2.7, GATE_Z + s * 0.075)));
+  return [onRamp, ...onBoard];
 }
 
 /** Half a basketball court, the hoop facing the building: old paint on asphalt, with cracks where grass comes through. */

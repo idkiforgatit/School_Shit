@@ -3,9 +3,17 @@ import { useSyncExternalStore } from "react";
 /** Everything the laptop remembers, kept in this browser under one prefix. */
 
 const PREFIX = "recess-os:";
+/** Your name and looks, see use-friends.ts. */
+export const ME = "me";
+/** How you want the game, see settings.tsx. */
+export const SETTINGS = "settings";
+/** How far you are with learning, and the test you are in, see ../use-learned.ts. */
+export const LEARNED = "learned";
+export const TEST = "test";
+const KEPT = [ME, SETTINGS, LEARNED, TEST];
 const known = new Map<string, unknown>(); // also keeps work alive while the laptop is on, if the browser won't save
 const listeners = new Set<() => void>();
-let refused = false;
+const refused = new Set<string>(); // what it won't save now
 
 const tell = () => listeners.forEach((listener) => listener());
 
@@ -47,9 +55,9 @@ export function useSaved<T>(name: string, start: T, check: (stored: unknown) => 
     known.set(name, value);
     try {
       localStorage.setItem(PREFIX + name, JSON.stringify(value));
-      refused = false;
+      refused.delete(name);
     } catch {
-      refused = true;
+      refused.add(name);
     }
     tell();
   };
@@ -57,16 +65,17 @@ export function useSaved<T>(name: string, start: T, check: (stored: unknown) => 
 }
 
 /** True while the browser refuses to save: it's full, or storage is blocked. */
-export const useSaveRefused = () => useSyncExternalStore(subscribe, () => refused, () => false);
+export const useSaveRefused = () => useSyncExternalStore(subscribe, () => refused.size > 0, () => false);
 
+/** Forgets everything but who you are, your settings and what you learned: those aren't the laptop's. */
 export function clearSaved() {
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX) && !KEPT.includes(key.slice(PREFIX.length))) localStorage.removeItem(key);
   } catch {
     // Blocked storage has nothing to clear
   }
-  known.clear();
-  refused = false;
+  for (const name of [...known.keys()]) if (!KEPT.includes(name)) known.delete(name);
+  refused.clear();
   tell();
 }
 

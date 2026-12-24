@@ -2,11 +2,8 @@
 // One unit is one metre.
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { leafPaints, plant } from "./foliage";
-import type { Look } from "./people";
 import { gatherProps, propPaint } from "./props";
 import { dressed, read, surfaced } from "./surface";
 import type { Solid } from "./walk";
@@ -313,108 +310,6 @@ export function wallLights(wall: T.Object3D, long: number, y: number, paint: T.M
   stringLights(wall, Array.from({ length: bulbs + 1 }, (_, i) => spot(i)), paint);
 }
 
-/* ---------- characters ---------- */
+/* ---------- the students, see person.ts ---------- */
 
-export type Pose = "Stand" | "Sofa" | "Beanbag" | "Desk" | "Walk" | "Run";
-export type Place = { x: number; z: number; turn: number; pose: Pose };
-export type Person = ReturnType<typeof buildPerson>;
-
-let model: Promise<GLTF> | undefined; // one file dresses everybody; made by art/person.py
-
-export function loadPerson() {
-  model ??= new GLTFLoader().loadAsync("/models/person.glb").then(
-    (source) => {
-      // The file holds every bone in every clip; these two are only the right arm
-      for (const clip of source.animations)
-        if (clip.name === "Wave" || clip.name === "HandUp") clip.tracks = clip.tracks.filter((t) => /ArmR|handR/.test(t.name));
-      return source;
-    },
-    (error) => {
-      model = undefined; // so the next try loads again
-      throw error;
-    },
-  );
-  return model;
-}
-
-// How far one second of each clip walks, so feet don't slide
-const PACE: Partial<Record<Pose, number>> = { Walk: 0.97, Run: 2.5 };
-
-/** A student. The origin is the floor under them; they face +z. `phase` keeps people from moving in step. */
-export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) {
-  const body = clone(source.scene);
-  const paints: Record<string, T.MeshStandardMaterial> = {};
-  body.traverse((node) => {
-    if (!(node instanceof T.SkinnedMesh)) return;
-    const { name, color } = node.material as T.MeshStandardMaterial;
-    paints[name] ??= matte("#ffffff", { flatShading: false });
-    paints[name].color.copy(color);
-    node.material = paints[name];
-    node.castShadow = !["White", "Iris", "Dark", "Lip"].includes(name); // too small to matter
-    node.receiveShadow = true;
-    node.frustumCulled = false; // its box is that of the standing pose
-  });
-  const part = (name: string) => body.getObjectByName(name)!;
-  const eyes = part("eyes");
-
-  const mixer = new T.AnimationMixer(body);
-  const clips = Object.fromEntries(source.animations.map((c) => [c.name, mixer.clipAction(c)]));
-  for (const clip of Object.values(clips)) {
-    clip.play().setEffectiveWeight(0);
-    clip.time = (phase * 1.3) % clip.getClip().duration;
-  }
-  const { Wave, HandUp, ...poses } = clips;
-  let current: Pose = "Stand";
-  let fresh = true;
-  let last = 0;
-
-  function dress(next: Look) {
-    const colors: Record<string, string> = {
-      Skin: next.skin,
-      Hair: next.hair,
-      Top: next.top,
-      Trim: next.top,
-      Pants: next.pants,
-      Cuff: next.pants,
-      Shoe: next.shoes,
-      Cap: next.cap ?? next.top,
-    };
-    for (const [name, color] of Object.entries(colors)) paints[name].color.set(color);
-    paints.Trim.color.offsetHSL(0, 0, -0.07);
-    paints.Cuff.color.offsetHSL(0, -0.05, 0.1);
-    for (const style of ["short", "long", "bun", "cap"]) part(`Hair_${style}`).visible = style === next.style;
-    part("Hoodie").visible = part("Hands").visible = Boolean(next.hoodie);
-    part("Tee").visible = part("Arms").visible = !next.hoodie;
-  }
-  dress(look);
-
-  return {
-    group: body,
-    head: part("head"),
-    dress,
-    /** What the body does from now on. `speed` is for walking, in metres a second. */
-    pose(name: Pose, speed = 0) {
-      current = name;
-      const pace = PACE[name];
-      if (pace) clips[name].timeScale = Math.max(0.6, speed / pace);
-    },
-    /** Call every frame. `arm` lays a wave or a raised hand over the pose. */
-    tick(seconds: number, arm?: "Wave" | "HandUp") {
-      const delta = Math.min(0.1, seconds - last);
-      last = seconds;
-      const k = calm || fresh ? 1 : 1 - Math.exp(-delta * 10);
-      fresh = false;
-      for (const [name, clip] of Object.entries(poses))
-        clip.weight += (Number(name === current) - clip.weight) * k;
-      for (const [name, clip] of [["Wave", Wave], ["HandUp", HandUp]] as const) {
-        // Clips share a bone by weight, and the poses add up to 1: this makes the arm count for `up` of it
-        const up = clip.weight / (1 + clip.weight);
-        const next = Math.min(0.98, up + (Number(name === arm) - up) * k);
-        clip.weight = next / (1 - next);
-      }
-      for (const clip of Object.values(clips)) clip.setEffectiveWeight(clip.weight < 0.002 ? 0 : clip.weight);
-      mixer.update(calm && !PACE[current] ? 0 : delta);
-      eyes.scale.y = !calm && (seconds + phase * 1.7) % 4 < 0.13 ? 0.12 : 1;
-    },
-  };
-}
+export { buildPerson, loadPerson, type Mood, type Person, type Place, type Pose } from "./person";

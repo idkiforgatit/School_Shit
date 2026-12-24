@@ -6,6 +6,7 @@ import { prop } from "./props";
 import type { Paints, Sides } from "./shell";
 import { cushion, rug } from "./soft";
 import type { Solid } from "./walk";
+import { isHebrew } from "./questions";
 
 const BOARD = { x: 0.6, y: 2.2, width: 4.2, height: 2.62 };
 
@@ -116,11 +117,13 @@ export function furnishClass(room: T.Object3D, wall: Sides, solids: Solid[], pai
   cushion(things, [0.45, 0.14, 0.45], "fabric #54685c", [3.6, 0.09, 3.35], [5, 2, 5]).rotation.y = 0.5;
 
   merge(things, paints.inside);
-  return (lines: string[]) => {
+  const setBoard = (lines: string[]) => {
     slate.map?.dispose();
     slate.map = drawn(1024, 640, (g) => write(g, lines, font));
     slate.needsUpdate = true;
   };
+  setBoard(["Today:", "find x"]);
+  return setBoard;
 }
 
 /** The old slate: what was wiped off a hundred times, and the lines on top, in chalk. */
@@ -141,8 +144,12 @@ function write(g: CanvasRenderingContext2D, lines: string[], font: string) {
   }
   g.textBaseline = "middle";
   const chalk = (size: number) => (g.font = `600 ${size}px "Chalkboard SE", "Segoe Print", ${font}`);
+  const plain = !lines.every((line) => line.includes("=")); // no equations: everything in the middle
+  g.direction = lines.some(isHebrew) ? "rtl" : "ltr";
+  if (plain) g.textAlign = "center";
   // The equals signs stand below each other
   const sizes = () => {
+    if (plain) return { left: lines.map(() => 0), wide: Math.max(...lines.map((line) => g.measureText(line).width)) };
     const parts = lines.map((line) => [line.split("=")[0], line].map((part) => g.measureText(part).width));
     const left = Math.max(...parts.map(([before]) => before));
     return { left: parts.map(([before]) => left - before), wide: left + Math.max(...parts.map(([before, all]) => all - before)) };
@@ -152,7 +159,7 @@ function write(g: CanvasRenderingContext2D, lines: string[], font: string) {
   const { left, wide } = sizes();
   lines.forEach((line, i) => {
     g.fillStyle = i === lines.length - 1 ? "#f3d488" : "#f2eee2";
-    g.fillText(line, (1024 - wide) / 2 + left[i], 118 + i * 172);
+    g.fillText(line, plain ? 512 : (1024 - wide) / 2 + left[i], 118 + i * 172);
   });
   // Chalk skips over the pores of the slate
   g.fillStyle = "rgba(53, 71, 63, 0.5)";

@@ -1,19 +1,20 @@
 // What is in the lounge: a sofa corner, a reading chair, study tables, a games corner, a kitchen and Michael's corner.
 // The furniture is modelled (art/props/lounge.json); what is printed or on a screen is on one sheet (art/lounge_art.py).
+// What moves when you touch it is not in here but in pokes.ts.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { add, ball, block, box, footprint, group, laptop, merge, mug, plant, rod, seeded, stringLights, type Vec3 } from "./kit";
-import { DEN, HOLES, SEATS, TABLES, TEACHER } from "./plan";
+import { furnishKitchen } from "./kitchen";
+import { add, ball, block, box, footprint, group, laptop, merge, mug, plant, rod, seeded, type Vec3 } from "./kit";
+import { DEN, SEATS, TABLES, TEACHER } from "./plan";
 import { prop } from "./props";
 import type { Paints, Sides } from "./shell";
-import { cloth } from "./soft";
 import type { Solid } from "./walk";
 
-const BRASS = "metal #b08a45";
-const IRON = "dull #2b302f";
-const OAK = "wood #a8794a";
-const WALNUT = "wood #5b3a28";
-const [CREAM, RUST, OCHRE, TEAL, GREEN] = ["#e9dfc8", "#a8503a", "#c08f3c", "#2f6a6c", "#3f5a48"];
+export const BRASS = "metal #b08a45";
+export const IRON = "dull #2b302f";
+export const OAK = "wood #a8794a";
+export const WALNUT = "wood #5b3a28";
+export const [CREAM, RUST, OCHRE, TEAL, GREEN] = ["#e9dfc8", "#a8503a", "#c08f3c", "#2f6a6c", "#3f5a48"];
 
 /** Where each picture is on the sheet: x, y, width and height. Printed by art/lounge_art.py. */
 const SHEET = [1536, 1536];
@@ -37,11 +38,14 @@ type Art = keyof typeof ART;
 type Spot = [name: string, x: number, y: number, z: number, turn?: number, scale?: number | Vec3, tint?: string];
 const put = (to: T.Object3D, spots: Spot[]) => spots.map(([name, x, y, z, ...how]) => prop(to, name, [x, y, z], ...how));
 /** A cushion that lies on the floor. */
-const lying = (to: T.Object3D, [x, y, z]: Vec3, turn: number, tint: string, size: Vec3 = [1.1, 1.1, 1.3]) =>
+export const lying = (to: T.Object3D, [x, y, z]: Vec3, turn: number, tint: string, size: Vec3 = [1.1, 1.1, 1.3]) =>
   void (prop(group(to, [x, y, z], turn), "lounge/cushion", [0, 0.045 * size[2], 0.235 * size[1]], 0, size, tint).rotation.x = -Math.PI / 2);
+let sheet: Sheet | undefined;
+/** The sheet is there once, for pokes.ts too. */
+export const openSheet = () => (sheet ??= makeSheet());
 
 /** The sheet with everything printed. What it puts up is one mesh for each wall in the end (see `join`). */
-function openSheet() {
+function makeSheet() {
   const art = new T.TextureLoader().load(`/textures/lounge-art${matchMedia("(pointer: coarse)").matches ? "-small" : ""}.webp`);
   Object.assign(art, { flipY: false, colorSpace: T.SRGBColorSpace, anisotropy: 4 });
   const ink = new T.MeshStandardMaterial({ map: art, roughness: 0.8, side: T.DoubleSide });
@@ -79,7 +83,26 @@ function openSheet() {
   }
   return { ink, lit, show, lay, framed, taped };
 }
-type Sheet = ReturnType<typeof openSheet>;
+export type Sheet = ReturnType<typeof makeSheet>;
+
+/** Plants that stand on the floor or, `up` metres high, on a stool. You can water the thirsty ones. */
+export const PLANTS: [x: number, z: number, size: number, up: number, thirsty: boolean][] = [
+  [-6.95, 4.85, 1.5, 0, true], [-6.35, 5.05, 0.8, 0, false], [6.95, 4.95, 1.35, 0, false], [-0.4, 5.0, 1.2, 0, true], [0.3, 5.12, 0.62, 0.42, true], [-5.02, -4.95, 0.72, 0, true],
+];
+/** Which of SEATS.lounge are beanbags. */
+export const BEANBAGS = [1, 4];
+/** The first coat hook, on the wall to the hall. */
+export const HOOK = { x: -5.08, y: 1.77 };
+
+/** A dart that sticks where a picture is. */
+export function dart(to: T.Object3D, color: string, at: Vec3) {
+  const one = group(to, at);
+  one.rotation.set(1.48, 0, at[0]);
+  rod(one, 0.003, 0.05, BRASS, [0, 0.03, 0]);
+  rod(one, 0.006, 0.045, "metal #8c8a86", [0, 0.07, 0]);
+  for (const turn of [0, Math.PI / 2]) block(one, [0.032, 0.035, 0.001], `paper ${color}`, [0, 0.115, 0]).rotation.y = turn;
+  return one;
+}
 
 /** Fills the lounge and returns the cat, which breathes. */
 export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], paints: Paints, _font: string) {
@@ -100,9 +123,8 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
     prop(sofa, `lounge/${name}`, [x, 0.42, name === "cushion" ? 0.02 : 0.07], turn, size, tint).rotation.set(lean, turn, 0, "YXZ");
   solid(sofa);
 
-  for (const [i, tint] of [[1, "#2f5a5c"], [4, "#8f5c3c"]] as const) {
+  for (const i of BEANBAGS) {
     const { x, z, turn } = SEATS.lounge[i];
-    prop(things, "lounge/beanbag", [x - Math.sin(turn) * 0.1, 0, z - Math.cos(turn) * 0.1], turn, 1, tint);
     const [cx, cz] = [x - Math.sin(turn) * 0.15, z - Math.cos(turn) * 0.15];
     solids.push({ x0: cx - 0.45, x1: cx + 0.45, z0: cz - 0.45, z1: cz + 0.45 });
   }
@@ -118,8 +140,6 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
   const pizza = group(table, [-0.03, 0.397, 0.02], 0.3);
   box(pizza, [0.38, 0.028, 0.38], "card #c8a877", [-0.2, 0.014, 0], 0.003);
   lay(pizza, "pizza", 0.35, [-0.2, 0.0292, 0], 0);
-  box(pizza, [0.38, 0.006, 0.38], "card #b99a6b", [0.195, 0.012, 0], 0).rotation.z = 0.03; // its lid lies open
-  lay(pizza, "comic", 0.15, [0.23, 0.0185, 0.04], 0.5);
   for (const [x, z, color] of [[0.16, 0.36, RUST], [0.3, -0.31, TEAL], [-0.1, -0.35, CREAM]] as const) mug(table, [x, 0.396, z], color);
   solid(table);
 
@@ -127,32 +147,23 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
   const lamp = group(things, [DEN.x - 1.42, 0, DEN.z - 3.05]);
   rod(lamp, 0.14, 0.025, BRASS, [0, 0.0125, 0], 0.125);
   rod(lamp, 0.011, 1.6, BRASS, [0, 0.82, 0]);
-  show(lamp, "shade", new T.CylinderGeometry(0.17, 0.23, 0.3, 28, 1, true), [0, 1.66, 0], lit);
   solids.push({ x0: lamp.position.x - 0.12, x1: lamp.position.x + 0.12, z0: lamp.position.z - 0.12, z1: lamp.position.z + 0.12 });
 
   // The settee closes the circle round the table; somebody left a jumper over its back
   const settee = group(things, [0.12, 0, -1.32], -2.06, 1.12);
   put(settee, [["lounge/settee", 0, 0, 0], ["lounge/jumper", 0.122, 0.091, -0.302, 0, 1, "#8a4a50"]]);
-  prop(settee, "lounge/cushion", [-0.36, 0.39, 0.04], 0, 0.76, OCHRE).rotation.set(-0.4, 0.25, 0, "YXZ");
   solid(settee);
 
   /* ---------- on the round rug: a game that nobody finished ---------- */
   const crate = group(things, [1.5, 0, 0.5], 0.3);
   solid(...put(crate, [["lounge/low-table", 0, 0, 0]]));
   lay(crate, "game", 0.42, [-0.06, 0.3315, 0], 0.08);
-  for (const [x, z, color] of [[-0.2, 0.13, RUST], [-0.03, -0.13, TEAL], [-0.08, -0.14, OCHRE], [0.05, 0.07, CREAM]] as const) {
-    rod(crate, 0.011, 0.024, `gloss ${color}`, [x, 0.344, z], 0.005, 10);
-    ball(crate, 0.0085, `gloss ${color}`, [x, 0.361, z]);
-  }
-  for (const [x, z, turn] of [[0.2, 0.06, 0.5], [0.235, 0.115, 1.2]]) box(crate, [0.016, 0.016, 0.016], `gloss ${CREAM}`, [x, 0.339, z], 0.003).rotation.y = turn;
   for (const [i, turn] of [0.1, 0.24, -0.05, 0.16].entries()) block(crate, [0.062, 0.002, 0.09], `paper ${i % 2 ? CREAM : RUST}`, [0.235, 0.332 + i * 0.002, -0.12]).rotation.y = turn;
   mug(crate, [0.24, 0.33, 0.24], GREEN);
-  lying(things, [1.02, 0.012, 0.98], -0.75, "#8c4a3c");
   lying(things, [2.02, 0.012, -0.04], 2.3, "#c2a55e");
   const bag = group(things, [0.86, 0.012, 0.02], 0.9);
   prop(bag, "lounge/backpack", [0, 0.14, -0.2], 0, 0.95, "#4b5f58").rotation.x = Math.PI / 2; // on its back
   put(bag, [["lounge/notebook-open", 0.03, 0.01, 0.44, 0.4, 0.85]]);
-  put(things, [["school/shoes", 1.95, 0.012, 1.12, 0.7], ["lounge/skateboard", 0.62, 0, 1.52, 0.35]]);
 
   // A chair to read in, between the shelves and the window
   const [chair, pile] = put(things, [["lounge/armchair", -6.55, 0, -3.72, 1.15], ["lounge/book-pile", -6.62, 0, -3.12, 0.5]]);
@@ -167,9 +178,6 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
       for (const [j, what] of [...row].entries())
         if (what !== ".")
           prop(back, what === "p" ? "lounge/book-pile" : `lounge/books-${what}`, [x + (i ? 0.31 - j * 0.32 : j * 0.32 - 0.31), y, 0.2], what === "p" ? j : 0, size, ["#ffffff", "#e8cdb6", "#c4d4cc"][(k + i + j) % 3]);
-  add(back, new T.SphereGeometry(0.085, 20, 14), "gloss #5d8790", [-6.62, 1.49, 0.2]);
-  rod(back, 0.045, 0.03, WALNUT, [-6.62, 1.295, 0.2], 0.03);
-  rod(back, 0.006, 0.11, BRASS, [-6.62, 1.35, 0.2]);
   plant(back, [-6.6, 2.06, 0.2], 0.62);
   plant(back, [-5.72, 2.06, 0.2], 0.45);
   boxOfThings(back, [-6.1, 2.06, 0.2]);
@@ -177,25 +185,21 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
 
   /* ---------- the west wall: records and the television, the piano, two arcade machines ---------- */
   const cabinet = put(left, [["lounge/sideboard", 0.72, 0, 0.27]])[0];
-  const [tv] = put(left, [["lounge/tv", 0.35, 0.516, 0.3, 0.14, 0.95], ["lounge/record-player", 1.27, 0.516, 0.25, -0.05]]);
-  show(tv, "tv-screen", new T.PlaneGeometry(0.36, 0.28), [-0.075, 0.24, 0.245], lit);
-  for (let i = 0; i < 5; i++) show(left, `record-${i as 0 | 1 | 2 | 3 | 4}`, 0.3, [0.8 + i * 0.024, 0.665, 0.14 + i * 0.012]).rotation.set(-0.16, 0, 0);
+  put(left, [["lounge/record-player", 1.27, 0.516, 0.25, -0.05]]); // the TV hangs over it, see tv.ts
   // The console on the floor in front of it, with a lead to the beanbag
   box(left, [0.26, 0.06, 0.2], "gloss #55524d", [0.3, 0.03, 0.72], 0.014);
   box(left, [0.09, 0.02, 0.012], "gloss #a8503a", [0.33, 0.04, 0.822], 0.003);
-  box(left, [0.15, 0.026, 0.075], "gloss #55524d", [0.62, 0.013, 1.45], 0.012).rotation.y = 0.5;
   add(left, new T.TubeGeometry(new T.CatmullRomCurve3([[0.3, 0.82], [0.2, 1.05], [0.42, 1.2], [0.36, 1.4], [0.56, 1.43]].map(([x, z]) => new T.Vector3(x, 0.006, z))), 20, 0.004, 5), "rubber #26242a", [0, 0, 0]);
-  const [guitar] = put(left, [["lounge/guitar", -0.5, 0, 0.36, -0.1]]);
-  solid(cabinet, guitar);
+  solid(cabinet);
+  solids.push({ x0: -7.34, x1: -6.95, z0: 0.3, z1: 0.7 }); // the guitar
   for (const [i, x] of [-3.32, -4.07].entries()) solid(arcade(left, x, i ? "toast" : "crumbs", sheet));
   // On the piano, which is in things.ts
   show(left, "notes", 0.4, [-1.72, 1.025, 0.4]).rotation.x = -0.14;
   put(left, [["lounge/book-pile", -2.2, 1.2, 0.2, 0.2, 0.8]]);
   plant(left, [-1.2, 1.2, 0.2], 0.42);
 
-  framed(left, "map", 1.12, [0.52, 2.2], WALNUT);
+  taped(left, "bands", 0.54, [0.62, 2.24], 0.015); // over the TV
   framed(left, "fields", 0.38, [1.36, 2.52], "paint #e9dfc8");
-  framed(left, "print", 0.36, [1.36, 1.95], WALNUT);
   taped(left, "crayon", 0.32, [-0.4, 1.72], 0.05);
   framed(left, "friends", 0.86, [-1.22, 2.12], OAK);
   framed(left, "hills", 0.6, [-2.06, 2.42], "paint #e9dfc8");
@@ -209,21 +213,12 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
 
   /* ---------- games ---------- */
   const pingpong = put(things, [["lounge/pingpong", -3.9, 0, 2.75]])[0];
-  for (const [x, z, turn, tint] of [[-4.95, 3.05, 2.1, "#ffffff"], [-2.85, 2.5, -0.9, "#7f8896"]] as const) prop(things, "lounge/bat", [x, 0.762, z], turn, 1, tint);
-  ball(things, 0.02, "gloss #e8dcc4", [-4.6, 0.782, 2.8]);
   solid(pingpong);
   const target = group(front, [0, 1.73, 0]);
   rod(target, 0.34, 0.03, "carpet #3d3a36", [0, 0, 0.018]).rotation.x = Math.PI / 2; // for the darts that miss
   rod(target, 0.228, 0.036, "rubber #1c1a1b", [0, 0, 0.045]).rotation.x = Math.PI / 2;
   show(target, "darts", new T.CircleGeometry(0.226, 40), [0, 0, 0.064]);
-  for (const [x, y, color] of [[0.03, 0.06, RUST], [-0.05, -0.02, RUST], [0.11, -0.09, TEAL], [0.29, 0.13, TEAL]] as const) {
-    const dart = group(target, [x, y, 0.064]);
-    dart.rotation.set(1.48, 0, x);
-    rod(dart, 0.003, 0.05, BRASS, [0, 0.03, 0]);
-    rod(dart, 0.006, 0.045, "metal #8c8a86", [0, 0.07, 0]);
-    for (const turn of [0, Math.PI / 2]) block(dart, [0.032, 0.035, 0.001], `paper ${color}`, [0, 0.115, 0]).rotation.y = turn;
-  }
-  taped(front, "bands", 0.74, [-3.6, 2.02], 0.015);
+  dart(target, TEAL, [0.29, 0.13, 0.034]); // that one missed
   framed(front, "rules", 0.56, [-7.0, 1.95], OAK);
 
   /* ---------- study tables ---------- */
@@ -233,69 +228,20 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
     prop(things, chairs[i], [x, 0, z - Math.cos(turn) * 0.05], turn + ((i * 7) % 5) * 0.05 - 0.1, 1, ["#ffffff", "#ffffff", "#7f958a", "#c08a70", "#ffffff", "#c9a07a", "#ffffff"][i % 7]);
     solids.push({ x0: x - 0.2, x1: x + 0.2, z0: z - 0.05, z1: z + 0.05 }); // not its back, or nobody fits between it and the wall
   }
-  put(things, [["lounge/backpack", 0.14, 0, 3.3, 1.9, 1, "#8a4a38"], ["lounge/backpack", 6.45, 0, 2.62, -0.7, 0.95, "#4b5f58"]]);
   show(things, "comic", 0.2, [0.32, 0.012, 2.72]).rotation.set(-Math.PI / 2, 0, 0.7);
 
-  /* ---------- the kitchen, along the wall to the hall ---------- */
-  solid(...put(right, [
-    ["lounge/fridge", -3.07, 0, 0.38, 0, 1, "#dfe6dc"], ["lounge/sink", -2.26, 0, 0.345], ["lounge/counter", -0.985, 0, 0.335], ["lounge/stove", 0.11, 0, 0.345], ["lounge/vending", 0.985, 0, 0.44],
-  ]));
-  block(right, [3.02, 0.56, 0.05], "ceramic #e6dcc4", [-1.19, 1.19, 0.025]);
-  box(right, [3.02, 0.025, 0.06], OAK, [-1.19, 1.48, 0.03], 0.006);
-  put(right, [
-    ["lounge/microwave", -1.42, 0.914, 0.33, 0.04, 0.72], ["lounge/kettle", 0.03, 0.86, 0.24, 0.6], ["lounge/boombox", -0.55, 0.914, 0.2, -0.15, 0.85],
-    ["lounge/cake", -0.62, 0.945, 0.48, 0.4],
-  ]);
-  rod(right, 0.15, 0.03, `gloss ${CREAM}`, [-0.62, 0.93, 0.48], 0.16);
-  framed(right, "tea", 0.4, [-1.92, 2.62], WALNUT, 0.01);
-  framed(right, "egg", 0.32, [-1.38, 2.54], "paint #e9dfc8");
-  framed(right, "year", 0.62, [-0.68, 2.6], OAK, -0.012);
-  for (const [y, from] of [[1.66, 0], [2.0, 3]]) {
-    box(right, [2.0, 0.034, 0.24], WALNUT, [-1.2, y, 0.13], 0.006);
-    for (const x of [-2.1, -1.2, -0.3]) block(right, [0.03, 0.14, 0.18], IRON, [x, y - 0.08, 0.09]).scale.set(0.5, 1, 1);
-    for (let i = 0; i < 9; i++) {
-      const [x, what] = [-2.1 + i * 0.224, (i * 7 + from) % 10];
-      if (what < 6) mug(right, [x, y + 0.017, 0.12 + (i % 2) * 0.03], [CREAM, RUST, GREEN, CREAM, OCHRE, TEAL][what]);
-      else jar(right, [x, y + 0.017, 0.12], ["#b9803f", "#6b4226", "#d9c79c", "#8d3f2e"][what - 6]);
-    }
-  }
-  // Pans over the stove
-  rod(right, 0.008, 0.56, IRON, [0.1, 1.86, 0.07]).rotation.z = Math.PI / 2;
-  for (const [x, r] of [[-0.06, 0.11], [0.24, 0.085]]) {
-    const pan = group(right, [x, 1.84, 0.075]);
-    box(pan, [0.022, 0.17, 0.008], IRON, [0, -0.08, 0], 0.003);
-    add(pan, new T.LatheGeometry([[0, 0], [r * 0.85, 0], [r, 0.04], [r - 0.006, 0.04], [r * 0.82, 0.006], [0, 0.006]].map(([a, b]) => new T.Vector2(a, b)), 24), IRON, [0, -0.17 - r, 0]).rotation.x = Math.PI / 2;
-  }
-  framed(right, "menu", 1.2, [-2.98, 2.36], WALNUT);
-  show(right, "machine", new T.PlaneGeometry(0.58, 1.07), [0.8, 1.065, 0.837], lit);
-  show(right, "machine-sign", 0.8, [0.92, 1.755, 0.87], lit);
-  // Its side is what you see through the arch
-  const side = group(right, [1.397, 0, 0.44], Math.PI / 2);
-  show(side, "fizz", 0.44, [-0.03, 1.12, 0]);
-  show(side, "note", 0.17, [0.18, 1.625, 0.003]).rotation.z = 0.07;
-  for (const s of [-1, 1]) block(side, [0.05, 0.018, 0.001], "paper #d8c79a", [0.18 + s * 0.08, 1.68 + s * 0.006, 0.004]).rotation.z = s * -0.7;
-  for (const [name, x, y, turn] of [["record-1", 0.12, 1.46, 0.2], ["record-4", 0.17, 1.35, -0.14], ["record-2", 0.1, 0.72, 0.1]] as const) show(side, name, 0.095, [x, y, 0.002]).rotation.z = turn;
-
-  // The bar to sit at
-  const bar = put(things, [["lounge/bar", 5.75, 0, -0.9, -Math.PI / 2]])[0];
-  solid(bar, ...put(things, [["school/stool", 5.2, 0, -1.6, 0.3, [1, 0.88, 1]], ["school/stool", 5.16, 0, -0.86, 1.1, [1, 0.88, 1]], ["school/stool", 5.24, 0, -0.18, 2, [1, 0.88, 1]]]));
-  box(things, [0.26, 0.02, 0.44], WALNUT, [5.78, 1.08, -1.35], 0.008).rotation.y = 0.12;
-  put(things, [["lounge/croissant", 5.76, 1.09, -1.46, 0.4], ["lounge/croissant", 5.83, 1.09, -1.35, -0.3], ["lounge/croissant", 5.73, 1.09, -1.24, 0.9], ["lounge/notebook-open", 5.68, 1.07, -0.62, -1.4]]);
-  mug(things, [5.62, 1.07, -0.95], RUST);
-  mug(things, [5.84, 1.07, -0.3], CREAM);
+  furnishKitchen(things, right, solid, sheet);
   kilim(rugs, [6.45, -1.45], [0.62, 2.1], 15, ["#33463c", "#b7a37c", "#d8cbb0", "#8a4433", "#38424f"]);
 
   /* ---------- coats, bags and notices at the ends of that wall ---------- */
   box(right, [1.62, 0.11, 0.022], WALNUT, [-4.42, 1.78, 0.011], 0.006);
-  for (const [i, spot] of ([["lounge/coat", 0, -0.02, 0.05, 0, 1, "#4e5a55"], ["lounge/jacket", 0, -0.02, 0.05, 0, 1, "#b08038"], ["lounge/coat", 0, -0.02, 0.05, 0, [0.92, 0.84, 1], "#7c3d36"], ["lounge/backpack", 0, -0.5, 0.17, 0, 0.9, "#566a78"]] as Spot[]).entries()) {
-    const hook = group(right, [-5.08 + i * 0.44, 1.77, 0.02]);
+  for (let i = 0; i < 4; i++) {
+    const hook = group(right, [HOOK.x + i * 0.44, HOOK.y, 0.02]);
     rod(hook, 0.006, 0.06, BRASS, [0, 0, 0.03]).rotation.x = Math.PI / 2;
     ball(hook, 0.011, BRASS, [0, 0.004, 0.062]);
-    put(hook, [spot]);
+    if (i === 3) put(hook, [["lounge/backpack", 0, -0.5, 0.17, 0, 0.9, "#566a78"]]);
   }
   put(right, [["lounge/skateboard", -4.1, 0.0, 0.2, 0.08]]);
-  const cork = group(right, [4.95, 1.92, 0]);
-  framed(cork, "cork", 0.88, [0, 0], OAK);
 
   /* ---------- Michael's corner ---------- */
   const { x: tx, z: tz } = TEACHER.lounge;
@@ -306,16 +252,11 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
   mug(things, [tx - 0.8, 0.746, tz - 0.72], TEAL);
   solid(easel, high);
 
-  /* ---------- windows, lights and plants ---------- */
-  for (const [w, { x, width, high }] of [[back, HOLES.north[0]], [left, { ...HOLES.west[0], x: -HOLES.west[0].x }]] as const) drapes(w, x, width, high);
-  for (const [w, x0, x1] of [[back, -7.3, 7.2], [left, -5.3, 5.3]] as const) {
-    const count = Math.round((x1 - x0) / 0.42);
-    stringLights(w, Array.from({ length: count + 1 }, (_, i) => new T.Vector3(x0 + ((x1 - x0) * i) / count, 3.42 - 0.13 * Math.sin(((i % 5) / 5) * Math.PI), 0.09)), paints.bulbs, 0.03);
-  }
+  /* ---------- flags and plants ---------- */
   bunting(right, -5.3, 5.3, 3.42);
   box(rugs, [1.25, 0.024, 0.62], "carpet #6b5a47", [3.1, 0.004, -5.05], 0.008);
-  for (const [x, z, size, up] of [[-6.95, 4.85, 1.5, 0], [-6.35, 5.05, 0.8, 0], [6.95, 4.95, 1.35, 0], [-0.4, 5.0, 1.2, 0], [0.3, 5.12, 0.62, 0.42], [-5.02, -4.95, 0.72, 0]]) {
-    plant(things, [x, up, z], size);
+  for (const [x, z, size, up, thirsty] of PLANTS) {
+    if (!thirsty) plant(things, [x, up, z], size);
     if (up) {
       rod(things, 0.15, 0.025, OAK, [x, up - 0.013, z]);
       for (const a of [0, 2.1, 4.2]) rod(things, 0.011, up, WALNUT, [x + Math.cos(a) * 0.1, up / 2 - 0.01, z + Math.sin(a) * 0.1], 0.013);
@@ -325,7 +266,8 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
   for (const [x, size] of [[5.1, 0.42], [6.3, 0.5], [-1.2, 0.36]]) plant(back, [x, 0.57, 0.03], size);
 
   const cat = group(room, [DEN.x + 0.25, 0, DEN.z + 0.65], 0.5);
-  lying(cat, [0, 0, 0], 0, "#6d5560", [1.4, 1.35, 1.3]);
+  cat.name = "cat"; // for pokes.ts
+  lying(things, [DEN.x + 0.25, 0, DEN.z + 0.65], 0.5, "#6d5560", [1.4, 1.35, 1.3]);
   prop(cat, "lounge/cat", [0, 0.085, 0]);
   solids.push({ x0: cat.position.x - 0.3, x1: cat.position.x + 0.3, z0: cat.position.z - 0.3, z1: cat.position.z + 0.3 });
 
@@ -371,15 +313,6 @@ function studyTable(t: T.Object3D, which: number, { lay, show, lit }: Sheet) {
     : [["school/pen-cup", 0.16, y, -0.12, 0.3], ["lounge/book-pile", 1.06, y, 0.12, 0.2], ["lounge/notebook-open", 0.68, y, 0.42, 3.1], ["lounge/books-c", -1.12, y, 0.2, 1.2], ["school/pencil", -0.42, y, 0.42, 2]]);
   mug(t, [-0.3, 0.74, -0.2], which ? CREAM : TEAL);
   mug(t, [0.38, 0.74, 0.32], which ? RUST : OCHRE);
-  // A lamp with two arms
-  const lamp = group(t, [-0.12, 0.74, which ? 0.18 : 0.08], which ? 2.6 : -0.5);
-  rod(lamp, 0.075, 0.02, IRON, [0, 0.01, 0], 0.07);
-  rod(lamp, 0.006, 0.3, BRASS, [-0.05, 0.16, 0]).rotation.z = 0.36;
-  rod(lamp, 0.006, 0.3, BRASS, [0.015, 0.36, 0]).rotation.z = -0.8;
-  const hood = group(lamp, [0.13, 0.45, 0]);
-  hood.rotation.z = 0.5;
-  add(hood, new T.LatheGeometry([[0.078, -0.075], [0.08, -0.075], [0.066, -0.03], [0.03, 0.005], [0.022, 0.035], [0, 0.037]].map(([r, h]) => new T.Vector2(r, h)), 20), `gloss ${GREEN}`, [0, 0, 0]);
-  show(hood, "shade", new T.LatheGeometry([[0, 0], [0.028, 0], [0.063, -0.032], [0.077, -0.075]].map(([r, h]) => new T.Vector2(r, h)), 20), [0, 0, 0], lit);
   return t;
 }
 
@@ -431,28 +364,6 @@ function braided(to: T.Object3D, [x, z]: [number, number], radius: number) {
   }
 }
 
-/** Curtains at both sides of a window, tied back. */
-function drapes(wall: T.Object3D, x: number, width: number, high: number) {
-  const top = high + 0.1;
-  rod(wall, 0.014, width + 0.92, IRON, [x, top, 0.13]).rotation.z = Math.PI / 2;
-  for (const s of [-1, 1]) {
-    ball(wall, 0.03, IRON, [x + s * (width / 2 + 0.47), top, 0.13]);
-    const outer = x + s * (width / 2 + 0.42);
-    const tie = 0.64;
-    // How wide it is: gathered at the tie, and it falls open again below
-    const span = (v: number) => (v < tie ? T.MathUtils.lerp(0.52, 0.17, T.MathUtils.smoothstep(v, 0.12, tie)) : T.MathUtils.lerp(0.17, 0.32, T.MathUtils.smoothstep(v, tie, 1)));
-    cloth(wall, "fabric #4c6650", [32, 10], [1.3, high], (u, v) => {
-      const fold = u * 8 * Math.PI * 2;
-      const w = span(v);
-      const deep = 0.026 + 0.022 * Math.min(1, w / 0.4);
-      return [outer - s * u * w, top - 0.02 - v * (top - 0.04), 0.13 + Math.sin(fold) * deep + Math.sin(fold * 0.43 + 1.3) * 0.014];
-    });
-    const band = add(wall, new T.TorusGeometry(0.095, 0.014, 6, 20), "fabric #b98a3a", [outer - s * 0.085, top - tie * (top - 0.04) - 0.02, 0.125]);
-    band.rotation.x = Math.PI / 2 - 0.25;
-    band.scale.set(1, 0.62, 1.8);
-  }
-}
-
 /** Little flags on a line. */
 function bunting(wall: T.Object3D, x0: number, x1: number, y: number) {
   const count = Math.round((x1 - x0) / 0.24);
@@ -479,12 +390,6 @@ function arcade(wall: T.Object3D, x: number, game: "crumbs" | "toast", { show, l
     picture.scale.set(0.76, 1.8, 1);
   }
   return a;
-}
-
-function jar(to: T.Object3D, [x, y, z]: Vec3, inside: string) {
-  rod(to, 0.045, 0.13, `gloss ${inside}`, [x, y + 0.065, z]);
-  rod(to, 0.047, 0.03, "glass #cfd6cf", [x, y + 0.145, z], 0.038);
-  rod(to, 0.036, 0.03, OAK, [x, y + 0.17, z]);
 }
 
 /** A cardboard box of board games. */

@@ -33,14 +33,14 @@ const KINDS = {
   paper: { layer: "paint", size: 0.5, rough: 1.8, bump: 0.5 },
   wall: { layer: "plaster", size: 2.4, flow: true, bump: 0.8, patchy: 0.35 },
   wood: { layer: "wood", size: 0.85 },
-  floor: { layer: "wood", size: 1.15, rough: 0.82, bump: 0.7, patchy: 0.45 },
+  floor: { layer: "wood", size: 1.15, rough: 0.66, bump: 0.6, patchy: 0.45 }, // varnished: it mirrors the windows a little
   fabric: { layer: "fabric", size: 0.42 },
   knit: { layer: "knit", size: 0.36, bump: 1.4 },
   carpet: { layer: "carpet", size: 0.6, patchy: 0.2 },
   leather: { layer: "leather", size: 0.4, bump: 0.7 },
   metal: { layer: "metal", size: 1, metal: 1 },
   dull: { layer: "metal", size: 1, rough: 1.5, metal: 0.55 }, // powder-coated steel
-  terrazzo: { layer: "terrazzo", size: 0.7, flow: true, bump: 0.4, patchy: 0.25 },
+  terrazzo: { layer: "terrazzo", size: 0.7, flow: true, rough: 0.75, bump: 0.3, patchy: 0.25 },
   brick: { layer: "brick", size: 1.75, flow: true, patchy: 0.5 },
   slate: { layer: "slate", size: 2.6, flow: true, patchy: 0.6 },
   stone: { layer: "stone", size: 0.8, flow: true, patchy: 0.4 },
@@ -110,14 +110,15 @@ function sampled<X extends T.Texture>(texture: X, anisotropy: number) {
   return texture;
 }
 
-async function layers(name: string, side: number) {
+async function layers(name: string) {
   const image = await picture(`surface-${name}`);
+  const side = image.width / 2;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = side;
   const g = canvas.getContext("2d", { willReadFrequently: true })!;
   const pixels = new Uint8Array(side * side * 4 * LAYERS.length);
   for (let i = 0; i < LAYERS.length; i++) {
-    g.drawImage(image, (i % 2) * SIDE, Math.floor(i / 2) * SIDE, SIDE, SIDE, 0, 0, side, side);
+    g.drawImage(image, -(i % 2) * side, -Math.floor(i / 2) * side);
     pixels.set(g.getImageData(0, 0, side, side).data, side * side * 4 * i);
   }
   image.close();
@@ -133,7 +134,7 @@ export async function flat(name: string, colorSpace: string) {
 
 async function load() {
   const [color, shape, leaves, clouds, plant] = await Promise.all([
-    layers("color", SIDE), layers("shape", phone() ? SIDE / 2 : SIDE), flat("leaves", T.SRGBColorSpace), flat("clouds", T.NoColorSpace),
+    layers("color"), layers(phone() ? "shape-small" : "shape"), flat("leaves", T.SRGBColorSpace), flat("clouds", T.NoColorSpace),
     new GLTFLoader().loadAsync("/models/plant.glb"),
     loadAllProps(phone()),
   ]);
@@ -183,7 +184,7 @@ const DARKNESS = `
   if (vWorld.y < 0.5 && facing.y > 0.3) for (int i = 0; i < 8; i++) {
     vec2 away = vWorld.xz - feet[i];
     float far = dot(away, away);
-    open *= 1.0 - (0.42 * exp(-far * 34.0) + 0.24 * exp(-far * 6.0)) * low * max(0.0, facing.y);
+    open *= 1.0 - (0.5 * exp(-far * 34.0) + 0.34 * exp(-far * 6.0)) * low * max(0.0, facing.y);
   }
   reflectedLight.indirectDiffuse *= open;
   reflectedLight.indirectSpecular *= open;

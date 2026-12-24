@@ -1,10 +1,11 @@
 "use client";
 
-import { RiCheckLine, RiHand, RiLink, RiMicOffLine } from "@remixicon/react";
+import { RiCheckLine, RiHand, RiMicOffLine } from "@remixicon/react";
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Kbd } from "@/components/base/kbd/kbd";
 import { Button, type ButtonProps, type IconOnlyAccessibleName } from "@/components/base/buttons/button";
 import { cx } from "@/utils/cx";
+import { t } from "./say";
 import type { Voice } from "./use-voice";
 
 /** Calls back when a key goes down, and up again. Not while you type, or when the key is for a button you tabbed to. */
@@ -17,7 +18,7 @@ export function useKey(code: string, press: (down: boolean) => void) {
     let held = false;
     const onDown = (e: KeyboardEvent) => {
       if (e.code !== code || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if ((e.target as Element | null)?.closest?.(code === "Space" ? "input, textarea, select, button, a" : "input, textarea, select")) return;
+      if ((e.target as Element | null)?.closest?.(code === "Space" || code === "Enter" ? "input, textarea, select, button, a" : "input, textarea, select")) return;
       e.preventDefault();
       held = true;
       latest.current(true);
@@ -38,7 +39,7 @@ export function useKey(code: string, press: (down: boolean) => void) {
   }, [code]);
 }
 
-/** BoardUI's button at thumb size: 48px, with the corner scaled up to match. */
+/** BoardUI's button at thumb size, for the laptop: 48px, with the corner scaled up to match. */
 export function TouchButton({
   className,
   ...props
@@ -51,12 +52,57 @@ export function TouchButton({
   );
 }
 
-/** One round button straight on the picture. `letter` is its key, shown where there is a keyboard. */
-export function RoundButton({ label, letter, off = false, className, children, onClick, ...props }: ComponentProps<"button"> & {
+/** The colours of the paper. What each is for is in campus.css. */
+export type Tone = "white" | "ink" | "tomato" | "marigold" | "pink" | "sky" | "blue" | "green";
+/** BoardUI's button without its own box: `paper` in campus.css draws that. */
+const BARE = "paper bg-transparent shadow-none hover:bg-transparent active:bg-transparent disabled:bg-transparent aria-disabled:bg-transparent text-text-primary disabled:text-text-primary aria-disabled:text-text-primary [&>span]:min-w-0 [&>span]:shrink";
+const SLAB = {
+  s: ["h-11 px-3", "shout-xs"],
+  m: ["h-14 px-4", "shout-sm"],
+  l: ["h-[clamp(4rem,21dvh,6.5rem)] px-5", "shout-md"],
+} as const;
+
+/** A button: a piece of coloured paper with big letters. `letter` is its key, shown where there is a keyboard. */
+export function Slab({ tone = "white", size = "m", letter, trailingIcon, children, className, ...props }: Omit<ButtonProps, "size" | "variant" | "iconOnly" | "leadingIcon"> & {
+  tone?: Tone;
+  size?: keyof typeof SLAB;
+  letter?: string;
+}) {
+  const [box, type] = SLAB[size];
+  const long = typeof children === "string" && children.length > 15; // names can be anything
+  return (
+    <Button variant="ghost" trailingIcon={trailingIcon} className={cx(BARE, `paper-${tone}`, box, className)} {...props}>
+      {letter ? <Kbd aria-hidden className="me-2 hidden size-6 shrink-0 rounded-sm pointer-fine:inline-flex">{letter}</Kbd> : null}
+      <span className={cx("shout truncate", size === "l" && long ? "shout-sm" : type)}>{children}</span>
+    </Button>
+  );
+}
+
+/** One of the answers. In letters for reading, because you have to think about it. `n` is its key. */
+export function Answer({ n, state, children, className, ...props }: Omit<ButtonProps, "variant" | "size" | "iconOnly"> & {
+  n?: number;
+  /** Yours, the right one, or no longer in it. */
+  state?: "mine" | "right" | "out";
+}) {
+  return (
+    <Button
+      variant="ghost"
+      leadingIcon={state === "right" ? RiCheckLine : undefined}
+      data-right={state === "right" || undefined}
+      className={cx(BARE, state === "mine" ? "paper-marigold" : state === "right" ? "paper-green" : "paper-white", "h-auto min-h-14 px-4 py-2 text-title-1-bold whitespace-normal max-sm:text-title-2-bold", state === "out" && "line-through", className)}
+      {...props}
+    >
+      {n === undefined ? null : <Kbd aria-hidden className="me-2 hidden size-6 shrink-0 rounded-sm no-underline pointer-fine:inline-flex">{n}</Kbd>}
+      {children}
+    </Button>
+  );
+}
+
+/** A small button straight on the picture that also has a key of its own. */
+export function Quick({ label, letter, tone = "white", className, children, onClick, ...props }: ComponentProps<"button"> & {
   label: string;
   letter: string;
-  /** Switched off, like a muted mic. */
-  off?: boolean;
+  tone?: Tone;
   onClick: () => void;
 }) {
   useKey(`Key${letter}`, (down) => down && onClick());
@@ -64,20 +110,15 @@ export function RoundButton({ label, letter, off = false, className, children, o
     <button
       type="button"
       aria-label={label}
+      aria-keyshortcuts={letter}
       title={label}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()} // a click must not take the space bar away from jumping
-      className={cx(
-        "relative grid size-13 shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-not-allowed disabled:text-text-tertiary",
-        off
-          ? "bg-background-tertiary-error text-foreground-icon-error"
-          : "bg-background-primary-default text-text-primary hover:bg-background-primary-hover active:bg-background-tertiary-default",
-        className,
-      )}
+      className={cx(`paper paper-${tone}`, "grid h-14 min-w-16 shrink-0 cursor-pointer place-items-center px-4 pointer-fine:pe-7 disabled:cursor-not-allowed [&_svg]:size-7", className)}
       {...props}
     >
-      <span className="grid size-7 place-items-center [&>svg]:size-6">{children}</span>
-      <Kbd aria-hidden className="absolute -end-1 -bottom-1 hidden size-5 rounded-md pointer-fine:inline-flex">
+      {children}
+      <Kbd aria-hidden className="absolute end-1 bottom-1 hidden size-4.5 rounded-sm pointer-fine:inline-flex">
         {letter}
       </Kbd>
     </button>
@@ -90,8 +131,7 @@ export function Dock({ label, children }: { label: string; children: ReactNode }
     <div
       role="toolbar"
       aria-label={label}
-      // 24px corner = the buttons' 16px + 8px padding, so the curves run parallel
-      className="flex w-full max-w-md gap-1.5 rounded-3xl bg-background-primary-default p-2"
+      className="paper paper-white flex w-full max-w-md gap-1 p-2"
     >
       {children}
     </div>
@@ -105,8 +145,8 @@ export const atBottom =
 type DockButtonProps = Omit<ComponentProps<"button">, "children"> & {
   icon: ReactNode;
   label: ReactNode;
-  /** `accent` is the one main action. `on` is a switched-on state. */
-  tone?: "default" | "accent" | "on";
+  /** `on` is a switched-on state. */
+  tone?: "default" | "on";
 };
 
 export function DockButton({ icon, label, tone = "default", className, ...props }: DockButtonProps) {
@@ -114,14 +154,10 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
     <button
       type="button"
       className={cx(
-        // Colours snap: fading them leaves the label white on white while the blue is already gone
-        "button-press-motion [--button-transition-ms:0ms] font-display flex min-h-15 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-body-2-medium whitespace-nowrap outline-none select-none",
-        "focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed",
-        tone === "default" &&
-          "text-text-primary hover:bg-background-secondary-hover active:bg-background-tertiary-hover disabled:text-text-tertiary",
-        tone === "accent" &&
-          "grow-[1.4] bg-button-primary text-text-white shadow-xs disabled:text-button-primary-disabled-foreground disabled:shadow-none",
-        tone === "on" && "grow-[1.4] bg-button-ghost-background text-button-ghost-foreground hover:bg-button-ghost-hover",
+        "flex min-h-15 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 text-body-2-medium whitespace-nowrap outline-none select-none",
+        "focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-not-allowed",
+        tone === "default" && "text-text-primary hover:bg-background-secondary-hover active:bg-background-tertiary-hover disabled:text-text-tertiary",
+        tone === "on" && "bg-(--ink) text-text-white",
         className,
       )}
       {...props}
@@ -132,52 +168,36 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
   );
 }
 
-/** Whether voice works, who is in it, and how to join, leave and invite. */
+/** Whether voice works, who is in it, and how to join and leave. */
 export function VoiceBar({ voice }: { voice: Voice }) {
-  const [copy, setCopy] = useState("");
-  useEffect(() => {
-    if (!copy) return;
-    const timer = setTimeout(() => setCopy(""), 3000);
-    return () => clearTimeout(timer);
-  }, [copy]);
-
-  async function invite() {
-    try {
-      await navigator.clipboard.writeText(location.origin + location.pathname + location.hash);
-      setCopy("Invite link copied");
-    } catch {
-      setCopy("Copy the address bar link");
-    }
-  }
-
-  const online = voice.status === "connected";
-  const active = online || voice.status === "connecting" || voice.status === "reconnecting";
+  if (voice.status === "unconfigured") return null; // nothing here you could do about it
+  const active = voice.status === "connected" || voice.status === "connecting" || voice.status === "reconnecting";
   const label = {
-    connecting: "Joining voice",
-    connected: voice.peers.length ? `${voice.peers.length + 1} in voice` : "Only you in voice",
-    reconnecting: "Reconnecting",
-    offline: "Voice unavailable",
-    unconfigured: "Voice server is off",
-    left: "Voice off",
+    connecting: t("Joining voice"),
+    connected: voice.peers.length ? t`${voice.peers.length + 1} in voice` : t("Only you in voice"),
+    reconnecting: t("Reconnecting"),
+    offline: t("Voice unavailable"),
+    unconfigured: t("Voice server is off"),
+    left: t("Voice off"),
   }[voice.status];
 
   return (
-    <div className="font-display flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <span role="status" className="on-scene text-body-medium">{voice.notice || copy || label}</span>
-      {online && voice.blocked ? <Button size="small" onClick={voice.listen}>Enable sound</Button> : null}
-      {online ? <Button size="small" variant="secondary" leadingIcon={RiLink} onClick={invite}>Invite</Button> : null}
-      <Button size="small" variant="secondary" onClick={active ? voice.leave : voice.join}>{active ? "Leave voice" : "Join voice"}</Button>
+    <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+      <span role="status" className="on-scene text-body-medium">{voice.notice || label}</span>
+      {active && voice.blocked ? <Slab size="s" tone="tomato" onClick={voice.listen}>{t("Sound on")}</Slab> : null}
+      <Slab size="s" onClick={active ? voice.leave : voice.join}>{active ? t("Leave voice") : t("Join voice")}</Slab>
     </div>
   );
 }
 
 /** Fills while you talk, and draws a line through itself when you mute. Can't be used while voice is not connected. */
 export function MicButton({ voice, className }: { voice: Pick<Voice, "muted" | "talking" | "status" | "busy" | "toggle">; className?: string }) {
+  if (voice.status === "unconfigured") return null;
   const { muted, talking } = voice;
   const disabled = voice.status !== "connected" || voice.busy;
   const off = muted && voice.status === "connected";
   return (
-    <RoundButton label={muted ? "Unmute" : "Mute"} letter="M" off={off} disabled={disabled} onClick={() => void voice.toggle()} className={off ? undefined : className}>
+    <Quick label={muted ? t("Unmute") : t("Mute")} letter="M" tone={off ? "tomato" : "white"} disabled={disabled} onClick={() => void voice.toggle()} className={className}>
       <svg
         viewBox="0 0 24 24"
         fill="none"
@@ -195,7 +215,7 @@ export function MicButton({ voice, className }: { voice: Pick<Voice, "muted" | "
         <path className="mic-slash mic-slash-gap" d="M3.5 3.5l17 17" strokeWidth={6} />
         <path className="mic-slash" d="M3.5 3.5l17 17" />
       </svg>
-    </RoundButton>
+    </Quick>
   );
 }
 
@@ -203,18 +223,18 @@ export function MicButton({ voice, className }: { voice: Pick<Voice, "muted" | "
 export function HandIcon({ waves = 0, up = false }: { waves?: number; up?: boolean }) {
   return (
     <span key={waves} className={cx("hand", waves > 0 && "hand-wave")} data-up={up}>
-      <RiHand className="size-6" aria-hidden />
+      <RiHand aria-hidden />
     </span>
   );
 }
 
-/** A character's face, as a round picture. */
+/** A character's face, cut out of a picture. */
 export function Face({ src, className }: { src?: string; className?: string }) {
   return (
     <span
       key={src}
       aria-hidden
-      className={cx("face block size-7 rounded-full bg-background-tertiary-default bg-cover", className)}
+      className={cx("face block size-7 shrink-0 bg-background-tertiary-default bg-cover", className)}
       style={{ backgroundImage: src && `url(${src})` }}
     />
   );
@@ -229,23 +249,7 @@ export function AnswerButton({ label, correct, onPick }: { label: string; correc
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per pick, whatever re-renders meanwhile
   }, [picked]);
-
-  return (
-    <TouchButton
-      variant="secondary"
-      disabled={picked}
-      onClick={() => setPicked(true)}
-      leadingIcon={picked && correct ? RiCheckLine : undefined}
-      className={cx(
-        "px-2",
-        picked &&
-          correct &&
-          "answer-right disabled:border-transparent disabled:bg-state-success-base disabled:text-state-success-text",
-      )}
-    >
-      {label}
-    </TouchButton>
-  );
+  return <Answer state={picked && correct ? "right" : undefined} disabled={picked} onClick={() => setPicked(true)}>{label}</Answer>;
 }
 
 /** A name over someone's head. Position it by setting `style.transform` through `ref`. */
@@ -266,12 +270,12 @@ export function NameTag({
     <div
       ref={ref}
       className={cx(
-        "on-scene font-display pointer-events-none absolute top-0 left-0 flex h-6 items-center gap-1.5 text-headline-semibold whitespace-nowrap will-change-transform",
+        "on-scene pointer-events-none absolute top-0 left-0 flex h-6 items-center gap-1.5 text-headline-semibold whitespace-nowrap will-change-transform",
         className,
       )}
     >
       {name}
-      {muted ? <RiMicOffLine className="size-3.5" aria-label="muted" /> : null}
+      {muted ? <RiMicOffLine className="size-3.5" aria-label={t("muted")} /> : null}
       {talking && !muted ? <TalkingBars /> : null}
     </div>
   );
@@ -279,7 +283,7 @@ export function NameTag({
 
 export function TalkingBars() {
   return (
-    <span role="img" aria-label="talking" className="talking-bars">
+    <span role="img" aria-label={t("talking")} className="talking-bars">
       <i />
       <i />
       <i />

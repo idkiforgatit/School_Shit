@@ -4,10 +4,11 @@ import { furnishClass, furnishHall, lockerRow } from "./class-furniture";
 import { buildGrounds, type Swinger } from "./grounds";
 import { leafPaints, wind } from "./foliage";
 import { block, COLOR, footprint, group, merge } from "./kit";
-import { createRoomLight } from "./light";
+import { createBeams, createRoomLight } from "./light";
 import { furnishLounge } from "./lounge-furniture";
 import { createSky } from "./outdoors";
 import { areaAt, CLASS_X, edges, HALL, type Hole, HOLES, HOUSE, INNER, LOCKERS, OUTER, TALL, wallSolids } from "./plan";
+import { createPlanes } from "./planes";
 import { prop, scatter } from "./props";
 import { buildCeilings, buildFloors, buildRoof, buildWall, entrance, LAMPS, mural, outfit, type Paints, PILLARS, type Stretch, type Wall } from "./shell";
 import type { Stage, View } from "./stage";
@@ -67,6 +68,7 @@ export function createBuilding(stage: Stage, font: string) {
     { back: walls.north.inner, front: walls.south.inner, left: walls.west.inner, right: walls.lounge.inner },
     solids, paints, font,
   );
+  const toys = group(room, [0, 0, 0]); // for what moves in there, see toys.ts: it hides with the rest
   const lounge = added();
   const setBoard = furnishClass(
     room,
@@ -85,6 +87,8 @@ export function createBuilding(stage: Stage, font: string) {
   solids.push(footprint(prop(walls.class.inner, "building/radiator", [0.25, 0, 0.11])));
   const hall = added();
   const grounds = buildGrounds(room, paints, solids, font, stage.light);
+  const planes = createPlanes(stage);
+  let gloom = 0; // how dark it is outside
   const outdoors = added();
   for (const w of Object.values(walls)) w.finish(paints);
 
@@ -103,12 +107,15 @@ export function createBuilding(stage: Stage, font: string) {
     { window: [14.3, 2.2, 3.4, 6], lamp: [...LAMPS.front, 8] },
     { window: [19.8, 2.2, -1, 7], lamp: [...LAMPS.back, 8] },
   ].map((o) => ({ ...o, light: bulb(1, 9, o.lamp) }));
-  const garden = [bulb(1, 14, [HALL.x, 3.2, 8.6]), bulb(1, 14, [4, 3.4, -17.6])]; // at the front door, and over the tables in the yard
-  const warm = new T.Color("#ffd9b0");
+  const dim = lamps.map(() => 1); // how far somebody has turned each one down (pokes.ts); it only shows by night
+  let night = 0;
+  const garden = [bulb(1, 14, [HALL.x, 3.2, 8.6]), bulb(1, 14, [4.6, 3.4, -14.6])]; // at the front door, and over the ramp of the paper planes
+  const warm = new T.Color("#ffe8d0");
   const cool = new T.Color("#d5e4ff"); // the sky in the windows, beside which the sun looks warm
   for (const light of garden) light.color.copy(warm);
   const sky = createSky(stage, paints);
   const indoors = createRoomLight(stage.bake);
+  const beams = createBeams(room, stage.renderer.getPixelRatio(), stage.light);
   let maps: Record<"inside" | "outside", T.Texture | null> = { inside: null, outside: null };
   const lit = { inside: [paints.inside, leafPaints().inside], outside: [paints.outside, leafPaints().outside, grounds.grass, paints.glass] };
   let settled = false;
@@ -164,7 +171,7 @@ export function createBuilding(stage: Stage, font: string) {
         whole.visible = outer.visible = true;
         if (inner) inner.visible = true;
       }
-      for (const { thing } of grounds.tall) thing.visible = true;
+      for (const { show } of grounds.tall) show(true);
       roof.visible = true;
       ceiling.visible = false; // nobody looks up from up there
       return;
@@ -184,7 +191,7 @@ export function createBuilding(stage: Stage, font: string) {
     }
     roof.visible = out && hidable.every(({ whole }) => whole.visible) && !eaves.containsPoint(sight.origin) && !above.some(covers);
     ceiling.visible = camera.position.y < TALL - 0.1;
-    for (const { thing, box } of grounds.tall) thing.visible = !covers(box);
+    for (const { show, box, near = 0 } of grounds.tall) show(!covers(box) && box.distanceToPoint(sight.origin) >= near);
   }
 
   const doors = Object.values(walls).flatMap(({ whole, leaves }) =>
@@ -225,20 +232,28 @@ export function createBuilding(stage: Stage, font: string) {
     maps = { outside: map, inside: indoors.at(sky.glow, dark) };
     for (const material of lit.outside) Object.assign(material, { envMap: maps.outside, envMapIntensity: strength });
     for (const material of lit.inside) Object.assign(material, { envMap: maps.inside, envMapIntensity: indoorLight });
-    const k = T.MathUtils.smoothstep(dark, 0.2, 0.8);
-    for (const { light, window, lamp } of lamps) {
+    const k = (night = T.MathUtils.smoothstep(dark, 0.2, 0.8));
+    for (const [i, { light, window, lamp }] of lamps.entries()) {
       light.position.fromArray(window).lerp(new T.Vector3().fromArray(lamp), k);
-      light.intensity = T.MathUtils.lerp(window[3], lamp[3] * 1.8, k);
+      light.intensity = T.MathUtils.lerp(window[3], lamp[3] * 1.8 * dim[i], k);
       light.color.copy(sky.glow).multiply(cool).lerp(warm, k);
     }
-    for (const light of garden) light.intensity = 10 * dark;
-    grounds.setDark(dark);
+    for (const light of garden) light.intensity = power ? 0 : 10 * dark;
+    grounds.setDark((gloom = dark));
+    beams.aim(sky.toLight, sky.shine, power ? 0 : 1 - dark);
   }
 
   return {
     solids,
     /** The lounge side of two walls. What hangs on them hides with them: x runs along the wall, y up, z into the room. */
     walls: { north: walls.north.inner, west: walls.west.inner },
+    /** For toys.ts. */
+    lounge: { walls: { north: walls.north.inner, south: walls.south.inner, west: walls.west.inner, east: walls.lounge.inner }, things: toys, inside: paints.inside, bulbs: paints.bulbs,
+      dim(i: number, to: number) {
+        dim[i] = to;
+        lamps[i].light.intensity = T.MathUtils.lerp(lamps[i].window[3], lamps[i].lamp[3] * 1.8 * to, night);
+      },
+    },
     /** Up to three lines, lined up at the equals sign, the newest in yellow. */
     setBoard,
     setHour,
@@ -249,21 +264,32 @@ export function createBuilding(stage: Stage, font: string) {
       power = on;
       setHour(time);
     },
+    /** Good light in front of the lockers while you try on clothes: the lamp of the front door comes in for it. */
+    fitting(on: boolean) {
+      const [light] = garden;
+      if (on) light.position.set(HALL.x0 + 2.7, 1.9, -0.6);
+      else light.position.set(HALL.x, 3.2, 8.6);
+      light.intensity = on ? 9 : 10 * gloom;
+    },
     /** Each frame, after the camera has moved. people[0] is you, or your plane while you are `flying`. */
     tick(seconds: number, delta: number, people: Swinger[], flying = false) {
       if (!settled) stage.settle();
       settled = true;
+      stage.renderer.toneMappingExposure = power ? 1.4 : T.MathUtils.lerp(1.9, 1.5, gloom); // lamps are warm enough
       cutaway(flying ? undefined : people[0]);
       if (power) for (const [i, { light, lamp }] of lamps.entries()) light.intensity = lamp[3] * 1.8 * (power[i] ?? 0);
       // Everybody else is lit by where you are
       const area = flying || areaAt(people[0].x, people[0].z) === "yard" ? "outside" : "inside";
       room.environment = maps[area];
       room.environmentIntensity = area === "inside" ? indoorLight : paints.outside.envMapIntensity;
-      for (const [i, foot] of shades.feet.value.entries()) if (people[i]) foot.set(people[i].x, people[i].z);
+      for (const [i, foot] of shades.feet.value.entries()) foot.set(people[i]?.x ?? 999, people[i]?.z ?? 999); // far away when nobody has it
       const { x, z } = people[0];
       grounds.blades.visible = area === "outside" || doors.some(({ at }) => Math.abs(at.z) > 4 && Math.hypot(x - at.x, z - at.z) < 3);
       wind.value = calm ? 0 : seconds;
+      beams.tick(wind.value, area === "inside");
       grounds.tick(calm ? 0 : seconds, people);
+      planes.show(!flying);
+      planes.tick(seconds, delta, gloom);
       // Indoors the coarse shadow of the trees does (outdoors.ts)
       for (const thing of trees) thing.castShadow = moved || (area === "outside" && (!thing.userData.still || thing.castShadow));
       moved = false;

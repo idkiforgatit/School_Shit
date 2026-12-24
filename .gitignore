@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# what classes learn, see app/api/classes
+/data
+
+# python
+__pycache__/

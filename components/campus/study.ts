@@ -1,0 +1,143 @@
+// The classes of a room and what is learned in them: material (חומר) that somebody uploaded, and what Claude made of it (teacher.ts).
+import type { Riddle } from "./boss";
+import type { Course, Probe, Unit } from "./learn";
+import type { Beat } from "./lesson";
+import { isHebrew, keepSums, type Option, type Question, shuffled, type Topic } from "./questions";
+
+/** What went wrong: too long to read, nothing in it to ask, Claude didn't want to or couldn't, or too much for today. */
+export type Failure = "long" | "empty" | "refused" | "broken";
+export type Asked = Question & { level: number; /** Which of the units it is about. */ unit?: number };
+/** `questions` are short, for the games, and `exam` has longer ones. What was made before there was a learning mode has no units and no exam. */
+export type Content = { questions: Asked[]; riddles: Riddle[]; lesson: Beat[]; units?: Omit<Unit, "key">[]; exam?: Asked[] };
+export type Material = {
+  id: string;
+  title: string;
+  state: "making" | "ready" | "failed";
+  failure?: Failure;
+  /** How many units are done while it is being made. Missing until Claude has read the material and knows the units. */
+  made?: [done: number, of: number];
+  /** How many questions there are, the short ones and those of the exam. */
+  count: number;
+};
+export type Class = { id: string; name: string; materials: Material[] };
+/** `on` is false while the server has no key for Claude. */
+export type Classes = { on: boolean; classes: Class[] };
+
+export const MOST = { classes: 12, materials: 10, files: 12, bytes: 20e6, name: 24, title: 40, text: 60_000, units: 10 };
+
+export const countOf = ({ questions, exam = [] }: Content) => questions.length + exam.length;
+
+/* ---------- reading what Claude wrote: it is told how long things may be, and what doesn't fit in a game is left out ---------- */
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const list = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
+/** One line of at most `long` letters, or nothing. */
+export const line = (v: unknown, long: number) => {
+  const text = typeof v === "string" ? v.replace(/[\p{Cc}\p{Zs}\p{Zl}\p{Zp}]+/gu, " ").trim() : "";
+  return text.length <= long ? keepSums(text) : "";
+};
+
+/** One right answer and two or three wrong ones, all different and none longer than `long`. `about` is what is asked. */
+function choices(right: unknown, wrong: unknown, about: string, long = 30): Option[] | undefined {
+  const options: Option[] = [{ text: line(right, long) }, ...list(wrong).slice(0, 3).map((w) => ({ text: line(w.text, long), hint: line(w.hint, 200) || (isHebrew(about) ? "לא בדיוק. חשבו על זה שוב." : "Not quite. Think about it once more.") }))];
+  return options.length > 2 && options.every((o) => o.text) && new Set(options.map((o) => o.text.toLowerCase())).size === options.length ? options : undefined;
+}
+
+/** The first thing Claude makes: what the material is about, in units, and what isn't about one unit. */
+export function readOutline(from: unknown) {
+  const all = isRecord(from) ? from : {};
+  const units = list(all.units).flatMap((u): Omit<Unit, "key">[] => {
+    const title = line(typeof u.title === "string" ? u.title.trim().slice(0, 44) : "", 44); // cut and not left out: a part of the material would be gone
+    const ask = line(u.example, 240);
+    const say = (Array.isArray(u.say) ? u.say : []).map((s) => line(s, 240)).filter(Boolean);
+    const steps = list(u.steps).map((s) => ({ say: line(s.say, 220), board: line(s.board, 30) || undefined })).filter((s) => s.say);
+    return title && say.length ? [{ title, say, example: ask && steps.length > 1 ? { ask, steps } : undefined }] : [];
+  });
+  const riddles = list(all.riddles).flatMap((r): Riddle[] => {
+    const [ask, why] = [line(r.ask, 140), line(r.why, 220)];
+    const options = choices(r.right, r.wrong, ask)?.slice(0, 3);
+    const clues = Array.isArray(r.clues) ? r.clues.map((c) => line(c, 130)) : [];
+    return ask && why && options && clues.length === 3 && clues.every(Boolean) ? [{ ask, why, options, clues }] : [];
+  });
+  const lesson = list(all.lesson).flatMap((b): Beat[] => {
+    const say = line(b.say, 260);
+    const options = choices(b.right, b.wrong, say)?.slice(0, 3);
+    return say ? [{ say, board: line(b.board, 26) || undefined, answers: options && shuffled(options).map(({ text, hint }) => ({ label: text, hint })) }] : [];
+  });
+  while (lesson.at(-1)?.answers) lesson.pop(); // it goes on after an answer
+  return { title: line(all.title, MOST.title), units: units.slice(0, MOST.units), riddles, lesson: lesson.length > 2 ? lesson : [] };
+}
+
+/** What Claude asks about one unit. */
+export type Part = { questions: Asked[]; exam: Asked[] };
+/** Without the ones that are there twice. */
+export const once = (all: Asked[]) => all.filter((q, i) => all.findIndex((o) => o.ask === q.ask) === i);
+
+export function readPart(from: unknown, unit: number): Part {
+  const all = isRecord(from) ? from : {};
+  const asked = (from: unknown, mark: string, longest: { ask: number; option: number; why: number }) =>
+    once(list(from).flatMap((q, i): Asked[] => {
+      const [ask, why] = [line(q.ask, longest.ask), line(q.why, longest.why)];
+      const options = choices(q.right, q.wrong, ask, longest.option);
+      return ask && why && options ? [{ id: `${mark}${unit}.${i} ${ask}`, ask, why, options, level: Math.max(1, Math.min(5, Math.round(Number(q.level)) || 3)), unit }] : [];
+    }));
+  return { questions: asked(all.questions, "", { ask: 110, option: 30, why: 200 }), exam: asked(all.exam, "x", { ask: 260, option: 75, why: 300 }) };
+}
+
+/** The questions of a unit for somebody who isn't told the answers, and what is left of them when that somebody has answered. */
+export function sheetOf({ questions, exam }: Part) {
+  const sheet = [...questions, ...exam].map((q) => ({ q, options: shuffled(q.options) }));
+  return {
+    text: sheet.map(({ q, options }, i) => `Question ${i + 1}: ${q.ask}\n${options.map((o, n) => `${n + 1}) ${o.text}`).join("\n")}`).join("\n\n"),
+    /** Only where they came to the same answer. One they left out stays. */
+    agreed(answers: unknown): Part {
+      const given = new Map(list(answers).map((a) => [a.question, Number(a.option)]));
+      const doubtful = new Set(sheet.filter(({ options }, i) => given.has(i + 1) && options[given.get(i + 1)! - 1] !== options.find((o) => o.hint === undefined)).map(({ q }) => q));
+      return { questions: questions.filter((q) => !doubtful.has(q)), exam: exam.filter((q) => !doubtful.has(q)) };
+    },
+  };
+}
+
+/* ---------- asking about it ---------- */
+
+/** Everything comes once before anything comes again, the ones about as hard as you are good first. */
+export function studyTopic(id: string, name: string, questions: Asked[]): Topic {
+  const times = new Map<Asked, number>();
+  const least = <V>(all: V[], by: (v: V) => number) => {
+    const low = Math.min(...all.map(by));
+    return all.filter((v) => by(v) === low);
+  };
+  return {
+    id,
+    name,
+    make(level) {
+      const fresh = least(questions, (q) => times.get(q) ?? 0);
+      const question = shuffled(least(fresh, (q) => Math.abs(q.level - level)))[0];
+      times.set(question, (times.get(question) ?? 0) + 1);
+      return { ...question, options: shuffled(question.options) };
+    },
+  };
+}
+
+/** What is in the material of a class as a course. Parts with too little to ask are left out, and old material without parts is one. */
+export function classCourse(id: string, name: string, materials: { id: string; title: string }[], contents: Content[]): Course {
+  const units: Unit[] = [];
+  const topics: Topic[] = [];
+  const tests: Topic[] = [];
+  let count = 0;
+  contents.forEach(({ questions, units: parts = [], exam = [] }, i) => {
+    const ours = (q: Asked) => ({ ...q, id: `${materials[i].id} ${q.id}`, level: Math.ceil((q.level * 3) / 5) }); // from 1 to 3
+    const [short, real] = [questions.map(ours), exam.map(ours)];
+    const all = [...short, ...real];
+    const good = parts.map((part, u) => ({ part, u, about: all.filter((q) => q.unit === u) })).filter((p) => p.about.length > 3);
+    for (const { part, u, about } of good.length ? good : [{ part: { title: materials[i].title, say: [] }, u: 0, about: all }]) {
+      const key = `${materials[i].id}/${u}`;
+      units.push({ ...part, key });
+      topics.push(studyTopic(key, part.title, about));
+      const like = about.filter((q) => real.includes(q));
+      tests.push(like.length ? studyTopic(key, part.title, like) : topics.at(-1)!);
+      count += about.length;
+    }
+  });
+  return { id, name, units, count, ask: (unit, level, real) => ({ ...(real ? tests : topics)[unit].make(level), unit }) satisfies Probe };
+}

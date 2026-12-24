@@ -328,7 +328,7 @@ crayon([(68, 92), (75, 97), (82, 92)], "#1d1a1c", 3, 11)
 p.circle(75, 88, 3.4, "#d0605a")
 crayon([(10, 176), (140, 174)], "#5d8a45", 7, 12)
 crayon([(12, 26), (24, 14), (36, 26)], "#e0a92e", 5, 13)
-p.text(75, 18, "MICHEAL", "hand", 17, "#a6402f")
+p.text(75, 18, "MICHAEL", "hand", 17, "#a6402f")
 p.wear(9, 0.08, 0.05)
 
 p = Page("print", 150, 150, "#e9dfc8")  # a lino cut of a crow

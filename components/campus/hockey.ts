@@ -135,9 +135,12 @@ export function createHockey(next: () => Question, skill: number) {
     tick(delta: number, to: Spot): News[] {
       const news: News[] = [];
       if (asking || held || over) return news;
-      move(0, to, HAND, delta);
-      rival(delta);
-      for (let i = 0; i < 4 && Math.abs(puck.z) < L + PUCK; i++) step(delta / 4, news);
+      // Hands and puck in the same small steps, or a quick hand jumps over the puck on a slow phone
+      for (let i = 0; i < 4 && Math.abs(puck.z) < L + PUCK; i++) {
+        move(0, to, HAND, delta / 4);
+        rival(delta / 4);
+        step(delta / 4, news);
+      }
       still = Math.hypot(puck.vx, puck.vz) < 0.05 ? still + delta : 0;
       if (still > (puck.z > 0.09 ? 9 : 2.5)) serve(puck.z > 0 ? 0 : 1); // on the line or in a corner, where nobody gets it
       if (Math.abs(puck.z) >= L + PUCK) {

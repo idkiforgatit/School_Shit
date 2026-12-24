@@ -15,7 +15,7 @@ const question = () => {
 /** A whole ride. `knows` is how often you are right, `thinks` for how many seconds, `sees` how often you get out of the way. */
 function ride({ knows = 0.85, thinks = 4, sees = 0.9, skill = 0.25, go = true, quiet = false }) {
   const rail = createRail({ next: question, skill, quiet });
-  const seen = { ask: 0, right: 0, wrong: 0, bump: 0, light: 0, near: 0, over: 0 };
+  const seen = { ask: 0, right: 0, wrong: 0, bump: 0, light: 0, near: 0, caught: 0, over: 0 };
   let [since, pick, watched] = [0, -1, -1];
   for (let t = 0; t < 400; t += 1 / 30) {
     since += 1 / 30;
@@ -88,5 +88,25 @@ test("every row of blocks leaves a way", () => {
   for (let i = 0; i < 50; i++) {
     const rows = Map.groupBy(createRail({ next: question, skill: 0 }).items.filter((o) => o.kind === "block"), (o) => o.at);
     for (const [at, row] of rows) assert.ok(row.length < 3, `${at}`);
+  }
+});
+
+test("changing tracks never slows you down: not for what you jump off or over, nor while it asks", () => {
+  for (let i = 0; i < 40; i++) {
+    const rail = createRail({ next: question, skill: 0, race: true });
+    const block = rail.items.find((o) => o.kind === "block")!;
+    const free = [0, 1, 2].find((l) => !rail.items.some((o) => o.kind !== "light" && o.at === block.at && o.lane === l))!;
+    rail.take(block.lane);
+    while (block.at - rail.at > 0.8) rail.tick(1 / 60, false);
+    const { speed } = rail;
+    rail.take(free); // at the last moment
+    for (let t = 0; t < 30; t++) assert.ok(!(rail.tick(1 / 60, false) as News[]).some((n) => n.kind === "bump"), "it still crashed");
+    assert.ok(rail.speed >= speed - 0.1, `${speed} to ${rail.speed}`);
+    while (!rail.asking) rail.tick(1 / 60, false);
+    for (let t = 0; t < 90; t++) rail.tick(1 / 60, false);
+    const slow = rail.speed;
+    rail.take((rail.lane + 1) % 3);
+    for (let t = 0; t < 60; t++) rail.tick(1 / 60, false);
+    assert.ok(rail.speed > slow, `${slow} to ${rail.speed} at a question`);
   }
 });

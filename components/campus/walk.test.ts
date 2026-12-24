@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { TEACHER, areaAt, edges, GATE, SEATS, START, wallSolids } from "./plan.ts";
+import { BACK, TEACHER, areaAt, edges, examSpot, GATE, SEATS, START, wallSolids } from "./plan.ts";
 // @ts-expect-error same
 import { outside, route, walk } from "./walk.ts";
 
@@ -51,9 +51,27 @@ test("a route to a closed-off place is refused", () => {
   assert.equal(route({ x: 0, z: -2 }, { x: 0, z: 3 }, [...outside(10, 8), wall]), undefined);
 });
 
+test("a route to somewhere past the walls gives up", () => {
+  const start = performance.now();
+  assert.equal(route({ x: 0, z: 0 }, { x: 40, z: 0 }, outside(10, 8)), undefined);
+  assert.ok(performance.now() - start < 2000);
+});
+
 test("the doors of the building let you get from the gate to every seat", () => {
   const walls = [...edges(), ...wallSolids()];
   for (const place of [START, TEACHER.lounge, TEACHER.class, ...SEATS.lounge, ...SEATS.class, ...SEATS.yard]) {
     assert.ok(route(GATE, place, walls), `no way to ${areaAt(place.x, place.z)} ${place.x}, ${place.z}`);
+  }
+});
+
+test("24 people have a place each in class, and in front of the exam", () => {
+  const apart = (all: { x: number; z: number }[]) => Math.min(...all.flatMap((a, i) => all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
+  const seats = [...SEATS.class, ...BACK];
+  assert.ok(seats.length >= 24 && apart(seats) > 0.7);
+  for (let n = 2; n <= 24; n++) {
+    const all = Array.from({ length: n }, (_, i) => examSpot(i, n));
+    assert.ok(apart(all) > 0.39, String(n));
+    for (const { x, z } of [...all, ...seats]) assert.ok(areaAt(x, z) === "class");
+    for (const { z } of all) assert.ok(z < -2.1, "before the desks");
   }
 });

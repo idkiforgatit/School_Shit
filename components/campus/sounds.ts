@@ -6,7 +6,7 @@ let hiss: AudioBuffer | undefined;
 /** A burst of noise round one pitch: how loud, and for how long. `pan` is from the left, -1, to the right, 1. */
 function noise(pitch: number, loud: number, seconds: number, narrow = 1, type: BiquadFilterType = "bandpass", pan = 0) {
   // A browser only lets a page make sound after a first tap or key
-  if (!navigator.userActivation?.hasBeenActive) return;
+  if (!loud || !navigator.userActivation?.hasBeenActive) return;
   const { audio, to } = speaker();
   if (audio.state === "suspended") void audio.resume();
   if (!hiss) {
@@ -25,7 +25,7 @@ function noise(pitch: number, loud: number, seconds: number, narrow = 1, type: B
 
 /** A pitch that drops, or rings, `wait` seconds from now. A `rough` one growls. */
 function beep(from: number, till: number, loud: number, seconds: number, wait = 0, pan = 0, rough = false) {
-  if (!navigator.userActivation?.hasBeenActive) return;
+  if (!loud || !navigator.userActivation?.hasBeenActive) return;
   const { audio, to } = speaker();
   const now = audio.currentTime + wait;
   const tone = new OscillatorNode(audio, { frequency: from, type: rough ? "sawtooth" : "sine" });
@@ -51,19 +51,32 @@ export const sounds = {
     beep(640, 610, 0.08, 0.3);
     beep(1130, 1100, 0.05, 0.22);
   },
+  clap: () => noise(1300, 0.2, 0.06, 0.8),
   net: () => noise(2600, 0.22, 0.28, 0.6, "highpass"),
   /** A balloon. */
   pop() {
     noise(1500, 0.5, 0.07, 0.5);
     beep(420, 90, 0.25, 0.09);
   },
-  whoosh: () => noise(900, 0.3, 0.22, 0.8),
+  whoosh: (loud = 1) => noise(900, 0.3 * loud, 0.22, 0.8),
   /** Paper on paper. */
   crumple() {
     noise(3200, 0.35, 0.16, 0.6, "highpass");
     noise(700, 0.4, 0.12);
   },
+  /** Somebody lands on somebody. The higher the heap, `up` from 0 to 1, the higher the "oof". */
+  thump(up: number) {
+    beep(130, 44, 0.5, 0.16);
+    noise(320, 0.5, 0.12, 0.8);
+    noise(1100, 0.18, 0.07); // for the speaker of a phone
+    beep(230 + up * 160, 130 + up * 90, 0.12, 0.2, 0.05, 0, true);
+  },
   wrong: () => beep(210, 150, 0.16, 0.28),
+  /** One syllable of somebody on TV. */
+  babble(pitch: number, loud: number) {
+    beep(pitch, pitch * 0.82, 0.05 * loud, 0.085, 0, 0, true);
+    beep(pitch * 2, pitch * 1.7, 0.04 * loud, 0.07);
+  },
 
   /* The hunt. `loud`, 0 to 1, is how near Blot is, and `pan` which side it is on. */
   heart(loud: number) {
@@ -130,5 +143,122 @@ export const sounds = {
   lampOn() {
     noise(3000, 0.12, 0.04, 4);
     beep(120, 121, 0.07, 0.8, 0.05, 0, true);
+  },
+
+  /* What you touch in the lounge (pokes.ts). `loud`, 0 to 1, is how near it is. */
+  click(loud: number) {
+    noise(2600, 0.2 * loud, 0.03, 3);
+    beep(1100, 700, 0.05 * loud, 0.03);
+  },
+  purr(loud: number) {
+    for (let i = 0; i < 40; i++) beep(118, 92, 0.13 * loud * (0.5 + 0.5 * Math.abs(Math.sin(i / 7))), 0.03, i * 0.045, 0, true);
+  },
+  rustle(loud: number) {
+    noise(3600, 0.24 * loud, 0.2, 0.6, "highpass");
+    noise(1200, 0.2 * loud, 0.3, 0.7);
+  },
+  poof(loud: number) {
+    noise(420, 0.7 * loud, 0.2, 0.6);
+    noise(1500, 0.14 * loud, 0.1);
+  },
+  dice(loud: number) {
+    for (const wait of [0, 0.08, 0.14, 0.26, 0.33, 0.52]) beep(1500 - wait * 700, 900, 0.09 * loud, 0.035, wait);
+  },
+  /** A table tennis ball: on the bat it is lower. */
+  tick(loud: number, bat: boolean) {
+    beep(bat ? 760 : 1250, bat ? 560 : 1050, 0.2 * loud, 0.05);
+    noise(bat ? 1100 : 2400, 0.1 * loud, 0.03);
+  },
+  thunk(loud: number) {
+    beep(230, 90, 0.3 * loud, 0.08);
+    noise(1700, 0.24 * loud, 0.04);
+  },
+  drops(loud: number) {
+    for (let i = 0; i < 16; i++) beep(500 + Math.random() * 700, 900 + Math.random() * 900, 0.03 * loud, 0.05, i * 0.075 + Math.random() * 0.04);
+  },
+  squeak(loud: number) {
+    beep(900, 1600, 0.11 * loud, 0.08);
+    beep(1500, 850, 0.11 * loud, 0.12, 0.11);
+  },
+  /** Somebody left a whoopee cushion. */
+  toot(loud: number) {
+    beep(124, 74, 0.26 * loud, 0.5, 0, 0, true);
+    beep(131, 62, 0.2 * loud, 0.42, 0.05, 0, true);
+  },
+  cuckoo(loud: number) {
+    for (const wait of [0.5, 1.4]) {
+      beep(740, 735, 0.16 * loud, 0.3, wait);
+      beep(588, 584, 0.16 * loud, 0.45, wait + 0.33);
+    }
+  },
+  jingle(loud: number) {
+    for (const [i, pitch] of [523, 659, 784, 1047].entries()) beep(pitch, pitch, 0.07 * loud, 0.16, i * 0.09);
+  },
+  /** Small wheels on boards, there and back. */
+  roll(loud: number) {
+    beep(96, 60, 0.14 * loud, 1.5, 0, 0, true);
+    beep(60, 98, 0.1 * loud, 1.5, 1.4, 0, true);
+  },
+  /** Curtain rings on a rod. */
+  slide(loud: number) {
+    for (let i = 0; i < 9; i++) beep(2100 + (i % 3) * 260, 1900, 0.018 * loud, 0.04, i * 0.055);
+    noise(1500, 0.16 * loud, 0.45, 0.6);
+  },
+
+  /* The kitchen (kitchen.ts, burger.ts). `loud` as above. */
+  crunch(loud: number) {
+    for (let i = 0; i < 7; i++) setTimeout(() => noise(2200 + Math.random() * 2600, 0.34 * loud * (1 - i / 9), 0.035, 0.9), i * 28 + Math.random() * 16);
+  },
+  /** Something soft. */
+  munch(loud: number) {
+    for (const wait of [0, 130, 270]) setTimeout(() => noise(520 + Math.random() * 200, 0.3 * loud, 0.09, 1.2), wait);
+  },
+  slurp(loud: number) {
+    for (let i = 0; i < 9; i++) setTimeout(() => noise(900 + i * 190, 0.16 * loud, 0.06, 5), i * 42);
+  },
+  /** A layer on the burger, or all of them on the floor. */
+  splat(loud: number, all = false) {
+    beep(all ? 130 : 190, 52, 0.4 * loud, all ? 0.3 : 0.14);
+    noise(all ? 420 : 700, 0.6 * loud, all ? 0.45 : 0.16, 0.6);
+  },
+  /** It is about to fall. */
+  creak(loud: number) {
+    for (let i = 0; i < 6; i++) beep(150 + i * 22, 130 + i * 26, 0.08 * loud, 0.09, i * 0.13, 0, true);
+  },
+  tada(loud: number) {
+    for (const [wait, pitch] of [[0, 523], [0, 659], [0.16, 659], [0.16, 784], [0.32, 1047], [0.32, 784]]) beep(pitch, pitch, 0.1 * loud, wait ? 0.6 : 0.15, wait);
+  },
+  ding(loud: number) {
+    beep(2093, 2080, 0.16 * loud, 0.9);
+    beep(4180, 4150, 0.05 * loud, 0.5);
+  },
+  /** A door of the oven or the fridge. */
+  door(loud: number) {
+    noise(300, 0.4 * loud, 0.12, 0.8);
+    beep(110, 70, 0.2 * loud, 0.1);
+  },
+  /** Half a second of the microwave. */
+  hum(loud: number) {
+    beep(120, 119, 0.07 * loud, 0.6);
+    beep(241, 240, 0.04 * loud, 0.6);
+  },
+  bang(loud: number) {
+    noise(260, 1 * loud, 0.5, 0.5);
+    beep(120, 34, 0.6 * loud, 0.4);
+  },
+  whistle(loud: number) {
+    beep(1500, 2300, 0.06 * loud, 1.1);
+    noise(3800, 0.1 * loud, 0.9, 0.8);
+  },
+  /** A can lands in the machine. */
+  clunk(loud: number) {
+    beep(310, 150, 0.36 * loud, 0.12);
+    beep(820, 700, 0.12 * loud, 0.1, 0.03);
+    noise(1100, 0.4 * loud, 0.08);
+  },
+  fizz: (loud: number) => noise(5200, 0.3 * loud, 0.6, 0.5, "highpass"),
+  /** Something burns. */
+  alarm(loud: number) {
+    for (const wait of [0, 0.22, 0.44]) beep(2900, 2890, 0.06 * loud, 0.13, wait);
   },
 };

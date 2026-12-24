@@ -2,6 +2,7 @@ import { RiArrowGoBackLine, RiArrowGoForwardLine, RiBrushFill, RiDeleteBinLine, 
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { cx } from "@/utils/cx";
+import { later, t } from "../say";
 import { C } from "./icons";
 import { QuietButton } from "./parts";
 import { useSaved } from "./saved";
@@ -11,11 +12,11 @@ const [WIDE, HIGH] = [1200, 750]; // the shape of a wallpaper
 const STEPS = 15; // how far back undo goes
 
 const COLOURS: [name: string, colour: string][] = [
-  ["Black", C.ink], ["Grey", C.stone], ["Red", C.berry], ["Orange", C.coral], ["Yellow", C.yellow], ["Light green", C.leaf],
-  ["Green", C.green], ["Teal", C.teal], ["Light blue", C.sky], ["Purple", C.lilac], ["Brown", C.wood], ["Skin", C.peach],
+  [later("Black"), C.ink], [later("Grey"), C.stone], [later("Red"), C.berry], [later("Orange"), C.coral], [later("Yellow"), C.yellow], [later("Light green"), C.leaf],
+  [later("Green"), C.green], [later("Teal"), C.teal], [later("Light blue"), C.sky], [later("Purple"), C.lilac], [later("Brown"), C.wood], [later("Skin"), C.peach],
 ];
-const SIZES: [name: string, size: number][] = [["Thin", 5], ["Medium", 14], ["Thick", 36]];
-const TOOLS = [["brush", "Brush", RiBrushFill], ["fill", "Fill", RiPaintFill], ["eraser", "Eraser", RiEraserFill]] as const;
+const SIZES: [name: string, size: number][] = [[later("Thin"), 5], [later("Medium"), 14], [later("Thick"), 36]];
+const TOOLS = [["brush", later("Brush"), RiBrushFill], ["fill", later("Fill"), RiPaintFill], ["eraser", later("Eraser"), RiEraserFill]] as const;
 type Tool = (typeof TOOLS)[number][0];
 
 const check = (stored: unknown) => (typeof stored === "string" && stored.startsWith("data:image/") ? stored : undefined);
@@ -135,7 +136,9 @@ export function Paint() {
 
   return (
     <div
-      className="flex h-full flex-col gap-2 p-3 pt-0"
+      data-focus-first
+      tabIndex={-1} // so that Ctrl+Z works after a stroke
+      className="flex h-full flex-col gap-2 p-3 pt-0 outline-none"
       onKeyDown={(e) => {
         if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
         e.preventDefault();
@@ -144,26 +147,26 @@ export function Paint() {
       }}
     >
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <SegmentedControl aria-label="Tool" selectedKeys={[tool]} onSelectionChange={([key]) => setTool(key as Tool)}>
+        <SegmentedControl aria-label={t("Tool")} selectedKeys={[tool]} onSelectionChange={([key]) => setTool(key as Tool)}>
           {TOOLS.map(([id, name, Picture]) => (
-            <SegmentedControlItem key={id} id={id} aria-label={name} className="min-h-11 min-w-11 justify-center">
+            <SegmentedControlItem key={id} id={id} aria-label={t(name)} className="min-h-11 min-w-11 justify-center">
               <Picture className="size-5" aria-hidden />
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        <div role="group" aria-label="Size" className={cx("flex", tool === "fill" && "invisible")}>
+        <div role="group" aria-label={t("Size")} className={cx("flex", tool === "fill" && "invisible")}>
           {SIZES.map(([name, n], i) => (
-            <button key={n} type="button" aria-label={name} aria-pressed={n === size} title={name} onClick={() => setSize(n)} className={cx("grid size-11 cursor-pointer place-items-center rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring", n === size ? "bg-button-ghost-background" : "hover:bg-background-secondary-default")}>
+            <button key={n} type="button" aria-label={t(name)} aria-pressed={n === size} title={t(name)} onClick={() => setSize(n)} className={cx("grid size-11 cursor-pointer place-items-center rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring", n === size ? "bg-button-ghost-background" : "hover:bg-background-secondary-default")}>
               <span className={cx("rounded-full bg-foreground-icon-primary", ["size-1.5", "size-3", "size-5"][i])} />
             </button>
           ))}
         </div>
         <div className="ms-auto flex">
-          <QuietButton icon={RiArrowGoBackLine} label="Undo" disabled={!past.back.length} onClick={() => step("back", "forward")} />
-          <QuietButton icon={RiArrowGoForwardLine} label="Redo" disabled={!past.forward.length} onClick={() => step("forward", "back")} />
+          <QuietButton icon={RiArrowGoBackLine} label={t("Undo")} className="rtl:[&_svg]:-scale-x-100" disabled={!past.back.length} onClick={() => step("back", "forward")} />
+          <QuietButton icon={RiArrowGoForwardLine} label={t("Redo")} className="rtl:[&_svg]:-scale-x-100" disabled={!past.forward.length} onClick={() => step("forward", "back")} />
           <QuietButton
             icon={RiDeleteBinLine}
-            label="Start over"
+            label={t("Start over")}
             onClick={() => {
               remember();
               brushFor(PAPER).fillRect(0, 0, WIDE, HIGH);
@@ -172,21 +175,21 @@ export function Paint() {
           />
           <QuietButton
             icon={RiDownloadLine}
-            label="Save as a picture"
+            label={t("Save as a picture")}
             onClick={() => {
               const link = document.createElement("a");
-              link.download = "my drawing.png";
+              link.download = `${t("my drawing")}.png`;
               link.href = canvas.current!.toDataURL("image/png");
               link.click();
             }}
           />
           <QuietButton
             icon={RiImageLine}
-            label="Use as wallpaper"
+            label={t("Use as wallpaper")}
             onClick={() => {
               setPicture(() => canvas.current!.toDataURL("image/webp", 0.92));
               wallpaper.pick("own");
-              setSaid("It's your wallpaper now");
+              setSaid(t("It's your wallpaper now"));
             }}
           />
         </div>
@@ -196,7 +199,8 @@ export function Paint() {
           ref={canvas}
           width={WIDE}
           height={HIGH}
-          aria-label="Your drawing"
+          role="img"
+          aria-label={t("Your drawing")}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onLostPointerCapture={() => {
@@ -209,9 +213,9 @@ export function Paint() {
           {said}
         </p>
       </div>
-      <div role="group" aria-label="Colour" className="grid shrink-0 grid-cols-6 justify-items-center @lg:flex @lg:justify-between">
+      <div role="group" aria-label={t("Colour")} className="grid shrink-0 grid-cols-6 justify-items-center @lg:flex @lg:justify-between">
         {COLOURS.map(([name, look]) => (
-          <button key={name} type="button" aria-label={name} aria-pressed={look === colour} title={name} onClick={() => {
+          <button key={name} type="button" aria-label={t(name)} aria-pressed={look === colour} title={t(name)} onClick={() => {
             setColour(look);
             if (tool === "eraser") setTool("brush");
           }} className="grid size-11 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">

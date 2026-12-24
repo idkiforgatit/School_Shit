@@ -37,6 +37,7 @@ function play(skill: number, knows: number, slowly: number) {
     for (const p of duel.planes) {
       assert.ok(Number.isFinite(p.x + p.y + p.z + p.yaw), "it stays a number");
       assert.ok(Math.hypot(p.x - MIDDLE.x, p.z - MIDDLE.z) < 76 && p.y < 48 && p.y > 2, `in the arena: ${p.x}, ${p.y}, ${p.z}`);
+      assert.ok(p.y > town(p.x, p.z), `in a building: ${p.x}, ${p.y}, ${p.z}`);
     }
     if (duel.over) return { won: duel.planes[0].hits === HITS, t, ...counts };
   }
@@ -71,4 +72,16 @@ test("a wrong answer slows time down, gives the other one a paper ball, and only
   Object.assign(duel.planes[0], { x: duel.balloons[1].x, y: duel.balloons[1].y, z: duel.balloons[1].z });
   duel.tick(1 / 60, idle);
   assert.deepEqual(duel.planes.map((p: Plane) => p.balls), [0, 1]);
+});
+
+test("nobody flies through a building, however low and straight they go for it", () => {
+  const duel = createDuel(() => question, 1, town, start);
+  const [you] = duel.planes;
+  for (let i = 0; i < 60 * 240; i++) {
+    const turn = i % 500; // every few seconds they go for another corner of it
+    const goal = { x: Math.sin(Math.floor(i / 500)) * 8, y: 0, z: Math.cos(Math.floor(i / 500)) * 8 };
+    if (!turn) Object.assign(you, { x: goal.x * -3.5, z: goal.z * -3.5, y: 4.1, yaw: Math.atan2(goal.x * -4.5, goal.z * -4.5) + Math.sin(i), pitch: -0.3 }); // from close by, and low
+    duel.tick(1 / 60, aim(you, goal));
+    assert.ok(you.y > town(you.x, you.z), `${i}: ${you.x}, ${you.y}, ${you.z}`);
+  }
 });

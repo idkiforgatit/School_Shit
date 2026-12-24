@@ -6,6 +6,7 @@ import { clipped, leafPaints } from "./foliage";
 import { add, ball, block, box, COLOR, drawn, group, matte, merge, rod, seeded, type Vec3, wedge } from "./kit";
 import { CLASS_X, DOOR_TREES, HALL, type Hole, HOUSE, INNER, OUTER, TALL } from "./plan";
 import { prop } from "./props";
+import { t } from "./say";
 
 const { dark } = COLOR;
 const CREAM = "gloss #e8dcc4"; // old paint on wood
@@ -626,7 +627,7 @@ export function entrance(outer: T.Object3D, font: string, paints: Paints) {
   const e = group(outer, [HALL.x, 0, 0]);
   const lamps = group(e, [0, 0, 0]);
   prop(e, "building/porch", [0, 1.965, 0]);
-  sign(e, "Recess", font, [3.1, 0.56], [0, 3.41, 0.53], ["#4a2434", "#e9c987", BRASS]);
+  sign(e, t("Recess"), font, [3.1, 0.56], [0, 3.41, 0.53], ["#4a2434", "#e9c987", BRASS]);
   for (const s of [-1, 1]) {
     lantern(e, lamps, s * 1.42, 2.15);
     // Part of the wall, so they are gone with it when you look in from outside

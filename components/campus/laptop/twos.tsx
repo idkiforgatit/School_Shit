@@ -1,5 +1,6 @@
 import { type PointerEvent, useEffect, useReducer, useRef } from "react";
 import { cx } from "@/utils/cx";
+import { t } from "../say";
 import { TouchButton } from "../ui";
 import { drop, isStuck, SIDE, slide, type Tile, type Way } from "./games";
 import { checkBest, Scores, WAYS } from "./snake";
@@ -36,6 +37,7 @@ export function Twos() {
   const [game, send] = useReducer(play, saved, (last) => (last.tiles.length ? last : begin([Math.random(), Math.random()])));
   const [best, setBest] = useSaved("2048-best", 0, checkBest);
   const start = useRef<{ x: number; y: number }>(undefined);
+  const board = useRef<HTMLDivElement>(null);
   const stuck = isStuck(game.tiles);
 
   useEffect(() => {
@@ -45,7 +47,10 @@ export function Twos() {
   }, [game]);
 
   const push = (way: Way) => send({ way, where: Math.random(), which: Math.random() });
-  const again = () => send({ fresh: [Math.random(), Math.random()] });
+  const again = () => {
+    send({ fresh: [Math.random(), Math.random()] });
+    board.current?.focus(); // the button is about to go
+  };
 
   const onPointerMove = (e: PointerEvent) => {
     if (!start.current) return;
@@ -57,10 +62,11 @@ export function Twos() {
 
   return (
     <div
+      ref={board}
       data-focus-first
       tabIndex={0}
       role="application"
-      aria-label="2048. Push the tiles with the arrow keys or W, A, S and D. Two of the same become one."
+      aria-label={t("2048. Push the tiles with the arrow keys or W, A, S and D. Two of the same become one.")}
       onKeyDown={(e) => {
         const way = WAYS[e.code];
         if (!way || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -74,16 +80,16 @@ export function Twos() {
       onPointerUp={() => {
         start.current = undefined;
       }}
-      className="flex h-full touch-none flex-col gap-2 p-3 pt-0 outline-none select-none @xl:flex-row"
+      className="flex h-full touch-none flex-col gap-2 rounded-2xl p-3 pt-0 outline-none select-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset @xl:flex-row"
     >
       <Scores score={game.score} best={best}>
         <TouchButton variant="secondary" className="h-11" onClick={again}>
-          New game
+          {t("New game")}
         </TouchButton>
       </Scores>
       <div className="@container-size relative min-h-0 flex-1">
         <div className="absolute inset-0 m-auto size-[min(100cqw,100cqh)] rounded-3xl bg-background-tertiary-default p-[1.5%]">
-          <div className="relative size-full">
+          <div dir="ltr" className="relative size-full">
             {Array.from({ length: SIDE * SIDE }, (_, i) => (
               <div key={i} style={{ left: `${(i % SIDE) * 25}%`, top: `${Math.floor(i / SIDE) * 25}%` }} className="absolute size-1/4 p-[1.5%]">
                 <div className="size-full rounded-2xl bg-background-secondary-default" />
@@ -99,9 +105,9 @@ export function Twos() {
             <div className="absolute inset-0 grid place-items-center">
               <div className="card-in flex flex-col items-center gap-3 rounded-3xl bg-background-primary-default p-5 text-center shadow-xl">
                 <p role="status" className="font-display text-title-2-medium text-text-primary">
-                  {game.score === best ? `${game.score}, your best yet` : `You got ${game.score}`}
+                  {game.score === best ? t`${game.score}, your best yet` : t`You got ${game.score}`}
                 </p>
-                <TouchButton onClick={again}>Play again</TouchButton>
+                <TouchButton onClick={again}>{t("Play again")}</TouchButton>
               </div>
             </div>
           ) : null}

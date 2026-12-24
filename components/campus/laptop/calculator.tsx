@@ -2,10 +2,11 @@ import { RiDeleteBack2Line } from "@remixicon/react";
 import { type FormEvent, useRef, useState } from "react";
 import { InputBase } from "@/components/base/input/input";
 import { cx } from "@/utils/cx";
+import { later, ltr, t } from "../say";
 import { TouchButton } from "../ui";
 import { type AppProps, Scroll, useWanted } from "./parts";
 import { isRecord, useSaved } from "./saved";
-import { work, write } from "./sums";
+import { type Answer, CARRIES_ON, carryOn, write } from "./sums";
 
 type Done = { sum: string; answer: string };
 
@@ -19,32 +20,38 @@ const KEEP = 20;
 /** What is on the key, what it types, and what a screen reader says. */
 type Key = [label: string, types?: string, says?: string];
 const KEYS: Key[] = [
-  ["sin", "sin("], ["cos", "cos("], ["tan", "tan("], ["√", "√(", "square root"], ["π", "π", "pi"],
-  ["("], [")"], ["x²", "^2", "squared"], ["xʸ", "^", "to the power of"], ["%", "%", "percent"],
-  ["7"], ["8"], ["9"], ["÷", "÷", "divided by"], ["C", "", "clear"],
-  ["4"], ["5"], ["6"], ["×", "×", "times"], ["⌫", "", "delete"],
-  ["1"], ["2"], ["3"], ["−", "−", "minus"], ["=", "", "equals"],
-  ["0"], ["."], ["+", "+", "plus"],
+  ["sin", "sin("], ["cos", "cos("], ["tan", "tan("], ["√", "√(", later("square root")], ["π", "π", later("pi")],
+  ["("], [")"], ["x²", "^2", later("squared")], ["xʸ", "^", later("to the power of")], ["%", "%", later("percent")],
+  ["7"], ["8"], ["9"], ["÷", "÷", later("divided by")], ["C", "", later("clear")],
+  ["4"], ["5"], ["6"], ["×", "×", later("times")], ["⌫", "", later("delete")],
+  ["1"], ["2"], ["3"], ["−", "−", later("minus")], ["=", "", later("equals")],
+  ["0"], ["."], ["+", "+", later("plus")],
 ];
-
-/** Signs that carry on from the last answer. Anything else starts a new sum. */
-const CARRIES_ON = /^[-+−*×/÷^%]/;
 
 export function Calculator({ wanted }: AppProps) {
   const [done, change] = useSaved("sums", NONE, check);
   const [sum, setSum] = useState("");
   const [problem, setProblem] = useState("");
   const [answered, setAnswered] = useState(false);
+  const [last, setLast] = useState<Answer>();
   const field = useRef<HTMLInputElement>(null);
 
   let soFar = "";
   try {
-    if (sum && !answered) soFar = write(work(sum));
+    if (sum && !answered) soFar = write(carryOn(sum, last));
   } catch {
     // Half a sum has no answer yet. "=" says what is wrong.
   }
 
-  const set = (text: string, isAnswer = false) => {
+  const set = (to: string, isAnswer = false) => {
+    let text = to;
+    if (last && !isAnswer) {
+      if (answered && text.startsWith(`${sum}^`) && /^−|×/.test(sum)) {
+        // −4 squared is (−4)^2: without the brackets it would say something else
+        text = `(${sum})${text.slice(sum.length)}`;
+        setLast({ ...last, text: `(${sum})` });
+      } else if (!text.startsWith(last.text)) setLast(undefined);
+    }
     setSum(text);
     setAnswered(isAnswer);
     setProblem("");
@@ -82,9 +89,11 @@ export function Calculator({ wanted }: AppProps) {
     e?.preventDefault();
     if (!sum.trim()) return;
     try {
-      const answer = write(work(sum));
+      const value = carryOn(sum, last);
+      const answer = write(value);
       if (answer !== sum) change((all) => [{ sum, answer }, ...all].slice(0, KEEP));
       set(answer, true);
+      setLast({ text: answer, value });
     } catch (error) {
       setProblem((error as Error).message);
     }
@@ -98,12 +107,13 @@ export function Calculator({ wanted }: AppProps) {
   };
 
   return (
-    <div className="flex h-full flex-col gap-2 p-3 pt-0 @xl:flex-row @xl:gap-3">
+    // Sums go from left to right in every language
+    <div dir="ltr" className="flex h-full flex-col gap-2 p-3 pt-0 @xl:flex-row @xl:gap-3">
       <form onSubmit={solve} className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
         <InputBase
           ref={field}
           data-focus-first
-          aria-label="Sum"
+          aria-label={t("Sum")}
           aria-describedby="sum-note"
           inputMode="none" // the keys below are the keyboard on a phone
           autoComplete="off"
@@ -120,18 +130,19 @@ export function Calculator({ wanted }: AppProps) {
         <p
           id="sum-note"
           role="status"
-          className={cx("h-5 shrink-0 truncate px-3 text-end text-body-medium", problem ? "text-text-error-primary" : "text-text-secondary")}
+          dir="auto"
+          className={cx("h-5 shrink-0 truncate px-3 text-right text-body-medium", problem ? "text-text-error-primary" : "text-text-secondary")}
         >
           {problem || (soFar && soFar !== sum ? `= ${soFar}` : "")}
         </p>
         <Scroll>
           {done.length ? (
-            <ul aria-label="Last answers">
+            <ul aria-label={t("Last answers")}>
               {done.map((one, i) => (
                 <li key={done.length - i}>
                   <button
                     type="button"
-                    aria-label={`Use ${one.answer}, the answer to ${one.sum}`}
+                    aria-label={t`Use ${ltr(one.answer)}, the answer to ${ltr(one.sum)}`}
                     onClick={() => type(/[−×]/.test(one.answer) ? `(${one.answer})` : one.answer)}
                     className="flex min-h-11 w-full cursor-pointer items-baseline justify-end gap-2 rounded-xl px-2 py-2.5 outline-none hover:bg-background-secondary-default focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset"
                   >
@@ -142,7 +153,7 @@ export function Calculator({ wanted }: AppProps) {
               ))}
             </ul>
           ) : (
-            <p className="px-2 py-2.5 text-end text-body-regular text-text-secondary">Your last answers show up here.</p>
+            <p dir="auto" className="px-2 py-2.5 text-right text-body-regular text-text-secondary">{t("Your last answers show up here.")}</p>
           )}
         </Scroll>
       </form>
@@ -155,7 +166,7 @@ export function Calculator({ wanted }: AppProps) {
             <TouchButton
               key={label}
               variant={label === "=" ? "primary" : "secondary"}
-              aria-label={says}
+              aria-label={says && t(says)}
               onClick={() => press(key)}
               className={cx(
                 "h-auto rounded-xl px-0 text-title-3-medium",
