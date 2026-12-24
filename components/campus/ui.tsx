@@ -1,9 +1,10 @@
 "use client";
 
-import { RiCheckLine, RiHand, RiLink, RiMicOffLine } from "@remixicon/react";
+import { RiCheckLine, RiHand, RiLink, RiLogoutBoxRLine, RiMicOffLine, RiPhoneLine, RiVolumeUpLine } from "@remixicon/react";
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Kbd } from "@/components/base/kbd/kbd";
 import { Button, type ButtonProps, type IconOnlyAccessibleName } from "@/components/base/buttons/button";
+import { DirectionProvider } from "@/components/foundations/direction/direction";
 import { cx } from "@/utils/cx";
 import type { Voice } from "./use-voice";
 
@@ -132,7 +133,7 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
   );
 }
 
-/** Whether voice works, who is in it, and how to join, leave and invite. */
+/** The current voice channel follows your position on the floor plan. */
 export function VoiceBar({ voice }: { voice: Voice }) {
   const [copy, setCopy] = useState("");
   useEffect(() => {
@@ -152,9 +153,10 @@ export function VoiceBar({ voice }: { voice: Voice }) {
 
   const online = voice.status === "connected";
   const active = online || voice.status === "connecting" || voice.status === "reconnecting";
+  const room = voice.area && { yard: "Yard", hall: "Hall", lounge: "Lounge", class: "Class", basement: "Basement" }[voice.area];
   const label = {
     connecting: "Joining voice",
-    connected: voice.peers.length ? `${voice.peers.length + 1} in voice` : "Only you in voice",
+    connected: `${voice.peers.length + 1} in voice`,
     reconnecting: "Reconnecting",
     offline: "Voice unavailable",
     unconfigured: "Voice server is off",
@@ -162,12 +164,38 @@ export function VoiceBar({ voice }: { voice: Voice }) {
   }[voice.status];
 
   return (
-    <div className="font-display flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <span role="status" className="on-scene text-body-medium">{voice.notice || copy || label}</span>
-      {online && voice.blocked ? <Button size="small" onClick={voice.listen}>Enable sound</Button> : null}
-      {online ? <Button size="small" variant="secondary" leadingIcon={RiLink} onClick={invite}>Invite</Button> : null}
-      <Button size="small" variant="secondary" onClick={active ? voice.leave : voice.join}>{active ? "Leave voice" : "Join voice"}</Button>
-    </div>
+    <DirectionProvider locale="en" role="group" aria-label="Room voice chat" className="font-display flex max-w-full flex-wrap items-center justify-end gap-1 rounded-2xl bg-background-primary-default p-1.5 text-text-primary">
+      <span role="status" aria-atomic="true" className="flex flex-auto flex-col px-1.5">
+        <span className="text-body-2-semibold">{room}</span>
+        <span className="text-caption-1-semibold text-text-secondary">{label}</span>
+      </span>
+      {online ? (
+        <Button
+          variant="secondary"
+          iconOnly
+          leadingIcon={copy === "Invite link copied" ? RiCheckLine : RiLink}
+          aria-label="Invite"
+          title="Copy invite link. Meet in the same room to talk."
+          onClick={invite}
+          className="rounded-full border-0 bg-background-tertiary-default"
+        />
+      ) : null}
+      <Button
+        variant={active ? "secondary" : "primary"}
+        iconOnly={active}
+        leadingIcon={active ? RiLogoutBoxRLine : RiPhoneLine}
+        aria-label={active ? "Leave voice" : "Join voice"}
+        title={active ? "Leave voice" : "Join voice"}
+        onClick={active ? voice.leave : voice.join}
+        className={cx("font-display rounded-full border-0", active && "bg-background-tertiary-error text-foreground-icon-error")}
+      >
+        {active ? null : "Join"}
+      </Button>
+      {online && voice.blocked ? (
+        <Button size="small" leadingIcon={RiVolumeUpLine} className="font-display w-full rounded-full" onClick={voice.listen}>Enable sound</Button>
+      ) : null}
+      {voice.notice || copy ? <span role="status" className="basis-full px-1.5 text-caption-1-semibold text-text-secondary">{voice.notice || copy}</span> : null}
+    </DirectionProvider>
   );
 }
 

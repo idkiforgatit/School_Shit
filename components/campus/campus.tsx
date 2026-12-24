@@ -21,8 +21,8 @@ export function Campus() {
   const tags = useRef<(HTMLElement | null)[]>([]);
   const { room: world, status } = useRoom(host, loadBuilding);
   const face = useFaces();
-  const voice = useVoice();
   const [area, setArea] = useState<Area>("yard");
+  const voice = useVoice(status === "ready" ? area : null);
   const [inLesson, setInLesson] = useState(false);
   const [using, setUsing] = useState<Kind>();
   const [progress, send] = useReducer(lesson, START); // kept here, so standing up doesn't lose it
