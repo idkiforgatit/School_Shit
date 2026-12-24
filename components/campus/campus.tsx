@@ -10,19 +10,22 @@ import { HandIcon, MicButton, NameTag, RoundButton, VoiceBar } from "./ui";
 import { useFaces, useRoom } from "./use-room";
 import { StopUsing, UsePanel } from "./use-panels";
 import { useVoice } from "./use-voice";
+import { RiArrowLeftLine } from "@remixicon/react";
+import { Button } from "@/components/base/buttons/button";
+import { roomName } from "./rooms";
 import type { Kind } from "./things";
 import type { Area } from "./world";
 
 const loadBuilding = () => import("./world").then((m) => m.loadWorld());
 
 /** The whole app: the building fills the screen, and everything else floats over it. */
-export function Campus() {
+export function Campus({ invite, onExit }: { invite: string; onExit: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const tags = useRef<(HTMLElement | null)[]>([]);
   const { room: world, status } = useRoom(host, loadBuilding);
   const face = useFaces();
   const [area, setArea] = useState<Area>("yard");
-  const voice = useVoice(status === "ready" ? area : null);
+  const voice = useVoice(status === "ready" ? area : null, invite);
   const [inLesson, setInLesson] = useState(false);
   const [using, setUsing] = useState<Kind>();
   const [progress, send] = useReducer(lesson, START); // kept here, so standing up doesn't lose it
@@ -125,6 +128,13 @@ export function Campus() {
             <div className="flex flex-col items-end gap-2.5">
               {using && using !== "board" && using !== "piano" && using !== "lockers" ? null : <Friends friends={friends} faces={friendFaces} onPick={(person) => world.current?.go(person)} />}
               {using || inLesson ? null : <VoiceBar voice={voice} />}
+              {using ? null : (
+                <Button variant="secondary" size="small" leadingIcon={RiArrowLeftLine} onClick={onExit}
+                  aria-label={`Back to rooms from ${roomName(invite)}`}
+                  className="font-display rounded-full border-0 bg-background-primary-default">
+                  Rooms · {roomName(invite)}
+                </Button>
+              )}
             </div>
           </header>
 
@@ -134,6 +144,11 @@ export function Campus() {
         </>
       ) : null}
       <Arrival status={status} />
+      {status !== "ready" ? (
+        <div className="dark hud absolute start-4 top-4">
+          <Button variant="secondary" leadingIcon={RiArrowLeftLine} onClick={onExit}>Rooms</Button>
+        </div>
+      ) : null}
     </main>
   );
 }

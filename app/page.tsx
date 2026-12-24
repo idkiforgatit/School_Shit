@@ -1,5 +1,5 @@
-import { Campus } from "@/components/campus/campus";
+import { Lobby } from "@/components/campus/lobby";
 
 export default function Home() {
-  return <Campus />;
+  return <Lobby />;
 }

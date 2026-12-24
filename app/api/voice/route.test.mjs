@@ -2,6 +2,24 @@ import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { POST } from "./route.ts";
+import { areas, channel, inviteFromHash, rooms, voiceCounts } from "../../../components/campus/rooms.ts";
+
+test("lobby links open the matching group and only public voice counts are listed", () => {
+  const [first, second, third] = rooms;
+  const privateId = randomUUID();
+  for (const id of [...rooms.map((room) => room.id), privateId]) {
+    assert.equal(inviteFromHash("#voice=" + id), id);
+  }
+  assert.equal(inviteFromHash("#voice=unknown"), null);
+  assert.equal(inviteFromHash(""), null);
+  assert.equal(new Set(rooms.flatMap(({ id }) => areas.map((area) => channel(id, area)))).size, rooms.length * areas.length);
+  assert.deepEqual(voiceCounts([
+    { name: channel(first.id, "lounge"), numParticipants: 2 },
+    { name: channel(first.id, "class"), numParticipants: 3 },
+    { name: channel(second.id, "yard"), numParticipants: 1 },
+    { name: channel(privateId, "yard"), numParticipants: 9 },
+  ]), { [first.id]: 5, [second.id]: 1, [third.id]: 0 });
+});
 
 const id = randomUUID();
 const request = (room, area = "yard", site = "same-origin") => POST(new Request("http://localhost/api/voice", {

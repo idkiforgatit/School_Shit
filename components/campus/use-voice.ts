@@ -15,23 +15,13 @@ type Call = {
 
 const initial: Call = { status: "connecting", blocked: false, muted: true, talking: false, peers: [] };
 
-function studyRoom() {
-  const url = new URL(window.location.href);
-  const invite = new URLSearchParams(url.hash.slice(1)).get("voice");
-  if (invite) return invite;
-  const id = crypto.randomUUID();
-  url.hash = "voice=" + id;
-  window.history.replaceState(window.history.state, "", url);
-  return id;
-}
-
 // Each invite has one independent LiveKit room per area on the floor plan.
-export function useVoice(area: Area | null) {
+export function useVoice(area: Area | null, invite: string) {
   const stop = useRef<() => void>(() => {});
   const current = useRef<Room | null>(null);
   const speakingInvite = useRef<string | null>(null);
-  const [call, setCall] = useState(initial);
-  const [attempt, setAttempt] = useState<number | null>(0);
+  const [call, setCall] = useState<Call>({ ...initial, status: "left" });
+  const [attempt, setAttempt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -112,7 +102,6 @@ export function useVoice(area: Area | null) {
       setCall(initial);
       setBusy(false);
       setNotice("");
-      const invite = studyRoom();
       const response = await fetch("/api/voice", {
         method: "POST",
         headers: { "x-study-room": invite, "x-study-area": location },
@@ -179,29 +168,23 @@ export function useVoice(area: Area | null) {
       if (speakingInvite.current === invite) await microphone(session, invite, true);
     }
 
-    function changeInvite() {
-      close("connecting");
-      setAttempt((n) => n === null ? null : n + 1);
-    }
     const leave = () => {
       close("left");
       setAttempt(null);
     };
     stop.current = leave;
-    window.addEventListener("hashchange", changeInvite);
     window.addEventListener("pagehide", leave);
     void connect(area).catch(() => close("offline"));
     return () => {
-      window.removeEventListener("hashchange", changeInvite);
       window.removeEventListener("pagehide", leave);
       close();
     };
-  }, [area, attempt, microphone]);
+  }, [area, attempt, invite, microphone]);
 
   async function toggle() {
     const session = current.current;
     if (!session || call.status !== "connected" || busy) return;
-    await microphone(session, studyRoom(), !session.localParticipant.isMicrophoneEnabled);
+    await microphone(session, invite, !session.localParticipant.isMicrophoneEnabled);
   }
 
   return {

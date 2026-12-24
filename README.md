@@ -12,11 +12,12 @@ From the project root, follow these steps.
 
 1. Run `npm install` once, then `npm run voice` to start both LiveKit and Next.js.
 2. Open the local URL printed by Next.js, normally http://127.0.0.1:3000.
-3. Use **Invite** and open the copied URL in another browser window on the same computer. Use headphones. Choose **Enable sound** if prompted, then **Unmute** to grant microphone access. Try speaking, muting, switching to class and leaving voice.
+3. Pick **Hangout**, **Study Club** or **Game Club** and choose **Enter room**. In another browser window on the same computer, enter the same room. For a private group, select **Private room**, create it, and use the link button in the game to copy an invitation. Opening it selects that private room in the lobby.
+4. Once inside, click **Join voice** in both windows. Use headphones. Choose **Enable sound** if prompted, then **Unmute** to grant microphone access. The **Rooms** button disconnects voice and returns you to the lobby.
 
 The voice command creates local credentials once in `%LOCALAPPDATA%\Recess\.env` on Windows, outside the OneDrive project. It passes those settings to the local app and LiveKit. Keep this file private. Stop both with Ctrl+C or run `npm run voice:stop` in another terminal.
 
-A new visit without a link gets a separate study group. Use the link button in the voice bar to invite someone privately. You can hear each other when you share the invite and are in the same area of the map. The yard, hall, lounge, class and basement each have a separate LiveKit room. The voice bar shows your area and the number connected, including you.
+The lobby shows how many participants are connected to voice across all areas in each shared room. Private groups are excluded. Anyone with access to this server can enter a shared room. Keep private links within your group. You can hear each other when you join voice in the same room and area of the map. The yard, hall, lounge, class and basement each have a separate LiveKit channel. The voice bar shows your area and the number connected there, including you.
 
 Voice starts muted. Walking between areas switches the call and keeps your microphone choice. **Leave voice** keeps you out until you choose **Join**. Try walking one window into class and back while the other stays in the lounge. The count should fall to one and return to two. The first three remote speakers use the sample avatar slots. Avatar movement and lessons remain local.
 

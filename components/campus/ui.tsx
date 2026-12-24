@@ -169,17 +169,15 @@ export function VoiceBar({ voice }: { voice: Voice }) {
         <span className="text-body-2-semibold">{room}</span>
         <span className="text-caption-1-semibold text-text-secondary">{label}</span>
       </span>
-      {online ? (
-        <Button
-          variant="secondary"
-          iconOnly
-          leadingIcon={copy === "Invite link copied" ? RiCheckLine : RiLink}
-          aria-label="Invite"
-          title="Copy invite link. Meet in the same room to talk."
-          onClick={invite}
-          className="rounded-full border-0 bg-background-tertiary-default"
-        />
-      ) : null}
+      <Button
+        variant="secondary"
+        iconOnly
+        leadingIcon={copy === "Invite link copied" ? RiCheckLine : RiLink}
+        aria-label="Invite"
+        title="Copy invite link. Meet in the same room to talk."
+        onClick={invite}
+        className="rounded-full border-0 bg-background-tertiary-default"
+      />
       <Button
         variant={active ? "secondary" : "primary"}
         iconOnly={active}
@@ -189,7 +187,7 @@ export function VoiceBar({ voice }: { voice: Voice }) {
         onClick={active ? voice.leave : voice.join}
         className={cx("font-display rounded-full border-0", active && "bg-background-tertiary-error text-foreground-icon-error")}
       >
-        {active ? null : "Join"}
+        {active ? null : "Join voice"}
       </Button>
       {online && voice.blocked ? (
         <Button size="small" leadingIcon={RiVolumeUpLine} className="font-display w-full rounded-full" onClick={voice.listen}>Enable sound</Button>
