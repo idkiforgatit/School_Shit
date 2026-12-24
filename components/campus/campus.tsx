@@ -5,7 +5,7 @@ import { Controls } from "./controls";
 import { Arrival, FloorPlan, Friends } from "./hud";
 import { lesson, START } from "./lesson";
 import { LessonPanel } from "./lesson-panel";
-import { FRIENDS, OUTFITS } from "./people";
+import { FRIENDS, OUTFITS, RIVAL } from "./people";
 import { HandIcon, MicButton, NameTag, RoundButton, VoiceBar } from "./ui";
 import { useFaces, useRoom } from "./use-room";
 import { StopUsing, UsePanel } from "./use-panels";
@@ -78,7 +78,7 @@ export function Campus() {
       <div
         ref={host}
         role="img"
-        aria-label="A school building with a lounge, a classroom and a yard. Walk with W, A, S and D or the arrow keys, or tap where you want to go. Space jumps, and E does what the button near you says. Drag to look round."
+        aria-label="A school building with a lounge, a classroom, a yard and a basement with an underground railway. Walk with W, A, S and D or the arrow keys. Space jumps, and E does what the button near you says. Drag to look round."
         className="font-display absolute inset-0"
       />
 
@@ -96,7 +96,7 @@ export function Campus() {
             />
           ))}
           {using ? (
-            <UsePanel kind={using} world={world} outfits={{ faces: OUTFITS.map(face), worn: outfit, wear: setOutfit }} />
+            <UsePanel kind={using} world={world} outfits={{ faces: OUTFITS.map(face), worn: outfit, wear: setOutfit, pair: [face(look), friendFaces[RIVAL]] }} />
           ) : (
             <Controls world={world} lesson={inLesson}>
               <RoundButton
@@ -123,13 +123,13 @@ export function Campus() {
               <FloorPlan world={world} area={area} faces={friendFaces} />
             )}
             <div className="flex flex-col items-end gap-2.5">
-              <Friends friends={friends} faces={friendFaces} onPick={(person) => world.current?.go(person)} />
+              {using && using !== "board" && using !== "piano" && using !== "lockers" ? null : <Friends friends={friends} faces={friendFaces} onPick={(person) => world.current?.go(person)} />}
               {using || inLesson ? null : <VoiceBar voice={voice} />}
             </div>
           </header>
 
           {using ? null : inLesson ? (
-            <LessonPanel world={world} voice={voice} state={progress} send={send} onLeave={() => world.current?.go("lounge")} />
+            <LessonPanel world={world} voice={voice} state={progress} send={send} onLeave={() => world.current?.go("lounge")} onFly={() => world.current?.use("planes")} />
           ) : null}
         </>
       ) : null}

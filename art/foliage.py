@@ -4,6 +4,7 @@
 import math
 import os
 import random
+import subprocess
 import sys
 
 import bpy
@@ -146,33 +147,92 @@ def shoot():
 
 
 def scan():
-    """The tree's leaves with a clean outline. Returns the picture and where each of the green ones lies."""
+    """Single leaves with a clean outline: the green ones of a tree, and round lobed ones. Returns each picture and where its leaves lie."""
     a = pixels(bpy.data.images.load(SCANS + "island_tree_02/textures/island_tree_02_leaves_diff_1k.jpg")).copy()
-    light = a[..., :3].max(2)
-    a[..., 3] = np.clip((light - 0.07) / 0.08, 0, 1)
-    a[..., :3] = np.clip(a[..., :3] * np.array([0.84, 1.24, 0.95]), 0, 1)  # fresher than in the salty wind they grew in
-    places = [(0.03, 0.60, 0.146, 0.979), (0.165, 0.608, 0.337, 0.979), (0.518, 0.638, 0.649, 0.95), (0.018, 0.0, 0.182, 0.37)]
-    return picture("leaf", a), places
+    a[..., 3] = np.clip((a[..., :3].max(2) - 0.07) / 0.08, 0, 1)
+    slim = [(0.03, 0.60, 0.146, 0.979), (0.165, 0.608, 0.337, 0.979), (0.518, 0.638, 0.649, 0.95), (0.018, 0.0, 0.182, 0.37)]
+    b = bpy.data.images.load(SCANS + "potted_plant_01/textures/potted_plant_01_leaves_diff_2k.jpg")
+    b.scale(1024, 1024)
+    b = pixels(b).copy()
+    b[..., 3] = 0
+    y, x = np.mgrid[:1024, :1024] / 1024
+    wide = [(0.232, 0.79, 0.2), (0.64, 0.42, 0.185)]
+    for cx, cy, r in wide:  # round, because the scan has streaks beyond their edges
+        b[..., 3] += np.clip((r - np.hypot(x - cx, y - cy)) * 200, 0, 1) * np.clip((b[..., :3].max(2) - 0.12) / 0.08, 0, 1)
+    return (picture("slim", a), slim), (picture("wide", b), [(cx - r, cy - r, cx + r, cy + r) for cx, cy, r in wide])
 
 
-def spray(seed, count, long, spread, tints):
-    """A tuft of leaves, thick in the middle, tips outwards."""
+def toned(a, color):
+    """Gives the green in a picture this mean colour, so that the tints in foliage.ts mean something. The rest only gets as much lighter."""
+    want = np.array([int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]) ** 2.2
+    light = np.maximum(a[..., :3], 0) ** 2.2
+    green = np.clip((light[..., 1] / np.maximum(light[..., 0], 1e-5) - 0.8) * 6, 0, 1)[..., None]
+    by = want / light[(a[..., 3] > 0.5) & (green[..., 0] > 0.9)].mean(0)
+    a[..., :3] = np.clip(light * (green * by + (1 - green) * by.mean() * 0.8), 0, 1) ** (1 / 2.2)
+    return a
+
+
+def bough(seed, color, long, twigs=13, droop=0.0, lobed=False, fruit=0, wide=0.9, gap=0.034, yellow=0.12, fan=False):
+    """A branch from the lower edge upwards with its twigs and leaves, and gaps between them. `long` is one leaf's length.
+    `fan` spreads the twigs into a round, ragged cluster instead."""
     fresh()
     r = random.Random(seed)
-    image, places = scan()
-    heap = Heap(paint("leaf", image))
-    for i in range(count):
-        a, far = r.random() * math.tau, r.random() ** 0.62 * spread
-        up = (i / count) * 0.32
-        turn = Euler((r.gauss(0.25, 0.4), r.gauss(0, 0.45), a - math.pi / 2 + r.gauss(0, 0.6)), "ZYX")
-        size = long * r.uniform(0.72, 1.12)
-        uv = r.choice(places)
-        shade = r.uniform(0.7, 1.12)
-        tint = [c * shade for c in r.choice(tints)]
-        at = Vector((math.cos(a) * far, math.sin(a) * far, up))
-        heap.strip(Matrix.Translation(at) @ turn.to_matrix().to_4x4() @ Matrix.Translation((0, -size * 0.45, 0)), size, size * (uv[2] - uv[0]) / (uv[3] - uv[1]) * 1.45, r.uniform(0, 0.35), 0.25, uv, tint)
-    heap.done()
-    return shoot()
+    image, places = scan()[lobed]
+    leaf, bark = Heap(paint("leaf", image)), Heap(paint("bark", color=(0.045, 0.033, 0.023)))
+
+    def twig(at, angle, length, depth):
+        steps = 9
+        points = [at]
+        for i in range(steps):
+            angle += r.gauss(0, 0.07) + droop * math.sin(-angle) * -0.12
+            points.append(points[-1] + Vector((-math.sin(angle), math.cos(angle) - droop * 0.5 * i / steps, 0.01)).normalized() * length / steps)
+        for i in range(steps):
+            way = points[i + 1] - points[i]
+            bark.strip(Matrix.Translation(points[i]) @ Matrix.Rotation(math.atan2(-way.x, way.y), 4, "Z"), way.length * 1.1, (0.016, 0.009, 0.005)[depth] * (1.1 - 0.6 * i / steps), 0, 0, shape=lambda t: 1, rows=1)
+        if depth < 2:
+            count = twigs if depth == 0 else 4
+            for i in range(count):
+                t = 0.12 + 0.86 * (i + r.random() * 0.6) / count
+                side = (-1 if i % 2 else 1) * r.uniform(0.55, 1.05)
+                twig(points[int(t * steps)] + Vector((0, 0, r.uniform(-0.05, 0.05))), angle * 0.4 + side, length * ((0.62 * wide * (1.05 - t * 0.55)) if depth == 0 else 0.42) * r.uniform(0.75, 1.1), depth + 1)
+        if depth:
+            count = int(length / gap) + 1
+            for i in range(count // 3 if fan and depth == 1 else 0, count + 1):
+                p = points[min(steps, int(i / count * steps))]
+                side = 0 if i == count else (-1 if i % 2 else 1) * r.uniform(0.5, 1.1)
+                size = long * r.uniform(0.7, 1.15)
+                uv = r.choice(places)
+                shade = r.uniform(0.62, 1.2)
+                old = r.random() < yellow
+                tint = (shade * (1.25 if old else 0.95), shade * (1.02 if old else 1), shade * 0.75)
+                turn = Euler((r.gauss(0.2, 0.45), r.gauss(0, 0.5), angle + side - droop * r.random() * (angle + side)), "ZYX")
+                ratio = 1 if lobed else (uv[2] - uv[0]) / (uv[3] - uv[1]) * 1.6
+                leaf.strip(Matrix.Translation(p + Vector((0, 0, r.uniform(0, 0.06)))) @ turn.to_matrix().to_4x4(), size, size * ratio, r.uniform(0, 0.4), 0.3, uv, tint)
+
+    if fan:
+        foot = Vector((0, -0.5, 0))
+        for i in range(twigs):
+            a = (i + r.random() * 0.8) / twigs * 4.6 - 2.3  # round the middle, but for where it hangs on
+            reach = r.uniform(0.24, 0.41) if i % 3 else r.uniform(0.36, 0.44)
+            end = Vector((-math.sin(a) * reach, math.cos(a) * reach + 0.02, 0))
+            start = foot + Vector((r.gauss(0, 0.012), 0.08 + 0.3 * (1 - abs(a) / 2.3), r.uniform(-0.08, 0.08)))
+            way = end - start
+            twig(start, math.atan2(-way.x, way.y), way.length * 0.92, 1)
+        twig(foot, 0, 0.5, 2)
+    else:
+        twig(Vector((0, -0.5, 0)), 0, 0.86, 0)
+    for heap in (leaf, bark):
+        heap.done()
+    for i in range(fruit):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14, radius=r.uniform(0.026, 0.032), location=(r.uniform(-0.3, 0.3), r.uniform(-0.25, 0.25), 0.1))
+        ball = bpy.context.object
+        ball.scale.z = 0.92
+        bpy.ops.object.shade_smooth()
+        ball.data.materials.append(paint("fruit", color=r.choice([(0.1, 0.01, 0.008), (0.11, 0.028, 0.01), (0.075, 0.085, 0.015)])))
+        tint = ball.data.color_attributes.new("Tint", "FLOAT_COLOR", "POINT")
+        for v in tint.data:
+            v.color = (1, 1, 1, 1)
+    return toned(shoot(), color)
 
 
 def needles(seed):
@@ -207,40 +267,142 @@ def needles(seed):
     return shoot()
 
 
-def flowers(seed, colors, daisies):
-    """A clump of flowers on their stems, seen from the side."""
+def clump(seed, color, count, spread, high, wide, tints, heads=None, lean=0.35):
+    """Blades that come out of the lower edge, for long grass. `heads` draws what sits on their tips."""
     fresh()
     r = random.Random(seed)
-    image, places = scan()
-    leaf, stem, petal = Heap(paint("leaf", image)), Heap(paint("stem", color=(0.10, 0.2, 0.05))), Heap(paint("petal"))
+    blade, head = Heap(paint("blade")), Heap(paint("head"))
+    slim = lambda t: 1 - 0.85 * t**1.5
+    for i in range(count):
+        x = r.gauss(0, spread)
+        long = high * r.uniform(0.45, 1) * (1 - abs(x) * 0.6)
+        a = -x * 1.1 + r.gauss(0, lean * 0.6)
+        at, step = Vector((x * 0.8, -0.5, r.uniform(-0.1, 0.1))), long / 6
+        tint = [c * r.uniform(0.7, 1.15) for c in r.choice(tints)]
+        bend = r.gauss(0, lean) * 0.35
+        for k in range(6):
+            way = Vector((-math.sin(a), math.cos(a), 0))
+            blade.strip(Matrix.Translation(at) @ Matrix.Rotation(a, 4, "Z"), step * 1.08, wide * (1 - 0.13 * k), 0, 0.3, tint=[c * (0.55 + 0.09 * k) for c in tint], shape=lambda t: 1 if k < 5 else 1 - 0.8 * t, rows=1)
+            at = at + way * step
+            a += bend
+        if heads and r.random() < heads[0]:
+            heads[1](r, head, at, a)
+    blade.done()
+    head.done()
+    return toned(shoot(), color) if color else shoot()
+
+
+def ear(r, heap, at, a):
+    """The seeds of a grass."""
+    for k in range(14):
+        m = Matrix.Translation(at + Vector((-math.sin(a), math.cos(a), 0)) * (k * 0.006 - 0.05)) @ Matrix.Rotation(a + (-1 if k % 2 else 1) * 0.45, 4, "Z")
+        heap.strip(m, 0.022, 0.007, 0, 0.2, tint=(0.62, 0.5, 0.28), rows=2)
+
+
+def spike(r, heap, at, a):
+    """The flowers of lavender."""
+    for k in range(34):
+        shade = r.uniform(0.7, 1.25)
+        m = Matrix.Translation(at + Vector((-math.sin(a), math.cos(a), 0)) * (k // 3 * 0.011 - 0.06) + Vector((0, 0, 0.02))) @ Euler((r.gauss(0, 0.5), r.gauss(0, 0.5), a + r.gauss(0, 0.9))).to_matrix().to_4x4()
+        heap.strip(m, 0.026, 0.015, 0, 0.2, tint=(0.23 * shade, 0.14 * shade, 0.42 * shade), rows=2)
+
+
+def flowers(seed, colors, petals, count=26, radius=0.045):
+    """A thick clump of flowers on their stems, seen from the side."""
+    fresh()
+    r = random.Random(seed)
+    image, places = scan()[0]
+    leaf, stem, petal = Heap(paint("leaf", image)), Heap(paint("stem", color=(0.10, 0.15, 0.05))), Heap(paint("petal"))
     blunt = lambda t: math.sin(math.pi * min(1, 0.12 + t * 0.8)) ** 0.6
-    for i in range(46):
+    for i in range(210):
         x = r.gauss(0, 0.2)
-        size = r.uniform(0.2, 0.34)
-        turn = Euler((r.gauss(0.15, 0.3), r.gauss(0, 0.5), -x * 2.2 + r.gauss(0, 0.35)), "ZYX").to_matrix().to_4x4()
-        shade = r.uniform(0.6, 1.05)
-        leaf.strip(Matrix.Translation((x * 0.8, -0.5, r.uniform(-0.1, 0.1))) @ turn, size * 1.25, size * 0.34, 0.25, 0.3, r.choice(places), (shade * 0.85, shade, shade * 0.75))
-    for i in range(11):
-        x = -0.36 + 0.072 * i + r.gauss(0, 0.02)
-        y = r.uniform(-0.02, 0.36) - abs(x) * 0.35
+        y = -0.5 + r.random() ** 1.6 * 0.5 * (1 - abs(x))
+        size = r.uniform(0.07, 0.15)
+        turn = Euler((r.gauss(0.15, 0.4), r.gauss(0, 0.5), -x * 2.2 + r.gauss(0, 0.7)), "ZYX").to_matrix().to_4x4()
+        shade = r.uniform(0.45, 1) * (0.7 + (y + 0.5) * 0.9)
+        leaf.strip(Matrix.Translation((x, y, r.uniform(-0.1, 0.1))) @ turn, size, size * 0.34, 0.25, 0.3, r.choice(places), (shade * 0.9, shade, shade * 0.75))
+    for i in range(count):
+        x = r.gauss(0, 0.2)
+        y = r.uniform(-0.12, 0.42) - abs(x) * 0.5
         z = 0.14 + r.random() * 0.1
-        foot = Vector((x * 0.45, -0.5, 0))
+        foot = Vector((x * 0.55, -0.5, 0))
         way = Vector((x, y, 0)) - foot
-        stem.strip(Matrix.Translation(foot) @ Matrix.Rotation(math.atan2(-way.x, way.y), 4, "Z"), way.length, 0.012, 0, 0, shape=lambda t: 1, rows=2)
+        stem.strip(Matrix.Translation(foot) @ Matrix.Rotation(math.atan2(-way.x, way.y), 4, "Z"), way.length, 0.007, 0, 0, shape=lambda t: 1, rows=2)
         color = r.choice(colors)
-        face = Euler((r.gauss(-0.5, 0.25), r.gauss(0, 0.35), r.random() * 6), "XYZ").to_matrix().to_4x4()
-        n, radius = (13, r.uniform(0.07, 0.092)) if daisies else (6, r.uniform(0.08, 0.1))
-        for ring in range(1 if daisies else 2):
-            for k in range(n):
-                shade = r.uniform(0.82, 1.08) * (1 - 0.12 * ring)
-                m = Matrix.Translation((x, y, z + ring * 0.012)) @ face @ Matrix.Rotation(k * math.tau / n + ring * 0.5, 4, "Z") @ Matrix.Rotation(0.15 + ring * 0.55, 4, "X")
-                petal.strip(m, radius * (1 - 0.25 * ring), radius * (0.36 if daisies else 1.05), 0.18, 0.25, tint=[c * shade for c in color], shape=blunt)
-        for k in range(16):
-            m = Matrix.Translation((x, y, z + 0.02)) @ face @ Matrix.Rotation(k * 2.4, 4, "Z")
-            petal.strip(m, 0.03 if daisies else 0.018, 0.012, -0.3, 0, tint=(0.75, 0.38, 0.03) if daisies else (0.85, 0.6, 0.12), shape=blunt, rows=2)
+        face = Euler((r.gauss(-0.7, 0.35), r.gauss(0, 0.5), r.random() * 6), "XYZ").to_matrix().to_4x4()
+        big = radius * r.uniform(0.7, 1.15)
+        for ring in range(2 if petals < 9 else 1):
+            for k in range(petals):
+                shade = r.uniform(0.75, 1.08) * (1 - 0.12 * ring)
+                m = Matrix.Translation((x, y, z + ring * 0.008)) @ face @ Matrix.Rotation(k * math.tau / petals + ring * 0.5, 4, "Z") @ Matrix.Rotation(0.2 + ring * 0.5, 4, "X")
+                petal.strip(m, big * (1 - 0.25 * ring), big * (0.4 if petals > 9 else 1), 0.18, 0.25, tint=[c * shade for c in color], shape=blunt)
+        for k in range(12):
+            m = Matrix.Translation((x, y, z + 0.012)) @ face @ Matrix.Rotation(k * 2.4, 4, "Z")
+            petal.strip(m, big * 0.3, 0.008, -0.3, 0, tint=(0.55, 0.3, 0.04), shape=blunt, rows=2)
     for heap in (leaf, stem, petal):
         heap.done()
     return shoot()
+
+
+def ground(seed, count, size, tints, lobed=False, blossoms=0, threes=False):
+    """Leaves that lie about, or a patch of clover, seen from above."""
+    fresh()
+    r = random.Random(seed)
+    image, places = scan()[lobed]
+    leaf, petal = Heap(paint("leaf", image)), Heap(paint("petal"))
+    for i in range(count):
+        a, far = r.random() * math.tau, r.random() ** 0.6 * 0.42
+        at = Vector((math.cos(a) * far, math.sin(a) * far, r.random() * 0.05))
+        spin = r.random() * math.tau
+        shade = r.uniform(0.6, 1.15)
+        tint = [c * shade for c in r.choice(tints)]
+        for k in range(3 if threes else 1):
+            uv = r.choice(places)
+            long = size * r.uniform(0.75, 1.15)
+            turn = Euler((r.gauss(0, 0.25), r.gauss(0, 0.25), spin + k * math.tau / 3), "ZYX").to_matrix().to_4x4()
+            leaf.strip(Matrix.Translation(at) @ turn, long, long * (0.95 if threes or lobed else 0.5), r.uniform(-0.2, 0.3), 0.3, uv, tint)
+    for i in range(blossoms):
+        a, far = r.random() * math.tau, r.random() ** 0.6 * 0.4
+        for k in range(16):
+            m = Matrix.Translation((math.cos(a) * far, math.sin(a) * far, 0.09)) @ Matrix.Rotation(k * math.tau / 16, 4, "Z")
+            petal.strip(m, 0.013, 0.005, 0, 0.1, tint=(0.82, 0.8, 0.74), rows=1)
+            petal.strip(m @ Matrix.Translation((0, 0, 0.01)), 0.005, 0.003, 0, 0.1, tint=(0.75, 0.45, 0.05), rows=1)
+    for heap in (leaf, petal):
+        heap.done()
+    return shoot()
+
+
+def column(seed, color):
+    """Beans on a cane: leaves all the way up."""
+    fresh()
+    r = random.Random(seed)
+    (image, places), stem, bean = scan()[0], Heap(paint("stem", color=(0.12, 0.085, 0.05))), Heap(paint("bean"))
+    leaf = Heap(paint("leaf", image))
+    stem.strip(Matrix.Translation((0, -0.5, -0.05)), 1, 0.012, 0, 0, shape=lambda t: 1, rows=1)
+    for i in range(210):
+        y = -0.5 + 0.93 * i / 210
+        x = r.gauss(0, 0.075) * (1.25 - (y + 0.5) * 0.6)
+        size, shade = r.uniform(0.07, 0.12), r.uniform(0.55, 1.15)
+        turn = Euler((r.gauss(0.2, 0.4), r.gauss(0, 0.5), math.pi + r.gauss(0, 0.8)), "ZYX").to_matrix().to_4x4()
+        leaf.strip(Matrix.Translation((x, y + 0.05, r.uniform(-0.05, 0.1))) @ turn, size, size * 0.8, 0.3, 0.3, r.choice(places), (shade, shade * 1.02, shade * 0.75))
+        if i % 21 == 0:
+            for k in range(3):
+                bean.strip(Matrix.Translation((x * 1.2, y + r.gauss(0, 0.02), 0.13)) @ Matrix.Rotation(r.random() * 6, 4, "Z"), 0.02, 0.014, 0, 0.2, tint=(0.3, 0.03, 0.02), rows=2)
+        elif i % 9 == 4:
+            bean.strip(Matrix.Translation((x, y, 0.13)) @ Matrix.Rotation(math.pi + r.gauss(0, 0.15), 4, "Z"), 0.11, 0.011, 0.05, 0.2, tint=(0.05, 0.1, 0.02), rows=3)
+    for heap in (stem, leaf, bean):
+        heap.done()
+    return toned(shoot(), color)
+
+
+def cabbage(color):
+    """One large leaf, from its foot upwards."""
+    fresh()
+    image, places = scan()[1]
+    leaf = Heap(paint("leaf", image))
+    leaf.strip(Matrix.Translation((0, -0.5, 0)), 0.98, 0.94, 0.1, 0.25, places[1], rows=8)
+    leaf.done()
+    return toned(shoot(), color)
 
 
 def plant():
@@ -273,18 +435,21 @@ def plant():
     return a
 
 
-green = [(0.92, 1.0, 0.72), (1.0, 1.05, 0.66), (0.78, 0.95, 0.7)]
+green = [(0.95, 1.0, 0.75), (1.0, 1.05, 0.7), (0.8, 0.95, 0.75)]
 cells = [
-    [spray(1, 190, 0.165, 0.42, green), spray(2, 210, 0.155, 0.43, green), spray(3, 620, 0.085, 0.46, [(0.8, 0.95, 0.7), (0.95, 1.05, 0.7)]), needles(4)],
-    [flowers(5, [(0.8, 0.1, 0.05), (0.85, 0.2, 0.08), (0.9, 0.42, 0.05)], False), flowers(6, [(0.92, 0.9, 0.82), (0.95, 0.62, 0.06), (0.86, 0.3, 0.4)], True), plant()],
+    [bough(1, "#5a693b", 0.095, twigs=15, gap=0.05, fan=True), bough(2, "#5a693b", 0.09, twigs=13, gap=0.048, fan=True), bough(3, "#4c5e38", 0.062, twigs=24, gap=0.034, yellow=0.04, fan=True), toned(needles(4), "#46583f")],
+    [flowers(5, [(0.62, 0.09, 0.06), (0.7, 0.16, 0.1), (0.75, 0.36, 0.1)], 6), flowers(6, [(0.85, 0.83, 0.76), (0.8, 0.52, 0.08), (0.7, 0.32, 0.42), (0.85, 0.83, 0.76)], 13), plant(), bough(7, "#6f7b45", 0.05, twigs=11, droop=0.9, gap=0.026, yellow=0.25)],
+    [bough(8, "#5f6e41", 0.08, twigs=14, gap=0.045, fruit=4, fan=True), bough(9, "#636d40", 0.115, twigs=12, lobed=True, gap=0.085, yellow=0.2, fan=True), clump(10, "#8a8a50", 260, 0.17, 0.98, 0.011, [(0.32, 0.42, 0.14), (0.5, 0.48, 0.2), (0.25, 0.38, 0.12)], (0.35, ear)), cabbage("#7a8f6a")],
+    [ground(11, 40, 0.1, [(2.6, 1.0, 0.5), (2.4, 1.5, 0.45), (1.5, 0.8, 0.5), (1.3, 1.2, 0.6)]), ground(12, 330, 0.034, [(0.75, 1, 0.75), (0.85, 1.05, 0.7)], threes=True, blossoms=26), clump(13, None, 190, 0.15, 0.95, 0.008, [(0.2, 0.28, 0.16), (0.26, 0.32, 0.2)], (0.6, spike), 0.22), column(14, "#5d7238")],
 ]
-cells[1].append(np.zeros_like(cells[0][0]))
 sheet = np.concatenate([np.concatenate(row, 1) for row in cells[::-1]], 0)  # Blender counts rows from below
 fresh()
 image = picture("leaves", sheet)
-scene.render.image_settings.file_format = "WEBP"
+scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGBA"
-scene.render.image_settings.quality = 82
 os.makedirs(f"{OUT}/textures", exist_ok=True)
-image.save_render(f"{OUT}/textures/leaves.webp", scene=scene)
+image.save_render(TMP + "leaves.png", scene=scene)
+# Blender can't make the outline smaller than the picture inside it, so the usual Python packs it
+pack = "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2], quality=50, alpha_quality=30, method=6)"
+subprocess.run(["python", "-c", pack, TMP + "leaves.png", f"{OUT}/textures/leaves.webp"], check=True)
 print("leaves", image.size[:], os.path.getsize(f"{OUT}/textures/leaves.webp") // 1024, "kB", os.path.getsize(f"{OUT}/models/plant.glb") // 1024, "kB")

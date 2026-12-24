@@ -5,7 +5,11 @@ import dynamic from "next/dynamic";
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "@/utils/cx";
 import { BoardPanel } from "./board/panel";
+import { DuelPanel } from "./duel-panel";
+import { HockeyPanel } from "./hockey-panel";
+import { HuntPanel } from "./hunt-panel";
 import { strike } from "./piano-sound";
+import { RidePanel } from "./ride-panel";
 import { isBlack, type Kind, NOTES } from "./things";
 import { atBottom, Face, TouchButton } from "./ui";
 import { useCover } from "./use-room";
@@ -14,13 +18,18 @@ import type { World } from "./world";
 
 type WorldRef = RefObject<World | null>;
 
-type Outfits = { faces: (string | undefined)[]; worn: number; wear: (outfit: number) => void };
+type Outfits = { faces: (string | undefined)[]; worn: number; wear: (outfit: number) => void; pair: [you?: string, rival?: string] };
 
 /** What is on screen while you use a thing. */
 export function UsePanel({ kind, world, outfits }: { kind: Kind; world: WorldRef; outfits: Outfits }) {
   if (kind === "board") return <BoardPanel world={world} />;
   if (kind === "piano") return <PianoPanel world={world} />;
   if (kind === "lockers") return <LockerPanel world={world} {...outfits} />;
+  if (kind === "hunt") return <HuntPanel world={world} />;
+  if (kind === "planes") return <DuelPanel world={world} faces={outfits.pair} />;
+  if (kind === "rails") return <RidePanel world={world} />;
+  if (kind === "hockey") return <HockeyPanel world={world} faces={outfits.pair} />;
+  if (kind === "arcade") return <ArcadePanel world={world} />;
   return <LaptopPanel world={world} />;
 }
 
@@ -147,7 +156,7 @@ function PianoPanel({ world }: { world: WorldRef }) {
           ? "dark absolute top-0 end-0 z-10 h-3/5 w-3/5 translate-x-1/2 rounded-b-lg bg-background-primary-default text-text-secondary"
           : "h-full rounded-b-xl bg-background-primary-default text-text-tertiary shadow-xs",
         note === 13 && !high && "max-sm:hidden", // belongs to the other octave
-        down.includes(note) && (black ? "bg-accent-600 text-text-white" : "bg-accent-200 text-text-primary"),
+        down.includes(note) && "hud bg-accent-500 text-text-white",
       )}
     >
       <span className="hidden pointer-fine:inline">{PLAY[note]?.letter}</span>
@@ -197,6 +206,7 @@ function PianoPanel({ world }: { world: WorldRef }) {
 
 /* ---------- the laptop ---------- */
 
+const ArcadePanel = dynamic(() => import("./arcade-panel").then((m) => m.ArcadePanel), { ssr: false });
 const Laptop = dynamic(() => import("./laptop/laptop").then((m) => m.Laptop), { ssr: false });
 
 /** Fills a phone. On a bigger screen it is the lid of the laptop, with your friends still above it. */

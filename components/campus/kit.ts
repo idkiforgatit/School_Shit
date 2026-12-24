@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { leafPaints, plant } from "./foliage";
 import type { Look } from "./people";
+import { gatherProps, propPaint } from "./props";
 import { dressed, read, surfaced } from "./surface";
 import type { Solid } from "./walk";
 
@@ -123,7 +124,8 @@ export function group(to: T.Object3D, [x, y, z]: Vec3, turn = 0, scale = 1) {
 }
 
 /**
- * Joins every plain-coloured mesh below `root` into one, and all leaves into another, so phones draw a whole room in a few calls.
+ * Joins every plain-coloured mesh below `root` into one, all leaves into another, and the props of each set into one more,
+ * so phones draw a whole room in a few calls. Returns the plain one.
  * `paint` is a material for when many share one; by default it shows what each part is made of.
  */
 export function merge(root: T.Object3D, paint: T.Material = surfaced()) {
@@ -145,8 +147,14 @@ export function merge(root: T.Object3D, paint: T.Material = surfaced()) {
     for (const mesh of cards) mesh.removeFromParent();
     add(root, mergeGeometries(all), leaf, [0, 0, 0]).castShadow = cards[0].castShadow;
   }
-  const whole = add(root, mergeGeometries(parts), paint, [0, 0, 0]);
-  return whole;
+  for (const [set, { shapes, shadow }] of Object.entries(gatherProps(root, toRoot)))
+    if (set) add(root, mergeGeometries(shapes), propPaint(set, paint), [0, 0, 0]).castShadow = shadow;
+    else {
+      // These have the same material as the plain parts. They share corners between triangles, so the others need an index too
+      for (const part of parts) part.setIndex(Array.from({ length: part.attributes.position.count }, (_, i) => i));
+      parts.push(...shapes);
+    }
+  return add(root, parts.length ? mergeGeometries(parts) : new T.BufferGeometry(), paint, [0, 0, 0]);
 }
 
 export { plant };
@@ -188,7 +196,7 @@ export function planks(to: T.Object3D, width: number, depth: number, z: number) 
 /** The floor a finished thing stands on, for `walk`. */
 export function footprint(thing: T.Object3D): Solid {
   thing.updateWorldMatrix(true, true);
-  const { min, max } = new T.Box3().setFromObject(thing);
+  const { min, max } = new T.Box3().setFromObject(thing, true); // by its corners, or what is turned gets too much room
   return { x0: min.x, x1: max.x, z0: min.z, z1: max.z };
 }
 
@@ -279,7 +287,7 @@ export function laptop(to: T.Object3D, [x, y, z]: Vec3, turn: number, color: str
 
 /** A row of books between x = 0 and `width`, standing on y = 0. */
 export function books(to: T.Object3D, width: number, height: number, random: () => number) {
-  const colors = ["#e2654f", "#efb13c", "#2f7f86", "#f3ead8", "#6a55a8", "#ef8fa3", "#4c8fd0"];
+  const colors = ["#a34a3c", "#c0913f", "#33686b", "#d6c8a6", "#5b4a72", "#76825a", "#3f5f82"];
   for (let x = 0; x < width - 0.05; ) {
     const w = 0.035 + random() * 0.035;
     const h = height * (0.68 + random() * 0.32);
@@ -294,7 +302,7 @@ export function books(to: T.Object3D, width: number, height: number, random: () 
 /** Bulbs on a wire along `points`. */
 export function stringLights(to: T.Object3D, points: T.Vector3[], paint: Paint = glow("#ffe0a0", 2.4), size = 0.036) {
   add(to, new T.TubeGeometry(new T.CatmullRomCurve3(points), points.length * 2, 0.006, 4), "#3a1d2c", [0, 0, 0]);
-  const bulbs = points.map(({ x, y, z }) => new T.OctahedronGeometry(size, 1).translate(x, y - size, z));
+  const bulbs = points.map(({ x, y, z }) => new T.OctahedronGeometry(size, size > 0.04 ? 3 : 1).translate(x, y - size, z));
   add(to, mergeGeometries(bulbs), paint, [0, 0, 0]).castShadow = false;
 }
 

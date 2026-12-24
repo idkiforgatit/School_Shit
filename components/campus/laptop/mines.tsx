@@ -89,7 +89,7 @@ export function Mines() {
           <SegmentedControlItem id="flag" className="min-h-11 px-3">Flag</SegmentedControlItem>
         </SegmentedControl>
       </div>
-      <div className="@container-size grid min-h-0 flex-1 overflow-auto">
+      <div className="@container-size -m-1 grid min-h-0 flex-1 overflow-auto p-1">
         <div
           ref={board}
           role="group"

@@ -54,7 +54,10 @@ export function useCover(
       else here.cover(0, 0, element.offsetHeight);
     });
     watch.observe(element);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      here.cover(0, 0, 0);
+    };
   }, [world, panel]);
 }
 

@@ -2,7 +2,7 @@ import { RiArrowRightSLine, RiPauseFill, RiPlayFill } from "@remixicon/react";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { cx } from "@/utils/cx";
 import { TouchButton } from "../ui";
-import { useDecks } from "./cards";
+import { useDecks } from "./decks";
 import { groupOf } from "./days";
 import { dueWords, useHomework } from "./homework";
 import { AppIcon } from "./icons";

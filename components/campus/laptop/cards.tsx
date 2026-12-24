@@ -2,53 +2,15 @@ import { RiAddLine, RiArrowLeftLine, RiDeleteBinLine } from "@remixicon/react";
 import { useEffect, useRef, useState } from "react";
 import { TextareaBase } from "@/components/base/textarea/textarea";
 import { TouchButton } from "../ui";
-import { answer, type Card, dayOf, isDue, nextInLine } from "./leitner";
+import { type Deck, newCard, practised, useDecks } from "./decks";
+import { type Card, dayOf, isDue, nextInLine } from "./leitner";
 import { type AppProps, Field, QuietButton, Scroll, UndoBar, useWanted } from "./parts";
-import { isRecord, newId, useSaved } from "./saved";
-
-type Deck = { id: string; name: string; cards: Card[] };
-
-const newCard = (front = "", back = "", id = newId()): Card => ({ id, front, back, box: 1, due: 0 });
-
-const READY_MADE: Deck[] = [
-  {
-    id: "equations",
-    name: "Solving equations",
-    cards: [
-      ["x + 7 = 12", "x = 5\nTake 7 from both sides"],
-      ["x − 4 = 9", "x = 13\nAdd 4 to both sides"],
-      ["4x = 28", "x = 7\nDivide both sides by 4"],
-      ["x ÷ 3 = 6", "x = 18\nMultiply both sides by 3"],
-      ["3x + 5 = 20\nWhat do you do first?", "Subtract 5 from both sides\n3x = 15"],
-      ["3x + 5 = 20", "x = 5"],
-      ["2x − 3 = 11", "x = 7"],
-      ["5x + 2 = 3x + 10", "x = 4\nTake 3x from both sides first"],
-      ["2(x + 4) = 18", "x = 5\nDivide both sides by 2 first"],
-    ].map(([front, back], i) => newCard(front, back, `equation-${i}`)),
-  },
-];
-
-/** Keeps every card that still has its words, and puts its box right if that is broken. */
-function check(stored: unknown): Deck[] | undefined {
-  if (!Array.isArray(stored)) return undefined;
-  return stored.filter(isRecord).flatMap((deck) => {
-    if (typeof deck.id !== "string" || typeof deck.name !== "string" || !Array.isArray(deck.cards)) return [];
-    const cards = deck.cards.filter(isRecord).flatMap((c): Card[] => {
-      if (typeof c.id !== "string" || typeof c.front !== "string" || typeof c.back !== "string") return [];
-      const { id, front, back, box, due } = c;
-      const good = typeof due === "number" && typeof box === "number" && Number.isInteger(box) && box >= 1 && box <= 5;
-      return [good ? { id, front, back, box, due } : newCard(front, back, id)];
-    });
-    return [{ id: deck.id, name: deck.name, cards }];
-  });
-}
+import { newId } from "./saved";
 
 const count = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
 
 /** "tomorrow", "in 3 days", in the browser's own words. */
 const inDays = (days: number) => new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(days, "day");
-
-export const useDecks = () => useSaved("decks", READY_MADE, check);
 
 /** One card per line: front, then a tab, "=", ":" or a dash with a space, then back. The first one splits it. */
 const readList = (text: string) =>
@@ -78,8 +40,7 @@ export function Cards({ wanted }: AppProps) {
         deck={deck}
         line={line}
         onAnswer={(card, right) => {
-          // Practising a card you already know today doesn't move it, or it would stay away too long
-          if (isDue(card, today) || !right) changeDeck(deck.id, (d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? answer(c, right, today) : c)) }));
+          changeDeck(deck.id, (d) => practised(d, card.id, right, today));
           setLine(nextInLine(line, right));
         }}
         onEnd={() => setLine(undefined)}

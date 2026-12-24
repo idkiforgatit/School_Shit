@@ -24,3 +24,6 @@ export const FRIENDS: { name: string; look: Look }[] = [
   { name: "Leo", look: { skin: "#f0c09a", hair: "#c2703a", top: "#4c8fd0", pants: "#33405f", shoes: "#f3ead8", hoodie: true, style: "cap", cap: "#e2654f" } },
   { name: "Noa", look: { skin: "#8a5538", hair: "#1f1719", top: "#ef8fa3", pants: "#2d3144", shoes: "#6a55a8", hoodie: true, style: "bun" } },
 ];
+
+/** Which friend flies against you. */
+export const RIVAL = 1;

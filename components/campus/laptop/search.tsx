@@ -1,7 +1,7 @@
 import { RiAddLine, RiEqualLine, RiMoonLine, RiSunLine, RiTimerLine } from "@remixicon/react";
 import { type ReactNode, useState } from "react";
 import { CommandPalette, CommandPaletteItem, CommandPaletteSection } from "@/components/base/command-palette/command-palette";
-import { useDecks } from "./cards";
+import { useDecks } from "./decks";
 import { useHomework } from "./homework";
 import { AppIcon, type AppId } from "./icons";
 import { lines, title, useNotes } from "./notes";

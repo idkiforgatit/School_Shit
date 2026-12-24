@@ -3,7 +3,7 @@
 import { RiDoorOpenLine } from "@remixicon/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { BEATS, boardLines, type LessonAction, type LessonState } from "./lesson";
-import { FRIENDS } from "./people";
+import { FRIENDS, RIVAL } from "./people";
 import { AnswerButton, HandIcon, MicButton, RoundButton, TalkingBars, TouchButton, useKey } from "./ui";
 import { cx } from "@/utils/cx";
 import { useCover } from "./use-room";
@@ -14,12 +14,14 @@ const FRIEND_WAIT = 12_000;
 const readingTime = (text: string) => 1200 + text.length * 70;
 
 /** What Michael says and how you answer, along the bottom of the picture, or beside it on a phone held sideways. */
-export function LessonPanel({ world, voice, state, send, onLeave }: {
+export function LessonPanel({ world, voice, state, send, onLeave, onFly }: {
   world: RefObject<World | null>;
   voice: Voice;
   state: LessonState;
   send: (action: LessonAction) => void;
   onLeave: () => void;
+  /** Off to the paper planes, to use what you learned. */
+  onFly: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [heard, setHeard] = useState("");
@@ -93,7 +95,7 @@ export function LessonPanel({ world, voice, state, send, onLeave }: {
             <TouchButton variant="secondary" onClick={() => send("restart")}>
               Start again
             </TouchButton>
-            <TouchButton onClick={onLeave}>Back to lounge</TouchButton>
+            <TouchButton onClick={onFly}>Fly against {FRIENDS[RIVAL].name}</TouchButton>
           </div>
         ) : null}
         <ul aria-label="On the board" aria-live="polite" className="sr-only">

@@ -95,7 +95,7 @@ export function helped(from: { x: number; y: number; z: number }, heading: numbe
   const best = perfect(from);
   const off = Math.abs(Math.atan2(Math.sin(right - heading), Math.cos(right - heading)));
   if (!best || off > 0.8) return { heading, speed, sure: false };
-  const sure = Math.abs(speed - best) < 0.05 * best + 0.12;
+  const sure = Math.abs(speed - best) < 0.07 * best + 0.2; // about a third of a second to let go
   return { heading: right, speed: sure ? best : speed, sure };
 }
 

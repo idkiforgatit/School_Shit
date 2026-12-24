@@ -3,15 +3,24 @@ import * as T from "three";
 import { angleTo, disposeTree, type Point, type Vec3 } from "./kit";
 import { bakeContact, createOcclusion } from "./light";
 import { disposeSurfaces } from "./surface";
-import type { Spot2 } from "./walk";
 
 /**
  * What the camera shows: a point, and how many metres round it must stay visible.
  * With a `pitch` it is a set view, and dragging does nothing. `ease` is how fast to get there.
+ * With an `eye` the camera is right there and looks at the point, leaning over by `roll`, through a wider lens: for flying.
  */
-export type View = { x: number; y: number; z: number; width: number; height: number; pitch?: number; yaw?: number; ease?: number };
+export type View = { x: number; y: number; z: number; width: number; height: number; pitch?: number; yaw?: number; ease?: number; eye?: Vec3; roll?: number };
 
 export type Stage = ReturnType<typeof createStage>;
+
+// Film: highlights fade out softly and lose their colour (AgX), with some of the contrast and colour put back
+T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
+  "vec3 CustomToneMapping( vec3 color ) { return color; }",
+  `vec3 CustomToneMapping( vec3 color ) {
+    color = pow( AgXToneMapping( color ), vec3( 1.17 ) ) * 1.08;
+    return max( vec3( 0.0 ), mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, 1.18 ) );
+  }`,
+);
 
 const LOW = 0.02; // the flattest and steepest you can look, in radians
 const HIGH = 1.1;
@@ -24,8 +33,7 @@ export function createStage(host: HTMLElement) {
   host.prepend(canvas);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMapping = T.CustomToneMapping;
 
   const room = new T.Scene();
   const pmrem = new T.PMREMGenerator(renderer);
@@ -44,7 +52,11 @@ export function createStage(host: HTMLElement) {
     if (!width || !height) return;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    camera.fov = camera.aspect < 0.8 ? 56 : 42; // a tall phone sees more up and down, instead of standing far back
+    lens();
+  }
+  let flying = false;
+  function lens() {
+    camera.fov = (camera.aspect < 0.8 ? 56 : 42) + (flying ? 18 : 0); // a tall phone sees more up and down, instead of standing far back
     camera.updateProjectionMatrix();
   }
 
@@ -83,6 +95,19 @@ export function createStage(host: HTMLElement) {
   let seen: { x: number; y: number; z: number; away: number; pitch: number; yaw: number } | undefined;
   const cover = { top: 0, right: 0, bottom: 0 }; // pixels that cards hide, eased
   function aim(delta: number) {
+    if (flying !== Boolean(wanted.eye)) {
+      flying = !flying;
+      lens();
+    }
+    if (wanted.eye) {
+      camera.position.set(...wanted.eye);
+      camera.lookAt(wanted.x, wanted.y, wanted.z);
+      camera.rotateZ(wanted.roll ?? 0);
+      camera.clearViewOffset();
+      camera.updateMatrixWorld();
+      seen = undefined;
+      return;
+    }
     const half = Math.tan((camera.fov * Math.PI) / 360);
     const quick = calm || !seen ? 1 : 1 - Math.exp(-delta * 7);
     for (const side of ["top", "right", "bottom"] as const) cover[side] += (stage.cover[side] - cover[side]) * quick;
@@ -116,6 +141,7 @@ export function createStage(host: HTMLElement) {
     /** The scene. */
     room,
     camera,
+    renderer,
     /** True when the person asked their device for less motion. */
     calm,
     light,
@@ -130,6 +156,10 @@ export function createStage(host: HTMLElement) {
     },
     /** How many pixels cards hide at the top, right and bottom: the picture is centred in the rest. */
     cover: { top: 0, right: 0, bottom: 0 },
+    /** Of the picture, in CSS pixels. */
+    get size() {
+      return { width, height };
+    },
     /** Whether the picture is taller than wide, like on a phone. */
     get tall() {
       return camera.aspect < 0.8;
@@ -171,12 +201,6 @@ export function createStage(host: HTMLElement) {
       sight.origin.copy(camera.position);
       sight.direction.set(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
       return sight;
-    },
-    /** The spot at height `y` under a client pixel, or nothing if that looks at the sky. */
-    spotUnder(clientX: number, clientY: number, y = 0): Spot2 | undefined {
-      const { origin, direction } = stage.ray(clientX, clientY);
-      const k = (y - origin.y) / direction.y;
-      return k > 0 ? { x: origin.x + direction.x * k, z: origin.z + direction.z * k } : undefined;
     },
     dispose() {
       renderer.setAnimationLoop(null);

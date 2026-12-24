@@ -3,6 +3,19 @@ import * as T from "three";
 import { WORLD } from "./plan";
 import { shades } from "./surface";
 
+// The sun has two shadow maps: directional light 0 casts a sharp one near you, light 1 lends it one of the whole town and does not shine itself (outdoors.ts)
+T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace(
+  /UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS([^]*?)(RE_Direct\([^;]*;)/,
+  `UNROLLED_LOOP_INDEX < 1$1
+    #if UNROLLED_LOOP_INDEX == 0
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+        directionalLightShadow = directionalLightShadows[ 1 ];
+        directLight.color *= receiveShadow ? getShadow( directionalShadowMap[ 1 ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
+      #endif
+      $2
+    #endif`,
+);
+
 const FULL = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const [WIDE, DEEP] = [WORLD.x1 - WORLD.x0, WORLD.z1 - WORLD.z0];
 
@@ -29,9 +42,9 @@ export function createRoomLight(bake: (scene: T.Scene) => T.WebGLRenderTarget) {
       const day = 1 - dark * 0.93;
       const lit = (material: T.MeshBasicMaterial, color: string, k: number) =>
         material.color.set(color).multiply(new T.Color(1, 1, 1).lerp(glow, 0.35 * day).lerp(new T.Color("#ffddb8"), dark * 0.75)).multiplyScalar(k);
-      lit(floor, "#b98c68", 0.55 - 0.15 * dark);
-      lit(ceiling, "#f7ecda", 0.9 - 0.25 * dark);
-      for (const wall of walls) lit(wall, "#c7a29a", 0.62 - 0.17 * dark);
+      lit(floor, "#b98c68", 0.42 - 0.02 * dark);
+      lit(ceiling, "#f7ecda", 0.68 - 0.03 * dark);
+      for (const wall of walls) lit(wall, "#c7a29a", 0.48 - 0.03 * dark);
       for (const pane of windows) pane.color.copy(glow).multiplyScalar(4.2 * day);
       for (const lamp of lamps) lamp.color.set("#ffd6a2").multiplyScalar(1.5 + 6 * dark);
       const old = last;
@@ -178,7 +191,7 @@ export function createOcclusion(renderer: T.WebGLRenderer, camera: T.Perspective
       ivec2 tile = ivec2(gl_FragCoord.xy) & 3;
       float turn = float((tile.x * 5 + tile.y * 7 + (tile.x ^ tile.y) * 3) & 15) * 0.3927 * 0.618;
       float start = (float((tile.x + tile.y * 2) & 3) + 0.5) / 4.0;
-      float reach = 0.42;
+      float reach = 0.22;
       vec2 wide = min(vec2(projection[0][0], projection[1][1]) * 0.5 * reach / -p.z, vec2(0.16));
       float dark = 0.0;
       for (int i = 0; i < 12; i++) {
@@ -186,9 +199,9 @@ export function createOcclusion(renderer: T.WebGLRenderer, camera: T.Perspective
         float a = turn + float(i) * 2.39996;
         vec3 v = spot(vUv + vec2(cos(a), sin(a)) * wide * k) - p;
         float far = dot(v, v);
-        dark += max(0.0, dot(v, n) - 0.012 - 0.0012 * -p.z) / (far + 0.012) * max(0.0, 1.0 - far / (reach * reach)) * reach;
+        dark += max(0.0, dot(v, n) - 0.02 - 0.0012 * -p.z) / (far + 0.02) * max(0.0, 1.0 - far / (reach * reach)) * reach;
       }
-      gl_FragColor = vec4(vec3(clamp(1.0 - dark * 0.16, 0.0, 1.0)), 1.0);
+      gl_FragColor = vec4(vec3(clamp(1.0 - dark * 0.09, 0.0, 1.0)), 1.0);
     }`,
     { ...shared, projection: { value: camera.projectionMatrix } },
   );
@@ -204,7 +217,7 @@ export function createOcclusion(renderer: T.WebGLRenderer, camera: T.Perspective
         sum += k;
       }
       open = mix(1.0, open / sum, 1.0 - smoothstep(25.0, 55.0, -z));
-      gl_FragColor = vec4(color.rgb * mix(vec3(0.24, 0.14, 0.16), vec3(1.0), open), 1.0);
+      gl_FragColor = vec4(color.rgb * mix(vec3(0.2, 0.16, 0.13), vec3(1.0), open), 1.0);
     }`,
     { ...shared, picture: { value: picture.texture }, dark: { value: half.texture } },
   );

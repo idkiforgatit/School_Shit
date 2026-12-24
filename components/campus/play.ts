@@ -46,8 +46,8 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
   const lying: Near = { label: "Pick up", at: [0, 0, 0], act: () => ((holding = true), (shot = false), (bounced = 0)) };
   const inHand: Near = {
     label: "Throw",
-    at: [0, 0, 0],
-    hint: ["Hold E to aim, let go to throw", "Hold Throw to aim, let go to throw"],
+    at: [0, 0, 0], // `hint` puts it at the bottom of the screen
+    hint: ["hold to aim, let go when the dots turn yellow", "Hold to aim, let go when the dots turn yellow"],
   };
 
   /** The throw as it would be now. You throw where you look. */
@@ -65,15 +65,16 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
     get aiming() {
       return aiming >= 0;
     },
+    /** Your arm is up while you aim, and just after the throw. */
+    get reaching() {
+      return aiming >= 0 || since < 0.35;
+    },
     /** Whether the camera should show the hoop with you. */
     get watching() {
       return Math.hypot(HOOP.x - you.at.x, HOOP.z - you.at.z) < 11 && (aiming >= 0 || (shot && since < 2.5));
     },
     near(): Near | undefined {
-      if (holding) {
-        inHand.at = [you.at.x, -0.2, you.at.z]; // under your feet, out of the way of the throw
-        return inHand;
-      }
+      if (holding) return inHand;
       if (you.busy || you.seat || ball.y > 1.2 || since < 0.5 || Math.hypot(ball.x - you.at.x, ball.z - you.at.z) > 1.1) return;
       lying.at = [ball.x, ball.y + 0.35, ball.z];
       return lying;
@@ -104,7 +105,8 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
         you.at.turn = angleTo(you.at.turn, heading, Math.min(1, delta * 8));
         stage.yaw = angleTo(stage.yaw, heading - Math.PI, Math.min(1, delta * 4));
         Object.assign(ball, from);
-        // Where it would fly. The dots grow when it would go in
+        // Where it would fly. The dots grow and turn yellow when it would go in
+        dots.material.color.set(sure ? "#ffb52e" : "#fff6e0");
         const path = thrown(from, heading, speed);
         for (let i = 0; i < DOTS; i++) {
           const t = (i + 1) * 0.075;
@@ -158,7 +160,7 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
       }
       mesh.position.set(ball.x, ball.y, ball.z);
     },
-    hoop: [HOOP.x, HOOP.y + 0.35, HOOP.z] as Vec3,
+    hoop: [HOOP.x, HOOP.y + 1.3, HOOP.z] as Vec3, // above the board,
   };
 }
 

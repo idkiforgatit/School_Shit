@@ -59,6 +59,35 @@
   text-shadow: none;
 }
 
+/* Ink on the picture when Blot got you: it hides the room for a moment, then runs off */
+.ink {
+  fill: #0c090c;
+  animation: ink 2.4s ease-in forwards;
+}
+.ink-eyes {
+  stroke: #0c090c;
+  stroke-width: 3;
+}
+.ink-eyes path {
+  fill: #f4efe2;
+}
+.ink-eyes circle {
+  fill: #0c090c;
+}
+.ink-black {
+  background: #0c090c;
+}
+@keyframes ink {
+  35% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6%);
+  }
+}
+
 /* Icons act out what the button does. One short move each, only when used. */
 .mic-level {
   transform-origin: 12px 12.75px;
@@ -162,6 +191,9 @@ button:disabled .mic-slash-gap {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ink {
+    animation: ink 1.2s step-end forwards;
+  }
   .mic[data-talking="true"] .mic-level {
     animation: none;
     transform: scaleY(0.6);

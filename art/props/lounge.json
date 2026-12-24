@@ -1,0 +1,280 @@
+{
+ "atlas": 1792,
+ "sofa": {
+  "from": "sofa_02",
+  "tris": 1700,
+  "scale": 1.1,
+  "tint": [
+   [
+    "#191710",
+    "#7a4a2a",
+    0.3
+   ]
+  ],
+  "near": 1.2
+ },
+ "settee": {
+  "from": "Sofa_01",
+  "tris": 1200,
+  "tint": [
+   [
+    "#b9ad98",
+    "#61786a",
+    0.4
+   ]
+  ],
+  "near": 1.1
+ },
+ "armchair": {
+  "from": "GreenChair_01",
+  "tris": 1000
+ },
+ "tv": {
+  "from": "Television_01",
+  "tris": 500
+ },
+ "boombox": {
+  "from": "boombox",
+  "tris": 500,
+  "scale": 0.8,
+  "near": 1.3
+ },
+ "microwave": {
+  "from": "vintage_microwave",
+  "tris": 400,
+  "scale": 0.7,
+  "glass": "#1d2023"
+ },
+ "stove": {
+  "from": "electric_stove",
+  "tris": 650,
+  "glass": "#1d2023"
+ },
+ "kettle": {
+  "from": "vintage_electric_kettle",
+  "tris": 450
+ },
+ "bookshelf": {
+  "from": "wooden_bookshelf_worn",
+  "tris": 400,
+  "scale": [
+   0.8,
+   1,
+   0.6
+  ],
+  "tint": "#7d5d42"
+ },
+ "notebook-open": {
+  "from": "binder_notebook",
+  "parts": [
+   "notebook$"
+  ],
+  "tris": 200
+ },
+ "croissant": {
+  "from": "croissant",
+  "tris": 170
+ },
+ "cake": {
+  "from": "carrot_cake",
+  "tris": 250
+ },
+ "fridge": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^fridge(\\.|$)"
+  ],
+  "tris": 750
+ },
+ "vending": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^vending(\\.|$)"
+  ],
+  "tris": 1500
+ },
+ "arcade": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^arcade(\\.|$)"
+  ],
+  "tris": 1150
+ },
+ "piano": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^piano(\\.|$)"
+  ],
+  "tris": 1900
+ },
+ "counter": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^counter(\\.|$)"
+  ],
+  "tris": 900
+ },
+ "sink": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^sink(\\.|$)"
+  ],
+  "tris": 950
+ },
+ "bar": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^bar(\\.|$)"
+  ]
+ },
+ "table": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^table(\\.|$)"
+  ],
+  "tris": 1100
+ },
+ "chair": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^chair(\\.|$)"
+  ],
+  "tris": 700
+ },
+ "sideboard": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^sideboard(\\.|$)"
+  ]
+ },
+ "record-player": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^record-player(\\.|$)"
+  ]
+ },
+ "guitar": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^guitar(\\.|$)"
+  ],
+  "tris": 950
+ },
+ "skateboard": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^skateboard(\\.|$)"
+  ],
+  "tris": 380
+ },
+ "pingpong": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^pingpong(\\.|$)"
+  ],
+  "tris": 950
+ },
+ "bat": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^bat(\\.|$)"
+  ]
+ },
+ "easel": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^easel(\\.|$)"
+  ]
+ },
+ "book-pile": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^book-pile(\\.|$)"
+  ],
+  "tris": 340
+ },
+ "books-b": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^books-b(\\.|$)"
+  ]
+ },
+ "books-c": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^books-c(\\.|$)"
+  ]
+ },
+ "cushion": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^cushion(\\.|$)"
+  ],
+  "origin": "foot",
+  "tris": 300
+ },
+ "beanbag": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^beanbag(\\.|$)"
+  ],
+  "tris": 1400
+ },
+ "throw": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^throw(\\.|$)"
+  ],
+  "tris": 800
+ },
+ "coat": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^coat(\\.|$)"
+  ],
+  "tris": 850,
+  "origin": "back"
+ },
+ "jacket": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^jacket(\\.|$)"
+  ],
+  "origin": "back"
+ },
+ "backpack": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^backpack(\\.|$)"
+  ],
+  "tris": 650
+ },
+ "cat": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^cat(\\.|$)"
+  ],
+  "tris": 1500
+ },
+ "cushion-knit": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^cushion-knit(\\.|$)"
+  ],
+  "origin": "foot",
+  "tris": 300
+ },
+ "jumper": {
+  "from": "lounge_soft.py",
+  "parts": [
+   "^jumper(\\.|$)"
+  ],
+  "tris": 650
+ },
+ "low-table": {
+  "from": "lounge_hard.py",
+  "parts": [
+   "^low-table(\\.|$)"
+  ]
+ }
+}

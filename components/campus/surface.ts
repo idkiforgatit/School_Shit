@@ -3,9 +3,14 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { HALL, HOUSE, INNER, WORLD } from "./plan";
+import { disposeProps, loadAllProps } from "./props";
 
-const SIDE = 512; // pixels of a layer
-const LAYERS = ["paint", "plaster", "wood", "fabric", "knit", "carpet", "leather", "metal", "terrazzo", "brick", "slate", "stone", "asphalt", "grass", "bark"] as const;
+const SIDE = 512; // pixels of a layer in the files
+const LAYERS = [
+  "paint", "plaster", "wood", "fabric", "knit", "carpet", "leather", "metal", "terrazzo", "brick", "slate", "stone", "asphalt", "grass", "bark",
+  "planks", "boards", "pantiles", "rubble", "concrete", "paving", "cobbles", "gravel", "soil", "ceramic", "lino", "wallpaper", "card", "rubber",
+  "chipped", "ceiling", "corrugated", "gingham", "stains",
+] as const;
 
 type Kind = {
   layer: (typeof LAYERS)[number];
@@ -18,39 +23,58 @@ type Kind = {
   metal?: number;
   /** Runs on from one part to the next, like bricks round a window. Other kinds follow the long side of their part. */
   flow?: boolean;
+  /** How uneven a large surface of it is, 0 to 1: lighter, darker and duller patches a few metres wide, so that tiles don't show. */
+  patchy?: number;
 };
 
 const KINDS = {
-  paint: { layer: "paint", size: 0.6, rough: 0.95, bump: 0.5 },
-  gloss: { layer: "paint", size: 0.6, rough: 0.45, bump: 0.25 },
+  paint: { layer: "paint", size: 0.9, rough: 0.95, bump: 0.6 },
+  gloss: { layer: "paint", size: 0.9, rough: 0.5, bump: 0.4 },
   paper: { layer: "paint", size: 0.5, rough: 1.8, bump: 0.5 },
-  wall: { layer: "plaster", size: 2.4, flow: true, bump: 0.8 },
+  wall: { layer: "plaster", size: 2.4, flow: true, bump: 0.8, patchy: 0.35 },
   wood: { layer: "wood", size: 0.85 },
-  floor: { layer: "wood", size: 1.15, rough: 0.82, bump: 0.7 },
+  floor: { layer: "wood", size: 1.15, rough: 0.82, bump: 0.7, patchy: 0.45 },
   fabric: { layer: "fabric", size: 0.42 },
   knit: { layer: "knit", size: 0.36, bump: 1.4 },
-  carpet: { layer: "carpet", size: 0.7 },
-  leather: { layer: "leather", size: 0.5 },
-  metal: { layer: "metal", size: 0.5, metal: 1 },
-  dull: { layer: "metal", size: 0.5, rough: 1.5, metal: 0.55 }, // powder-coated steel
-  terrazzo: { layer: "terrazzo", size: 0.7, flow: true, bump: 0.4 },
-  brick: { layer: "brick", size: 1.8, flow: true },
-  slate: { layer: "slate", size: 2, flow: true },
-  stone: { layer: "stone", size: 0.8, flow: true },
-  soil: { layer: "stone", size: 0.5, rough: 1.1, bump: 2 },
-  asphalt: { layer: "asphalt", size: 2.6, flow: true },
-  grass: { layer: "grass", size: 1.5, flow: true },
+  carpet: { layer: "carpet", size: 0.6, patchy: 0.2 },
+  leather: { layer: "leather", size: 0.4, bump: 0.7 },
+  metal: { layer: "metal", size: 1, metal: 1 },
+  dull: { layer: "metal", size: 1, rough: 1.5, metal: 0.55 }, // powder-coated steel
+  terrazzo: { layer: "terrazzo", size: 0.7, flow: true, bump: 0.4, patchy: 0.25 },
+  brick: { layer: "brick", size: 1.75, flow: true, patchy: 0.5 },
+  slate: { layer: "slate", size: 2.6, flow: true, patchy: 0.6 },
+  stone: { layer: "stone", size: 0.8, flow: true, patchy: 0.4 },
+  soil: { layer: "soil", size: 1.1, flow: true, patchy: 0.4 },
+  asphalt: { layer: "asphalt", size: 2.6, flow: true, patchy: 0.8 },
+  grass: { layer: "grass", size: 1.5, flow: true, patchy: 0.75 },
   bark: { layer: "bark", size: 1.1, bump: 1.5 },
   glass: { layer: "paint", size: 1, rough: 0.1, bump: 0 },
+  planks: { layer: "planks", size: 1, flow: true, patchy: 0.3 }, // upright, 14 cm wide; along z on a floor
+  boards: { layer: "boards", size: 1.1, flow: true, patchy: 0.4 }, // weathered and lying; along x on a floor
+  pantiles: { layer: "pantiles", size: 1.8, flow: true, patchy: 0.6 }, // clay roof tiles
+  rubble: { layer: "rubble", size: 1.6, flow: true, patchy: 0.4 }, // a rough stone wall
+  concrete: { layer: "concrete", size: 1.8, flow: true, patchy: 0.6 },
+  paving: { layer: "paving", size: 1.8, flow: true, patchy: 0.7 }, // slabs of 45 cm
+  cobbles: { layer: "cobbles", size: 1.2, flow: true, patchy: 0.5 },
+  gravel: { layer: "gravel", size: 1.5, flow: true, patchy: 0.6 },
+  ceramic: { layer: "ceramic", size: 0.6, flow: true, patchy: 0.15 }, // glazed wall tiles of 10 cm
+  lino: { layer: "lino", size: 1, flow: true, patchy: 0.4 }, // printed with a pattern of 17 cm
+  wallpaper: { layer: "wallpaper", size: 0.9, flow: true, patchy: 0.25 },
+  card: { layer: "card", size: 1.2 },
+  rubber: { layer: "rubber", size: 0.4 },
+  chipped: { layer: "chipped", size: 1.4 }, // old gloss paint, gone in places
+  ceiling: { layer: "ceiling", size: 1.8, flow: true, patchy: 0.25 }, // panels of 60 cm
+  corrugated: { layer: "corrugated", size: 1, flow: true, patchy: 0.4 }, // a roller shutter
+  gingham: { layer: "gingham", size: 0.5 },
 } satisfies Record<string, Kind>;
 
 const all: Record<string, Kind> = KINDS;
 
 /** "wood #8a5433" is a colour with a kind; a colour alone is painted, unless it is one that always means something. */
 const MEANS: Record<string, string> = { "#8a5433": "wood", "#b0703f": "wood", "#4d2c22": "wood" };
-export function read(paint: string): [kind: Kind, color: string] {
+export function read(paint: string): [kind: string, color: string] {
   const [, name, color] = /^(\w+) (.+)$/.exec(paint) ?? [];
-  return all[name] ? [all[name], color] : [all[MEANS[paint] ?? "paint"], paint];
+  return all[name] ? [name, color] : [MEANS[paint] ?? "paint", paint];
 }
 
 /* ---------- what has to be loaded ---------- */
@@ -68,6 +92,7 @@ type Scenery = {
 };
 let loading: Promise<void> | undefined;
 export let scenery: Scenery;
+const phone = () => matchMedia("(pointer: coarse)").matches;
 
 async function picture(name: string) {
   const reply = await fetch(`/textures/${name}.webp`);
@@ -85,18 +110,21 @@ function sampled<X extends T.Texture>(texture: X, anisotropy: number) {
   return texture;
 }
 
-async function layers(name: string) {
+async function layers(name: string, side: number) {
   const image = await picture(`surface-${name}`);
   const canvas = document.createElement("canvas");
-  canvas.width = SIDE;
-  canvas.height = image.height;
+  canvas.width = canvas.height = side;
   const g = canvas.getContext("2d", { willReadFrequently: true })!;
-  g.drawImage(image, 0, 0);
+  const pixels = new Uint8Array(side * side * 4 * LAYERS.length);
+  for (let i = 0; i < LAYERS.length; i++) {
+    g.drawImage(image, (i % 2) * SIDE, Math.floor(i / 2) * SIDE, SIDE, SIDE, 0, 0, side, side);
+    pixels.set(g.getImageData(0, 0, side, side).data, side * side * 4 * i);
+  }
   image.close();
-  return sampled(new T.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, SIDE, canvas.height).data.buffer), SIDE, SIDE, canvas.height / SIDE), 8);
+  return sampled(new T.DataArrayTexture(pixels, side, side, LAYERS.length), 8);
 }
 
-async function flat(name: string, colorSpace: string) {
+export async function flat(name: string, colorSpace: string) {
   const texture = sampled(new T.Texture(await picture(name)), 4);
   texture.flipY = false;
   texture.colorSpace = colorSpace;
@@ -105,8 +133,9 @@ async function flat(name: string, colorSpace: string) {
 
 async function load() {
   const [color, shape, leaves, clouds, plant] = await Promise.all([
-    layers("color"), layers("shape"), flat("leaves", T.SRGBColorSpace), flat("clouds", T.NoColorSpace),
+    layers("color", SIDE), layers("shape", phone() ? SIDE / 2 : SIDE), flat("leaves", T.SRGBColorSpace), flat("clouds", T.NoColorSpace),
     new GLTFLoader().loadAsync("/models/plant.glb"),
+    loadAllProps(phone()),
   ]);
   scenery = { color, shape, leaves, clouds, plant: (plant.scene.getObjectByProperty("isMesh", true) as T.Mesh).geometry };
 }
@@ -121,7 +150,10 @@ export function loadSurfaces() {
 }
 
 /** Frees the graphics memory. The pictures stay, for the next visit. */
-export const disposeSurfaces = () => Object.values(scenery).forEach((part) => part.dispose());
+export function disposeSurfaces() {
+  for (const part of Object.values(scenery)) part.dispose();
+  disposeProps();
+}
 
 /* ---------- the material ---------- */
 
@@ -158,27 +190,45 @@ const DARKNESS = `
   reflectedLight.directDiffuse *= 0.45 + 0.55 * open;
   reflectedLight.directSpecular *= open;`;
 
-/** Reads the attributes that `dressed` writes. */
-export function surfaced(extra: T.MeshStandardMaterialParameters = {}) {
+const STACKS = `
+  vec3 grain = texture(surfaceColor, vSurface).rgb;
+  vec3 shape = texture(surfaceShape, vSurface).rgb;
+  vec3 patchy = texture(surfaceColor, vec3((vWorld.xz + vWorld.y * vec2(0.6, 0.8)) * 0.08, ${f(LAYERS.indexOf("stains"))})).rgb;
+  patchy = mix(vec3(1.0), patchy * patchy * 4.0, vFinish.w);
+  shape.b *= mix(1.0, 1.5 - 0.5 * patchy.g, vFinish.w);
+  diffuseColor.rgb *= grain * grain * 4.0 * patchy;`;
+const ATLAS = `
+  vec4 grain = texture2D(surfaceColor, vSurface.xy);
+  vec3 shape = texture2D(surfaceShape, vSurface.xy).rgb;
+  #ifdef USE_ALPHATEST
+    vec2 texels = vSurface.xy * vec2(textureSize(surfaceColor, 0));
+    grain.a *= 1.0 + 0.3 * max(0.0, 0.5 * log2(max(dot(dFdx(texels), dFdx(texels)), dot(dFdy(texels), dFdy(texels))))); // or leaves thin out far away
+  #endif
+  diffuseColor *= grain;`;
+
+/** Reads the attributes that `dressed` writes, from the two stacks or from the `atlas` of a set of props. */
+export function surfaced(extra: T.MeshStandardMaterialParameters = {}, atlas?: { color: T.Texture; shape: T.Texture }) {
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...extra });
   material.userData.surfaced = true;
+  const { color, shape } = atlas ?? scenery;
+  const sampler = atlas ? "sampler2D" : "sampler2DArray";
+  material.customProgramCacheKey = () => `surfaced ${sampler}`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { surfaceColor: { value: scenery.color }, surfaceShape: { value: scenery.shape }, ...shades });
+    Object.assign(shader.uniforms, { surfaceColor: { value: color }, surfaceShape: { value: shape }, ...shades });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 surface;\nattribute vec3 finish;\nvarying vec3 vSurface;\nvarying vec3 vFinish;\nvarying vec3 vWorld;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSurface = surface;\nvFinish = finish * vec3(2.0, 2.0, 1.0);\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      .replace("#include <common>", "#include <common>\nattribute vec3 surface;\nattribute vec4 finish;\nvarying vec3 vSurface;\nvarying vec4 vFinish;\nvarying vec3 vWorld;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vSurface = surface;
+        vFinish = finish * vec4(2.0, 2.0, 1.0, 1.0);
+        vec4 stands = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          stands = instanceMatrix * stands;
+        #endif
+        vWorld = (modelMatrix * stands).xyz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray surfaceColor;\nuniform sampler2DArray surfaceShape;\nuniform sampler2D contact;\nuniform vec2 feet[8];\nvarying vec3 vSurface;\nvarying vec3 vFinish;\nvarying vec3 vWorld;")
+      .replace("#include <common>", `#include <common>\nprecision highp sampler2DArray;\nuniform ${sampler} surfaceColor;\nuniform ${sampler} surfaceShape;\nuniform sampler2D contact;\nuniform vec2 feet[8];\nvarying vec3 vSurface;\nvarying vec4 vFinish;\nvarying vec3 vWorld;`)
       .replace("#include <aomap_fragment>", DARKNESS)
-      .replace("#include <map_fragment>", `
-        vec3 grain = texture(surfaceColor, vSurface).rgb;
-        vec3 shape = texture(surfaceShape, vSurface).rgb;
-        diffuseColor.rgb *= grain * grain * 4.0;
-        if (vSurface.z == ${f(LAYERS.indexOf("grass"))}) { // patches, so that the lawn doesn't look tiled
-          vec2 at = vWorld.xz;
-          float patchy = sin(at.x * 0.9 + 1.7 * sin(at.y * 0.37)) + sin(at.y * 0.8 + 1.9 * sin(at.x * 0.41)) + 0.6 * sin(at.x * 2.3 + at.y * 1.7);
-          diffuseColor.rgb *= mix(vec3(0.8, 0.88, 0.78), vec3(1.2, 1.1, 1.12), smoothstep(-1.6, 1.6, patchy));
-        }`)
+      .replace("#include <map_fragment>", atlas ? ATLAS : STACKS)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(roughness * shape.b * vFinish.x, 0.03, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * vFinish.z;")
       .replace("#include <normal_fragment_maps>", `
@@ -199,12 +249,20 @@ const position = new T.Vector3();
 const normal = new T.Vector3();
 let parts = 0;
 
+/** Which layer a kind of surface is, the size of its tile and what goes into the attribute `finish`. */
+export function finishOf(name: string) {
+  const kind = all[name];
+  const { rough = 1, bump = 1, metal = 0, patchy = 0 } = kind;
+  return { layer: LAYERS.indexOf(kind.layer), size: kind.size, finish: [rough / 2, bump / 2, metal, patchy].map((v) => Math.round(v * 255)) };
+}
+
 /**
  * Turns a part into loose triangles that lie where `matrix` puts them, with a colour and a surface.
  * Boxes and lumps get their texture from the side they face, rods round their middle.
  */
 export function dressed(geometry: T.BufferGeometry, matrix: T.Matrix4, paint: string) {
-  const [kind, color] = read(paint);
+  const [name, color] = read(paint);
+  const kind = all[name];
   const { type } = geometry;
   const size = (geometry as T.BufferGeometry & { parameters?: Partial<Record<string, number>> }).parameters ?? {};
   if (!geometry.attributes.normal) geometry.computeVertexNormals();
@@ -218,7 +276,7 @@ export function dressed(geometry: T.BufferGeometry, matrix: T.Matrix4, paint: st
   part.deleteAttribute("uv");
   const count = part.attributes.position.count;
   const surface = new Float32Array(count * 3);
-  const layer = LAYERS.indexOf(kind.layer);
+  const { layer, finish } = finishOf(name);
   // Every board is cut from another piece of the tree
   const [shiftU, shiftV] = kind.flow ? [0, 0] : [(parts * 0.618) % 1, (parts * 0.381) % 1];
   parts++;
@@ -249,7 +307,6 @@ export function dressed(geometry: T.BufferGeometry, matrix: T.Matrix4, paint: st
   }
   part.setAttribute("surface", new T.BufferAttribute(surface, 3));
   const { r, g, b } = new T.Color(color);
-  const finish = [(kind.rough ?? 1) / 2, (kind.bump ?? 1) / 2, kind.metal ?? 0].map((v) => Math.round(v * 255));
   const colors = new Float32Array(count * 3);
   const finishes = new Uint8Array(count * 4);
   for (let i = 0; i < count; i++) {

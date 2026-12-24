@@ -1,0 +1,18 @@
+{
+  "atlas": 1024,
+  "leaf": { "from": "building.py", "parts": ["^leaf"] },
+  "dormer": { "from": "building.py", "parts": ["^dormer"] },
+  "chimney": { "from": "building.py", "parts": ["^chimney"] },
+  "belfry": { "from": "building.py", "parts": ["^belfry"] },
+  "porch": { "from": "building.py", "parts": ["^porch"], "origin": "back" },
+  "gable": { "from": "building.py", "parts": ["^gable"] },
+  "drain": { "from": "building.py", "parts": ["^drain"], "origin": "back" },
+  "school-lamp": { "from": "building.py", "parts": ["^school-lamp"], "origin": "top" },
+  "shade": { "from": "building.py", "parts": ["^shade"], "origin": "top" },
+  "lantern": { "from": "building.py", "parts": ["^lantern"], "origin": "back" },
+  "rose": { "from": "building.py", "parts": ["^rose"], "origin": "top" },
+  "radiator": { "from": "radiator.py", "shade": 0.8, "tris": 900 },
+  "aircon": { "from": "exterior_aircon_unit", "parts": ["unit$"], "tris": 1100, "origin": "back" },
+  "power-box": { "from": "power_box_01", "tris": 700, "origin": "back" },
+  "camera": { "from": "security_camera_01", "tris": 500 }
+}

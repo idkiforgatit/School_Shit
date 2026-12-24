@@ -14,7 +14,7 @@ export type Near = {
   place?: Place;
   thing?: Thing;
   act?: () => void;
-  /** How to do it, with keys and on a touch screen, for what isn't obvious. */
+  /** How to do it, with keys and on a touch screen, for what isn't obvious. Then it all goes at the bottom of the screen. */
   hint?: [keys: string, touch: string];
 };
 type Seat = Near & { place: Place };
@@ -48,7 +48,7 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
     label: "Jump off",
     at: [0, 0, 0],
     act: jump,
-    hint: ["Hold W to swing higher", "Push up to swing higher"],
+    hint: ["hold W to swing higher", "Push up to swing higher"],
   };
 
   const things: Seat[] = THINGS.map((thing) => ({ ...thing, thing }));
@@ -58,8 +58,19 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
     .map((s) => ({ label: isSwing(s) ? "Swing" : "Sit", place: s, at: [s.x, TOP[s.pose], s.z] }));
   const all = [...things, ...chairs].map((near) => ({ near, foot: beside(near.place, solids) }));
 
+  /** What you push: right and ahead, a bit over 1 when keys and the stick add up. */
+  function push() {
+    let [right, ahead] = [stick.x, stick.y];
+    for (const code of held) {
+      right += KEYS[code]?.[0] ?? 0;
+      ahead += KEYS[code]?.[1] ?? 0;
+    }
+    return [right, ahead];
+  }
+
   return {
     jump,
+    push,
     /** The thumb stick: right and ahead, each -1 to 1. */
     steer(x: number, y: number) {
       stick.x = x;
@@ -68,10 +79,7 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
     /** The free seat or thing you could use from here. */
     near(): Near | undefined {
       if (walker.busy || walker.flying) return;
-      if (isSwing(walker.seat)) {
-        onSwing.at = [walker.at.x, 1.9, walker.at.z];
-        return onSwing;
-      }
+      if (isSwing(walker.seat)) return onSwing;
       if (walker.seat) return things.find(({ place }) => place === walker.seat);
       let best: Near | undefined;
       let least = REACH;
@@ -88,12 +96,8 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
     },
     /** Call every frame. Returns whether you are walking by hand. */
     tick(delta: number) {
-      let [right, ahead] = [stick.x, stick.y];
-      for (const code of held) {
-        right += KEYS[code]?.[0] ?? 0;
-        ahead += KEYS[code]?.[1] ?? 0;
-      }
-      const push = Math.min(1, Math.hypot(right, ahead));
+      const [right, ahead] = push();
+      const hard = Math.min(1, Math.hypot(right, ahead));
       if (walker.seated && isSwing(walker.seat)) {
         const { at } = walker;
         const pull = 9.8 / (SWING_BAR - 0.4);
@@ -106,14 +110,14 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
         return false;
       }
       spin = 0;
-      if (push < 0.2) {
+      if (hard < 0.2) {
         walker.tick(delta);
         return false;
       }
       stage.follow((stick.x + Math.sign(right - stick.x) * 0.65) * delta * 1.2); // the camera comes along behind you
       const fast = held.has("ShiftLeft") || held.has("ShiftRight") || Math.hypot(stick.x, stick.y) > 0.92;
       // Ahead is away from the camera
-      walker.tick(delta, { heading: Math.atan2(right, -ahead) + stage.yaw, speed: fast ? RUN : WALK * Math.max(0.5, push) }, solids);
+      walker.tick(delta, { heading: Math.atan2(right, -ahead) + stage.yaw, speed: fast ? RUN : WALK * Math.max(0.5, hard) }, solids);
       return true;
     },
     dispose: () => listening.abort(),

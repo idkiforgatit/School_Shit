@@ -3,7 +3,7 @@
 import type { Place } from "./kit";
 import type { Solid } from "./walk";
 
-export type Area = "lounge" | "hall" | "class" | "yard"; // "yard" is anywhere outside
+export type Area = "lounge" | "hall" | "class" | "yard" | "basement"; // "yard" is anywhere outside, "basement" everything underground
 
 /** The inside of the building. The outer walls stand round it. */
 export const HOUSE: Solid = { x0: -7.5, x1: 21.5, z0: -5.5, z1: 5.5 };
@@ -55,6 +55,28 @@ export const TREE = { x: -4.4, z: -14.2 };
 export const PICNIC = [{ x: 1.7, z: -18.4 }, { x: 5.9, z: -17.4 }];
 export const SWINGS = [{ x: -11, z: -19.6 }, { x: -9.4, z: -19.6 }];
 
+/** Where paper planes take off, in the yard behind the classroom. */
+export const LAUNCH: Place = { x: 12.4, z: -10.6, turn: Math.PI, pose: "Stand" };
+
+/** Rows of lockers with their backs to a wall: the middle of the row at that wall, which way the doors face, and how many. */
+export const LOCKERS = {
+  hall: { x: HALL.x0 + INNER, z: -1.5, turn: Math.PI / 2, count: 8 },
+  class: { x: HALL.x1, z: -2.8, turn: Math.PI / 2, count: 2 },
+  lounge: { x: -3.7, z: HOUSE.z1, turn: Math.PI, count: 2 },
+};
+export const LOCKER = { wide: 0.6, deep: 0.46 };
+/** The lockers you can hide in during the hunt (hunt.ts): the spot inside, facing out. Keep a metre free in front of them. */
+export const HIDES: (Place & { room: "lounge" | "hall" | "class" })[] = (["hall", "class", "lounge"] as const).flatMap((room) => {
+  const { x, z, turn, count } = LOCKERS[room];
+  const [out, along] = [{ x: Math.sin(turn), z: Math.cos(turn) }, { x: Math.cos(turn), z: -Math.sin(turn) }];
+  return (room === "hall" ? [0, 4, 7] : [0]).map((i): (typeof HIDES)[number] => {
+    const side = (i - (count - 1) / 2) * LOCKER.wide;
+    return { x: x + (out.x * LOCKER.deep) / 2 + along.x * side, z: z + (out.z * LOCKER.deep) / 2 + along.z * side, turn, pose: "Stand", room };
+  });
+});
+/** In front of the fuse box in the hall, where the hunt starts. */
+export const FUSES: Place = { x: 9.75, z: 1.25, turn: Math.PI / 2, pose: "Stand" };
+
 const den = (x: number, z: number, turn: number, pose: Place["pose"]): Place => ({ x: DEN.x + x, z: DEN.z + z, turn, pose });
 const desk = (x: number, row: number): Place => ({ x: CLASS_X + x * 2.3, z: row ? 1.1 : -1.1, turn: Math.PI, pose: "Desk" });
 const bench = (turn: number): Place => ({ x: TREE.x + Math.sin(turn) * 1.15, z: TREE.z + Math.cos(turn) * 1.15, turn, pose: "Sofa" });
@@ -66,8 +88,44 @@ const at = (table: { x: number; z: number }, across: number, out: number): Place
   pose: "Desk",
 });
 
-/** The first three of the lounge and the class are taken by FRIENDS, in the same order. */
-export const SEATS: { lounge: Place[]; class: Place[]; yard: Place[] } = {
+/* ---------- underground ---------- */
+
+// The basement and the railway lie far to the side in the plan, at the same height as the school, so walking stays flat.
+// Stairs take you there and back (under.ts).
+
+/** A flight of stairs: the middle of its top step, which way you walk down (like `turn`), how wide, and how long on the floor. */
+export type Flight = { x: number; z: number; turn: number; wide: number; long: number };
+/** In the floor of the lounge, down to the basement. */
+export const STAIRS: Flight = { x: 3.3, z: 0.6, turn: Math.PI, wide: 1.1, long: 3 };
+/** On the lawn by the street, down to the old station. */
+export const STREET: Flight = { x: -2.6, z: 11.6, turn: -Math.PI / 2, wide: 1.4, long: 3 };
+
+export const BASEMENT: Solid = { x0: 300, x1: 314, z0: -5, z1: 5 };
+export const LOW = 3; // how high it is, up to its beams
+/** The opening in its east wall, to the platform. */
+export const ARCH = { z: 0, wide: 4.6, high: 2.5 };
+/** Where you stand when you have come down its stairs. */
+export const FOOT: Place = { x: 302.6, z: 1.4, turn: Math.PI, pose: "Stand" };
+
+/** The railway: three tracks along z, and you ride towards -z. `x` is the middle track, `y` the top of the rails; the platform is on the left. */
+export const RAILS = { x: 319.5, gap: 2.2, y: -0.62 };
+/** What you can walk on beside the tracks, at the basement and at the old station. */
+export const PLATFORMS: { basement: Solid; street: Solid } = {
+  basement: { x0: BASEMENT.x1, x1: 316.4, z0: -5, z1: 5 },
+  street: { x0: BASEMENT.x1, x1: 316.4, z0: -65, z1: -55 },
+};
+/** Where you stand when you have come down from the street, or got out of the cart there. */
+export const OLD_FOOT: Place = { x: 315.1, z: -57, turn: Math.PI, pose: "Stand" };
+
+/** The air hockey table: its middle, the field on it, and how high that is. You play from +z, your rival from -z. */
+export const HOCKEY = { x: 307.4, z: -1.2, wide: 1.1, long: 2.1, y: 0.82 };
+/** In front of the arcade machine you can play, the middle one of three. */
+export const ARCADE: Place = { x: 311.4, z: -3.55, turn: Math.PI, pose: "Stand" };
+/** The table made of a cable drum, for board games. */
+export const DRUM = { x: 307.3, z: 2.65 };
+
+/** The first three of the lounge, the class and the basement are taken by FRIENDS, in the same order. */
+export const SEATS: { lounge: Place[]; class: Place[]; yard: Place[]; basement: Place[] } = {
   lounge: [
     den(-0.44, -2.86, 0.1, "Sofa"), den(1.9, -0.85, -0.85, "Beanbag"), at(TABLES[0], -0.68, -0.9),
     den(0.44, -2.86, -0.1, "Sofa"), den(-1.9, -0.85, 0.85, "Beanbag"),
@@ -80,9 +138,16 @@ export const SEATS: { lounge: Place[]; class: Place[]; yard: Place[] } = {
     ...PICNIC.flatMap((table) => [-0.48, 0.48].flatMap((x) => [at(table, x, -0.66), at(table, x, 0.66)])),
     ...SWINGS.map(({ x, z }): Place => ({ x, z, turn: 0, pose: "Sofa" })),
   ],
+  basement: [
+    { x: 301.2, z: -4.44, turn: 0.1, pose: "Sofa" }, { x: 304.15, z: -1.85, turn: -1.75, pose: "Beanbag" }, { x: 300.62, z: -2.3, turn: Math.PI / 2, pose: "Sofa" },
+    { x: 302.25, z: -4.44, turn: -0.1, pose: "Sofa" }, { x: 300.62, z: -3.1, turn: Math.PI / 2, pose: "Sofa" }, { x: 301.75, z: -0.95, turn: 2.35, pose: "Beanbag" },
+    ...[-0.5, 0.5].map((x): Place => ({ x: DRUM.x + x, z: 4.46, turn: Math.PI, pose: "Sofa" })),
+    ...[-1, 1].map((s): Place => ({ x: DRUM.x + s * 0.85, z: DRUM.z, turn: (-s * Math.PI) / 2, pose: "Desk" })),
+  ],
 };
 
 export function areaAt(x: number, z: number): Area {
+  if (x > 200) return "basement";
   if (x < HOUSE.x0 || x > HOUSE.x1 || z < HOUSE.z0 || z > HOUSE.z1) return "yard";
   return x < HALL.x0 ? "lounge" : x < HALL.x1 ? "hall" : "class";
 }

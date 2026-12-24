@@ -33,6 +33,7 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
   let speed = 0;
   let rise = 0; // up or down while in the air
   let drift = { x: 0, z: 0 }; // what a swing gave you when you jumped off
+  let below: Solid[] = []; // what you jumped off: it can't stop you
   let landed = 1; // 0 when you touch the ground, 1 when you stand straight again
   let lean = 0;
   body.pose(start.pose);
@@ -74,6 +75,7 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
       rise = JUMP;
       if (seat) {
         const { sway } = at;
+        below = solids.filter((s) => at.x > s.x0 && at.x < s.x1 && at.z > s.z0 && at.z < s.z1);
         at.z -= SWING_BAR * Math.sin(sway);
         at.y = SWING_BAR * (1 - Math.cos(sway));
         at.sway = 0;
@@ -138,7 +140,7 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
         if (at.y > 0 || rise > 0) {
           at.y += rise * delta;
           rise -= FALL * delta;
-          if (drift.x || drift.z) Object.assign(at, walk(at, drift.x * delta, drift.z * delta, blocks));
+          if (drift.x || drift.z) Object.assign(at, walk(at, drift.x * delta, drift.z * delta, blocks.filter((s) => !below.includes(s))));
           if (at.y <= 0) {
             at.y = rise = landed = 0;
             drift = { x: 0, z: 0 };

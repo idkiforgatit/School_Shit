@@ -20,16 +20,16 @@ type Sky = {
   dark: number;
 };
 
-const NIGHT: Omit<Sky, "hour"> = { colors: ["#0c1338", "#1e2c63", "#46558f"], clouds: ["#5c6ba3", "#28345f"], sun: "#a9bcff", strength: 1.1, around: 2.6, dark: 1 };
-const DAY: Omit<Sky, "hour"> = { colors: ["#2f7fcb", "#72b4e4", "#cfe6ee"], clouds: ["#ffffff", "#aebfd3"], sun: "#fff0d8", strength: 3.1, around: 1.15, dark: 0 };
+const NIGHT: Omit<Sky, "hour"> = { colors: ["#0a1130", "#1a2750", "#3d4c78"], clouds: ["#53618f", "#232e52"], sun: "#a9bcff", strength: 1.5, around: 2.7, dark: 1 };
+const DAY: Omit<Sky, "hour"> = { colors: ["#3d74ad", "#86afcd", "#d3dcda"], clouds: ["#f7f3ea", "#a9b4c0"], sun: "#ffe3bd", strength: 6.2, around: 0.95, dark: 0 };
 const SKIES: Sky[] = [
   { hour: 0, ...NIGHT },
   { hour: 4.8, ...NIGHT },
-  { hour: 6.2, colors: ["#5f7cc4", "#dfabb0", "#ffd9ae"], clouds: ["#ffe0cf", "#a98aa8"], sun: "#ffc08e", strength: 2.2, around: 1.3, dark: 0.35 },
-  { hour: 8.2, ...DAY, sun: "#ffe2b8" },
+  { hour: 6.2, colors: ["#5f7cb4", "#cfa9ac", "#f3d3b0"], clouds: ["#f6dccb", "#9c86a0"], sun: "#ffbe8c", strength: 3.4, around: 1, dark: 0.35 },
+  { hour: 8.2, ...DAY, sun: "#ffd7a4" },
   { hour: 15.6, ...DAY },
-  { hour: 17.6, colors: ["#4f7cc4", "#e6b18d", "#ffd898"], clouds: ["#ffe9cc", "#b18f9e"], sun: "#ffb469", strength: 3.3, around: 1.15, dark: 0.15 },
-  { hour: 19, colors: ["#2f2f6e", "#955a8d", "#f58e68"], clouds: ["#ff9f86", "#5b3f73"], sun: "#ff8d58", strength: 1.8, around: 1.9, dark: 0.75 },
+  { hour: 17.6, colors: ["#5579ab", "#c2ab9c", "#eccfa6"], clouds: ["#fbe6cb", "#a48e97"], sun: "#ffbd7a", strength: 5.6, around: 0.9, dark: 0.12 },
+  { hour: 19, colors: ["#3c4674", "#94808f", "#e9bd92"], clouds: ["#f8b795", "#665a7c"], sun: "#ffb27e", strength: 3.8, around: 1.5, dark: 0.7 },
   { hour: 20.4, ...NIGHT },
   { hour: 24, ...NIGHT },
 ];
@@ -37,6 +37,7 @@ const DAWN = 5.4; // when the light changes over between sun and moon
 const DUSK = 19.4;
 
 const REACH = 24; // metres of shadow round you
+const TOWN = 200; // and of the coarse one that has all the houses
 const FAR = 300;
 
 export function createSky(stage: Stage, paints: Paints) {
@@ -78,7 +79,7 @@ export function createSky(stage: Stage, paints: Paints) {
         color = mix(color, ground, smoothstep(0.0, -0.12, way.y));
         #ifdef PALE
           // The eye gets used to the blue: as light it is much paler
-          color = mix(color, dot(color, vec3(0.3, 0.55, 0.15)) * vec3(1.05, 1.0, 0.93), 0.55);
+          color = mix(color, dot(color, vec3(0.3, 0.55, 0.15)) * vec3(1.02, 1.0, 0.96), 0.4);
         #endif
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
@@ -109,9 +110,9 @@ export function createSky(stage: Stage, paints: Paints) {
   const stars = new T.Points(starry, starPaint);
   all.add(stars);
   // A few birds high over the yard, by day. All in one piece: they circle by turning it and flap by squashing it.
-  const birds = group(room, [7, 17, -30]);
+  const birds = group(room, [7, 42, -50]);
   for (let i = 0; i < 6; i++) {
-    const bird = group(birds, [13 + (i % 3) * 1.7, 0, i * 1.5], 0.1 * i, 0.5 + random() * 0.15);
+    const bird = group(birds, [24 + (i % 3) * 2.6, (i % 2) * 1.4, i * 2.4], 0.1 * i, 0.34 + random() * 0.1);
     for (const s of [-1, 1]) {
       const wing: Vec3[] = [[0, 0, -0.35], [0, 0, 0.35], [s * 1.5, 0.55, 0.2]];
       add(bird, new T.BufferGeometry().setFromPoints(wing.map((p) => new T.Vector3(...p))), "#4a4258", [0, 0, 0]);
@@ -134,8 +135,37 @@ export function createSky(stage: Stage, paints: Paints) {
   light.shadow.radius = 2.2;
   Object.assign(light.shadow.camera, { left: -REACH / 2, right: REACH / 2, top: REACH / 2, bottom: -REACH / 2, near: 1, far: 90 });
   light.shadow.normalBias = 0.03;
-  room.add(light, light.target);
-  room.fog = new T.Fog("#ffffff", 50, 330);
+  // What stands still casts its shadow into this one, which is only drawn when the sun has moved. It has no light of its own: see light.ts
+  const wide = new T.DirectionalLight("#ffffff", 0);
+  wide.castShadow = true;
+  wide.shadow.mapSize.setScalar(stage.light ? 1536 : 3072);
+  wide.shadow.radius = 1.4;
+  wide.shadow.autoUpdate = false;
+  Object.assign(wide.shadow.camera, { left: -TOWN / 2, right: TOWN / 2, top: TOWN / 2, bottom: -TOWN / 2, near: 1, far: 380 });
+  wide.shadow.normalBias = 0.32;
+  wide.target.position.set(6, 0, -10);
+  wide.layers.enable(1);
+  wide.shadow.camera.layers.enable(1);
+  const blind = new T.Camera(); // sees nothing but that light
+  blind.layers.set(1);
+  let moved = true;
+  /** Meshes with `userData.still` cast no other shadow than this. */
+  function castWide() {
+    room.userData.onlySeen();
+    const before: [T.Object3D, boolean, boolean][] = [];
+    room.traverse((node) => {
+      before.push([node, node.visible, node.castShadow]);
+      node.visible = true; // also the walls that are hidden now
+      if (!(node instanceof T.Mesh)) return;
+      const { surfaced, leaves } = (node.material as T.Material).userData;
+      node.castShadow = Boolean(node.userData.still || (node.castShadow && (surfaced || leaves || node.material instanceof T.MeshBasicMaterial)));
+    });
+    wide.shadow.needsUpdate = true;
+    stage.renderer.render(room, blind);
+    for (const [node, visible, casts] of before) Object.assign(node, { visible, castShadow: casts });
+  }
+  room.add(light, light.target, wide, wide.target);
+  room.fog = new T.FogExp2("#ffffff", 0.0029);
 
   const toLight = new T.Vector3(0, 1, 0);
   const turned = new T.Quaternion();
@@ -160,19 +190,19 @@ export function createSky(stage: Stage, paints: Paints) {
       this.dark = mix("dark");
       for (const [n, part] of [look.top, look.middle, look.low].entries()) blend(part.value, from.colors[n], to.colors[n]);
       for (const [n, part] of [look.lit, look.shade].entries()) blend(part.value, from.clouds[n], to.clouds[n]);
-      (room.fog as T.Fog).color.copy(look.low.value);
+      (room.fog as T.FogExp2).color.copy(look.low.value);
       room.background = look.low.value;
 
-      // East at six, high in the south at noon, and down in the north-west, where the lounge can see it
+      // Up in the south-east, never high, so that it reaches far into the rooms by the windows to the street, and down in the north-west, where the lounge can see it
       const day = h > DAWN && h < DUSK;
-      const angle = ((h - 12) * 20 * Math.PI) / 180;
-      const height = Math.sin((Math.PI * (h - DAWN)) / (DUSK - DAWN));
+      const angle = (((h - 12) * 16 + 14) * Math.PI) / 180;
+      const height = Math.sin((Math.PI * (h - DAWN)) / (DUSK - DAWN)) * 0.6;
       sun.visible = day;
-      sun.position.setFromSphericalCoords(FAR - 12, Math.PI / 2 - Math.max(0.02, height * 0.95), -angle);
+      sun.position.setFromSphericalCoords(FAR - 12, Math.PI / 2 - Math.max(0.02, height), -angle);
       moon.visible = !day;
       moon.position.setFromSphericalCoords(FAR - 12, Math.PI / 2 - 0.2, Math.PI - 0.3);
       for (const thing of [sun, moon]) thing.lookAt(0, 0, 0);
-      if (day) toLight.setFromSphericalCoords(1, Math.PI / 2 - Math.max(0.3, height * 0.95), -angle);
+      if (day) toLight.setFromSphericalCoords(1, Math.PI / 2 - Math.max(0.24, height), -angle);
       else toLight.set(0.5, 0.9, -0.55).normalize();
       turned.setFromRotationMatrix(m.lookAt(toLight, at.set(0, 0, 0), T.Object3D.DEFAULT_UP));
       back.copy(turned).invert();
@@ -190,14 +220,20 @@ export function createSky(stage: Stage, paints: Paints) {
       old?.dispose();
       this.glow.copy(look.middle.value).lerp(look.low.value, 0.6).lerp(light.color, 0.35).lerp(c.set("#ffffff"), 0.3);
 
+      wide.position.copy(wide.target.position).addScaledVector(toLight, 190);
+      moved = true;
+
       starPaint.opacity = T.MathUtils.smoothstep(this.dark, 0.7, 1);
       stars.visible = starPaint.opacity > 0;
       paints.panes.color.set("#54707f").lerp(b.set("#ffcf7f"), T.MathUtils.smoothstep(this.dark, 0.3, 0.8));
-      paints.lamps.color.set("#e9e0cc").lerp(b.set("#ffdf9e"), T.MathUtils.smoothstep(this.dark, 0.2, 0.7));
+      paints.lamps.color.set("#b3a994").lerp(b.set("#ffdf9e"), T.MathUtils.smoothstep(this.dark, 0.2, 0.7));
       return { map: around.texture, strength: mix("around") };
     },
     /** Call once the camera has moved. */
     tick(seconds: number, you: Spot2) {
+      if (moved) castWide();
+      moved = false;
+      room.userData.onlySeen(camera);
       all.position.copy(camera.position).setY(0);
       birds.visible = this.dark < 0.4;
       if (!calm) {

@@ -1,6 +1,6 @@
 // The whiteboard on the wall: its canvas, and what a finger, pen or mouse does to it. The buttons are in panel.tsx.
 import * as T from "three";
-import { box, COLOR, drawn, group, merge, rod, type Vec3 } from "../kit";
+import { block, box, COLOR, drawn, group, merge, rod, seeded, type Vec3 } from "../kit";
 import { HOUSE } from "../plan";
 import type { Stage, View } from "../stage";
 import { bounds, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, MARKS, newId, read, rub, SHEET, shift, straight, type Wide, widthOf } from "./items";
@@ -10,7 +10,7 @@ export const BOARD = { x: 0.93, y: 1.53, z: HOUSE.z0 + 0.05, width: 2, height: 1
 /** All of it. */
 export const BOARD_VIEW: View = { x: BOARD.x, y: BOARD.y, z: BOARD.z, width: 2.2, height: 1.45, pitch: 0, yaw: 0, ease: 6 };
 const SAVED = "recess:board";
-const PAPER = "#fbfaf6";
+const PAPER = "#fcfbf7";
 const PICKED = INKS.Blue;
 
 export type Tool = Kind | "move" | "rub";
@@ -45,15 +45,23 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   box(frame, [width * 0.7, 0.025, 0.1], COLOR.oak, [0, -height / 2 - 0.05, 0.08], 0.006);
   for (const [i, ink] of Object.values(INKS).entries()) rod(frame, 0.012, 0.13, ink, [-0.55 + i * 0.17, -height / 2 - 0.028, 0.09], 0.012, 6).rotation.z = Math.PI / 2;
   box(frame, [0.16, 0.05, 0.06], COLOR.teal, [0.45, -height / 2 - 0.014, 0.085], 0.01);
+  // A note that somebody stuck to it with two magnets, below where people draw
+  const note = group(frame, [-width / 2 + 0.03, height / 2 + 0.02, 0.052]);
+  note.rotation.z = 0.05;
+  block(note, [0.19, 0.13, 0.001], "paper #ead992", [0, 0, 0]);
+  for (const y of [0.034, 0.012, -0.01]) block(note, [0.13 - y, 0.005, 0.001], "paper #4a5574", [-0.01, y, 0.001]);
+  for (const [x, color] of [[-0.075, COLOR.teal], [0.075, "#a8503a"]] as const) rod(note, 0.014, 0.012, `gloss ${color}`, [x, 0.045, 0.006], 0.014, 14).rotation.x = Math.PI / 2;
   merge(frame);
 
   let g!: CanvasRenderingContext2D;
   const texture = drawn(SHEET.w, SHEET.h, (context) => {
     g = context;
   });
-  const sheet = new T.Mesh(new T.PlaneGeometry(width, height), new T.MeshBasicMaterial({ map: texture, color: "#f6f3ec", toneMapped: false }));
+  const sheet = new T.Mesh(new T.PlaneGeometry(width, height), new T.MeshStandardMaterial({ map: texture, color: new T.Color(1.3, 1.3, 1.27), roughness: 0.35 }));
   sheet.position.z = 0.05;
+  sheet.receiveShadow = true;
   frame.add(sheet);
+  const used = usedBoard();
 
   const wide: Wide = (text) => {
     g.font = `600 100px ${font}`;
@@ -131,8 +139,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   }
 
   function redraw() {
-    g.fillStyle = PAPER;
-    g.fillRect(0, 0, SHEET.w, SHEET.h);
+    g.drawImage(used, 0, 0);
     if (!items.length) {
       g.fillStyle = INKS.Blue;
       g.font = `600 130px ${font}`;
@@ -465,4 +472,34 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   };
   redraw();
   return board;
+}
+
+/** An empty board that has been wiped many times: a grey haze, and what the rubber left behind. */
+function usedBoard() {
+  const canvas = Object.assign(document.createElement("canvas"), { width: SHEET.w, height: SHEET.h });
+  const g = canvas.getContext("2d")!;
+  const random = seeded(17);
+  g.fillStyle = PAPER;
+  g.fillRect(0, 0, SHEET.w, SHEET.h);
+  g.lineCap = "round";
+  for (let i = 0; i < 46; i++) {
+    const [x, y, long] = [random() * SHEET.w, random() * SHEET.h, 120 + random() * 420];
+    g.strokeStyle = ["rgba(70, 78, 92, 0.014)", "rgba(70, 78, 92, 0.02)", "rgba(58, 84, 150, 0.02)", "rgba(160, 70, 60, 0.016)"][i % 4];
+    g.lineWidth = 40 + random() * 90;
+    g.beginPath();
+    g.moveTo(x - long / 2, y + random() * 90);
+    g.quadraticCurveTo(x, y - 90 * random(), x + long / 2, y + 30 - random() * 90);
+    g.stroke();
+  }
+  // Strokes that nobody got off
+  for (let i = 0; i < 14; i++) {
+    const [x, y] = [random() * SHEET.w, random() * SHEET.h];
+    g.strokeStyle = ["rgba(40, 48, 70, 0.08)", "rgba(58, 84, 150, 0.09)"][i % 2];
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.bezierCurveTo(x + random() * 90, y - 50, x + 60 + random() * 90, y + 50, x + 90 + random() * 130, y + random() * 30);
+    g.stroke();
+  }
+  return canvas;
 }
