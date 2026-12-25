@@ -2,7 +2,7 @@
 import * as T from "three";
 import { NEAR } from "./camera";
 import { angleTo, disposeTree, type Point, type Vec3 } from "./kit";
-import { bakeContact, createOcclusion } from "./light";
+import { bakeContact, createFinish } from "./light";
 import { disposeSurfaces } from "./surface";
 
 /**
@@ -26,27 +26,29 @@ T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragmen
 const LOW = 0.02; // the flattest and steepest you can look, in radians
 const HIGH = 1.1;
 
-const KEEP = "recess-os:sharp";
+const KEEP = "recess-os:slow";
 const DAYS = 3; // then it is tried again: perhaps something else kept the computer busy
-/** How sharp this device could draw the last time that it was too slow, 1 is all. Nothing when it is fast enough. */
-function weakness(): number | undefined {
+/** Whether this computer was too slow for everything lately. */
+function wasSlow() {
   try {
-    const { sharp, at } = JSON.parse(localStorage.getItem(KEEP) ?? "{}");
-    if (sharp > 0 && sharp <= 1 && Date.now() - at < DAYS * 864e5) return sharp;
-  } catch {} // no storage, or not ours
+    return Date.now() - Number(localStorage.getItem(KEEP)) < DAYS * 864e5;
+  } catch {
+    return false; // no storage
+  }
 }
 
 export function createStage(host: HTMLElement) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.hasAttribute("data-calm"); // see settings.tsx
   const phone = matchMedia("(pointer: coarse)").matches;
-  const weak = weakness();
+  const slowOne = !phone && wasSlow();
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
-  const renderer = new T.WebGLRenderer({ canvas, antialias: phone || weak === undefined }); // a phone has that almost for free
+  // A phone smooths edges almost for free, on a computer `finish` does it. A laptop with two graphics chips should take the good one
+  const renderer = new T.WebGLRenderer({ canvas, antialias: phone, powerPreference: "high-performance" });
   host.prepend(canvas);
-  const full = Math.min(devicePixelRatio, 2);
-  let sharp = full * Math.min(1, (weak ?? 1) * 1.15); // a bit more than last time: it finds its way down again
-  renderer.setPixelRatio(sharp);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // however slow it is: fewer pixels look like blocks
+  // What is near is drawn first, so less is painted that something else then covers. What only lies on top, like lamplight on the ground, comes after all of it
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(b.material.depthWrite) - Number(a.material.depthWrite) || a.z - b.z || a.id - b.id);
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = T.CustomToneMapping;
 
@@ -55,16 +57,17 @@ export function createStage(host: HTMLElement) {
 
   const camera = new T.PerspectiveCamera(42, 1, NEAR, 400);
   /** A phone or something like it: fewer blades of grass, no effects. */
-  const light = phone || Math.min(innerWidth, innerHeight) < 600 || weak !== undefined;
+  const light = phone || Math.min(innerWidth, innerHeight) < 600 || slowOne;
+  const finish = phone ? undefined : createFinish(renderer, camera, light);
   // A slow computer finds out first what is in front, or it would paint walls and cupboards that nobody sees. Phones have their own way for that
-  const early = !phone && weak !== undefined ? new T.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }) : undefined;
+  const early = new T.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   function draw() {
-    if (early) {
+    if (finish?.simple) {
       const rest: T.Object3D[] = []; // what you can see through, or moves in its shader
       room.traverseVisible((node) => {
         const { material } = node as Partial<T.Mesh>;
         if (!(material && node.layers.isEnabled(0))) return;
-        if (material instanceof T.Material && material.userData.surfaced && !material.alphaTest && !material.transparent && material.side === T.FrontSide) return;
+        if (material instanceof T.Material && material.userData.surfaced && !material.userData.bent && !material.alphaTest && !material.transparent && material.side === T.FrontSide) return;
         node.layers.disable(0);
         rest.push(node);
       });
@@ -75,16 +78,12 @@ export function createStage(host: HTMLElement) {
       renderer.shadowMap.autoUpdate = true;
       Object.assign(room, { background, overrideMaterial: null });
       for (const node of rest) node.layers.enable(0);
+      room.matrixWorldAutoUpdate = renderer.autoClearDepth = false; // nothing has moved since
     }
-    renderer.autoClearDepth = !early;
     renderer.render(room, camera);
-    renderer.autoClearDepth = true;
+    room.matrixWorldAutoUpdate = renderer.autoClearDepth = true;
   }
-  let occlusion = light ? undefined : createOcclusion(renderer, camera);
   let slow = 0; // seconds that the frame rate has been low for
-  let usual = 0.016; // seconds between two frames, on average
-  let tired = false;
-  const softest = Math.max(0.6, full * 0.5);
   let width = 0;
   let height = 0;
   function fit() {
@@ -214,7 +213,7 @@ export function createStage(host: HTMLElement) {
     light,
     /** The same, or it has turned out to be slow. */
     get weak() {
-      return light || tired;
+      return light || Boolean(finish?.simple);
     },
     /** Turns a small scene into light for `environment` and `envMap`. Dispose of what you get. */
     bake(scene: T.Scene) {
@@ -294,9 +293,9 @@ export function createStage(host: HTMLElement) {
       for (const free of frees) free();
       disposeSurfaces();
       unsettle?.();
-      occlusion?.dispose();
+      finish?.dispose();
       pmrem.dispose();
-      early?.dispose();
+      early.dispose();
       renderer.dispose();
       canvas.remove();
     },
@@ -307,21 +306,14 @@ export function createStage(host: HTMLElement) {
     const seconds = (performance.now() - start) / 1000;
     const real = seconds - last;
     const delta = Math.min(0.05, real) || 0.001; // a slow frame can't jump through furniture
-    // What has enough to do goes without the dark in corners, and then without some of the sharpness, the more the slower it is. Loading doesn't count
-    if ((occlusion || sharp > softest) && seconds > 8 && real < 0.5 && !document.hidden) {
+    // What has enough to do goes without the dark in corners, but never without sharpness. Loading doesn't count
+    if (finish && !finish.simple && seconds > 8 && real < 0.5 && !document.hidden) {
       slow = Math.max(0, slow + (real > 0.026 ? real : -real));
-      usual += (real - usual) * 0.05;
-      if (slow > (tired ? 1.5 : 2.5)) {
-        slow = 0;
-        if (occlusion) occlusion.dispose();
-        else {
-          renderer.setPixelRatio((sharp = Math.max(softest, sharp * T.MathUtils.clamp(Math.sqrt(0.018 / usual), 0.6, 0.9))));
-          try {
-            localStorage.setItem(KEEP, JSON.stringify({ sharp: sharp / full, at: Date.now() }));
-          } catch {} // then it finds out again next time
-        }
-        occlusion = undefined;
-        tired = true;
+      if (slow > 2.5) {
+        finish.simplify();
+        try {
+          localStorage.setItem(KEEP, String(Date.now()));
+        } catch {} // then it finds out again next time
       }
     }
     last = seconds;
@@ -335,13 +327,13 @@ export function createStage(host: HTMLElement) {
     if (fresh) {
       fresh = false;
       held = true;
-      renderer.setRenderTarget(occlusion?.picture ?? null); // they depend on what is drawn into
+      renderer.setRenderTarget(finish?.picture ?? null); // they depend on what is drawn into
       void renderer.compileAsync(room, camera).then(() => {
         held = false;
         begin();
       });
       renderer.setRenderTarget(null);
-    } else if (occlusion) occlusion.render(room);
+    } else if (finish) finish.render(draw);
     else draw();
   });
   return stage;

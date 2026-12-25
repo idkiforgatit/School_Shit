@@ -1,23 +1,50 @@
 // Light that three.js has no lamp for: what a sky or a room throws back, the darkness under and between things.
 import * as T from "three";
+import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { HOLES, HOUSE, type Hole, WORLD } from "./plan";
 import { seeded } from "./kit";
 import { shades } from "./surface";
 
-// The sun has two shadow maps: directional light 0 casts a sharp one near you, light 1 lends it one of the whole town and does not shine itself (outdoors.ts)
+// The sun has two shadow maps: directional light 0 casts a sharp one near you, light 1 lends it one of the whole town and does not shine itself (outdoors.ts).
+// What faces away from the sun or is in the wide shadow doesn't look anything up in the sharp one
+const shadow = (i: number, strength: string) =>
+  `getShadow( directionalShadowMap[ ${i} ], directionalLightShadows[ ${i} ].shadowMapSize, ${strength}, directionalLightShadows[ ${i} ].shadowBias, directionalLightShadows[ ${i} ].shadowRadius, vDirectionalShadowCoord[ ${i} ] )`;
 T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace(
-  /UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS([^]*?)(RE_Direct\([^;]*;)/,
-  `UNROLLED_LOOP_INDEX < 1$1
-    #if UNROLLED_LOOP_INDEX == 0
-      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
-        directionalLightShadow = directionalLightShadows[ 1 ];
-        directLight.color *= receiveShadow ? getShadow( directionalShadowMap[ 1 ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
+  /directionalLight = directionalLights\[ i \];[^]*?(RE_Direct\([^;]*;)/,
+  `#if UNROLLED_LOOP_INDEX == 0
+    directionalLight = directionalLights[ 0 ];
+    getDirectionalLightInfo( directionalLight, directLight );
+    if ( dot( geometryNormal, directLight.direction ) > 0.0 && directLight.color != vec3( 0.0 ) ) {
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        if ( receiveShadow ) {
+          float shade = 1.0;
+          #if NUM_DIR_LIGHT_SHADOWS > 1
+            shade = ${shadow(1, "1.0")};
+          #endif
+          if ( shade > 0.0 ) shade *= ${shadow(0, "directionalLightShadows[ 0 ].shadowIntensity")};
+          directLight.color *= shade;
+        }
       #endif
-      if (directLight.color != vec3(0.0)) $2
+      if ( directLight.color != vec3( 0.0 ) ) $1
+    }
     #endif`,
 );
-// A lamp that is off, or too far away to reach this spot, costs nothing: that was a third of the work
-T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace(/(pointLight = pointLights[^]*?)(RE_Direct\([^;]*;)/, "$1if (directLight.visible) $2");
+// Without this every graphics card would do both lookups anyway: a texture that picks its own level of detail can't be skipped
+T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace(/texture\( shadowMap, (vec3\( shadowCoord\.xy \+ [^;]*?shadowCoord\.z \)) \)/g, "textureLod( shadowMap, $1, 0.0 )");
+// A lamp that is off, too far away or behind this spot costs nothing. All of ours have a `distance` and the usual decay of 2
+T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace(
+  /pointLight = pointLights\[ i \];[^]*?(RE_Direct\([^;]*;)/,
+  `{
+      vec3 toLamp = pointLights[ i ].position - geometryPosition;
+      float far = dot( toLamp, toLamp ), reach = pow2( pointLights[ i ].distance );
+      if ( far < reach && pointLights[ i ].color != vec3( 0.0 ) && dot( geometryNormal, toLamp ) > 0.0 ) {
+        directLight.direction = toLamp * inversesqrt( far );
+        directLight.color = pointLights[ i ].color * pow2( 1.0 - pow2( far / reach ) ) / max( far, 0.01 );
+        directLight.visible = true;
+        $1
+      }
+    }`,
+);
 
 const FULL = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const [WIDE, DEEP] = [WORLD.x1 - WORLD.x0, WORLD.z1 - WORLD.z0];
@@ -249,11 +276,11 @@ export function asScreen(target: T.WebGLRenderTarget) {
 }
 
 /**
- * Darkens where surfaces come close to each other, from the depth of the finished picture. Costs three passes over the screen,
- * so it is for computers only.
+ * What happens to the picture on a computer before you see it: it gets darker where surfaces come close to each other, from its depth, and its edges are smooth.
+ * `simple` is for a slow one: no dark, and the edges are smoothed afterwards, which costs far less than drawing them four times.
  */
-export function createOcclusion(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera) {
-  const picture = asScreen(new T.WebGLRenderTarget(1, 1, { samples: 4, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) }));
+export function createFinish(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, simple: boolean) {
+  const picture = asScreen(new T.WebGLRenderTarget(1, 1, { samples: simple ? 0 : 4, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) }));
   const half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const shared = {
     depth: { value: picture.depthTexture },
@@ -308,11 +335,21 @@ export function createOcclusion(renderer: T.WebGLRenderer, camera: T.Perspective
     }`,
     { ...shared, picture: { value: picture.texture }, dark: { value: half.texture } },
   );
+  const smooth = screen(FXAAShader.fragmentShader.replace("_SubpixelBlending = 1.0", "_SubpixelBlending = 0.6"), { tDiffuse: { value: picture.texture }, resolution: shared.pixel }); // all of it makes the picture soft
   const size = new T.Vector2();
   return {
     /** What the scene is drawn into. */
     picture,
-    render(room: T.Scene) {
+    get simple() {
+      return simple;
+    },
+    simplify() {
+      simple = true;
+      picture.dispose(); // it is made again, with one sample
+      picture.samples = 0;
+    },
+    /** `draw` draws the scene. */
+    render(draw: () => void) {
       renderer.getDrawingBufferSize(size);
       if (picture.width !== size.x || picture.height !== size.y) {
         picture.setSize(size.x, size.y);
@@ -320,12 +357,13 @@ export function createOcclusion(renderer: T.WebGLRenderer, camera: T.Perspective
         shared.pixel.value.set(1 / size.x, 1 / size.y);
       }
       renderer.setRenderTarget(picture);
-      renderer.render(room, camera);
+      draw();
+      if (simple) return smooth.draw(renderer, null);
       find.draw(renderer, half);
       lay.draw(renderer, null);
     },
     dispose() {
-      for (const part of [picture, half, find, lay]) part.dispose();
+      for (const part of [picture, half, find, lay, smooth]) part.dispose();
       picture.depthTexture?.dispose();
     },
   };

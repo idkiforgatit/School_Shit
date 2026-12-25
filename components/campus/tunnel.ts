@@ -278,6 +278,7 @@ function createWay(light: boolean, course: ReturnType<typeof createCourse>) {
     /** Makes a material of this world follow the line. With a `row` it is lit by those lamps. What `hangs` over the tracks makes way for the camera. */
     bent<M extends T.Material>(material: M, row?: Row, stuck = 0, hangs = false) {
       const { onBeforeCompile, customProgramCacheKey } = material;
+      material.userData.bent = true; // stage.ts can't draw it with a plain material
       material.customProgramCacheKey = () => `${customProgramCacheKey.call(material)} bent ${Boolean(row)} ${stuck} ${hangs} ${Boolean(material.userData.like)}`;
       material.onBeforeCompile = (shader, renderer) => {
         onBeforeCompile.call(material, shader, renderer);
