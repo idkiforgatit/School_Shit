@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // The app leaves out the ".ts" that Node needs
 registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
-const { classCourse, countOf, once, readOutline, readPart, sheetOf, studyTopic } = await import("./study");
+const { classCourse, countOf, once, readOutline, readPart, riddleSheets, sheetOf, studyTopic } = await import("./study");
 const { createQuiz } = await import("./questions");
 
 const wrong = [{ text: "Na", hint: "That is sodium." }, { text: "Cl", hint: "That is chlorine." }];
@@ -56,6 +56,16 @@ test("a question stays when somebody who isn't told the answer comes to the same
   for (const bad of [undefined, null, "x", [1], [{ question: 9, option: 1 }]]) assert.equal(left(bad), "12345");
 });
 
+test("a riddle goes when you know it without the clues, or don't with them", () => {
+  const { riddles } = readOutline({ riddles: ["a", "b", "c", "d"].map((name) => ({ ask: `Who is ${name}?`, clues: ["one", "two", "three"], right: "me", wrong, why: "z" })) });
+  const sheets = riddleSheets(riddles);
+  assert.ok(sheets.clued.includes("one two three Who is a?") && !sheets.bare.includes("two"));
+  const answers = (text: string, wrong: number[]) => text.split("\n\n").map((q, i) => ({ question: i + 1, option: wrong.includes(i) ? 0 : q.split("\n").findIndex((line) => line.endsWith("me")) }));
+  const left = (withClues: unknown, without: unknown) => sheets.good(withClues, without).map((r) => r.ask[7]).join("");
+  assert.equal(left(answers(sheets.clued, [1]), answers(sheets.bare, [0, 1, 2])), "ac"); // b can't be solved, d needs no clue
+  assert.equal(left(undefined, undefined), "abcd"); // no check, no harm
+});
+
 test("material becomes a course: units with questions of their own, or one when it is from before", () => {
   const units = ["Water", "Salt", "Air"].map((title) => ({ title, say: [`This is ${title}.`] }));
   const parts = [readPart({ questions: [1, 2, 3, 4].map((i) => ask(i)), exam: [1, 5].map((i) => ({ ...ask(i), ask: `${"long ".repeat(40)}${i}?` })) }, 0), readPart({ questions: [1, 6].map((i) => ask(i)) }, 1), readPart({ exam: [1, 2, 3, 4].map((i) => ask(i)) }, 2)];
@@ -75,6 +85,12 @@ test("material becomes a course: units with questions of their own, or one when 
   // A test asks the real ones, and the short ones only where there are no others
   assert.deepEqual([1, 2, 3].map((level) => /^long/.test(course.ask(0, level, true).ask)), [true, true, true]);
   assert.ok(course.ask(2, 1, true).ask);
+});
+
+test("nearly the same question is only asked once, but not when the numbers or the answer differ", () => {
+  const asked = (ask: string, right: string) => ({ level: 3, ask, right, wrong, why: "So." });
+  const { questions } = readPart({ questions: [asked("Why do whales come up to the surface?", "To breathe"), asked("Why do whales have to come up to the surface now and then?", "To breathe"), asked("Why do ships come up to the surface?", "They float"), asked("How much is 2 · 6?", "12"), asked("How much is 3 · 4?", "12")] }, 0);
+  assert.deepEqual(questions.map((q) => q.id.slice(0, 3)), ["0.0", "0.2", "0.3", "0.4"]);
 });
 
 test("everything comes once before anything comes again, near your level first", () => {

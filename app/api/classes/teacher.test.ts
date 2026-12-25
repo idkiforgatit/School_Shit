@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+// @ts-expect-error newer than its types here
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+
+// The app leaves out the ".ts" that Node needs, and says "@" for its folder
+type Next = (name: string, context: unknown) => unknown;
+registerHooks({ resolve: (name: string, context: { parentURL?: string }, next: Next) => next(name.startsWith("@/") ? new URL(`../../../${name.slice(2)}.ts`, import.meta.url).href : /^\.\/[\w/-]+$/.test(name) && !context.parentURL?.includes("node_modules") ? `${name}.ts` : name, context) });
+const { readFile } = await import("./teacher");
+
+/** A zip with nothing packed in it. */
+function zip(files: Record<string, string>) {
+  const [body, list]: Buffer[][] = [[], []];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const [n, data] = [Buffer.from(name), Buffer.from(text)];
+    const [first, entry] = [Buffer.alloc(30), Buffer.alloc(46)];
+    first.write("PK\x03\x04", "latin1");
+    first.writeUInt16LE(n.length, 26);
+    entry.write("PK\x01\x02", "latin1");
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt16LE(n.length, 28);
+    entry.writeUInt32LE(at, 42);
+    body.push(first, n, data);
+    list.push(entry, n);
+    at += 30 + n.length + data.length;
+  }
+  const end = Buffer.alloc(22);
+  end.write("PK\x05\x06", "latin1");
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...body, ...list, end]);
+}
+const said = (text: string) => `<a:p><a:r><a:t>${text}</a:t></a:r></a:p>`;
+const read = (files: Record<string, string>) => (readFile(zip(files)) as { text?: string } | undefined)?.text;
+
+test("a presentation is read with what the speaker says, in order, without the names of animations", () => {
+  assert.equal(read({
+    "ppt/slides/slide10.xml": said("Last"),
+    "ppt/slides/slide2.xml": `${said("Whales &amp; ships")}<p:attrName>style.visibility</p:attrName>`,
+    "ppt/slides/_rels/slide2.xml.rels": `<Relationship Target="../notesSlides/notesSlide1.xml"/>`,
+    "ppt/notesSlides/notesSlide1.xml": said("They come up to breathe."),
+    "ppt/notesSlides/notesSlide9.xml": said("Of no slide"),
+  }), "Slide 2: Whales & ships\nSaid with slide 2: They come up to breathe.\n\nSlide 10: Last");
+  assert.equal(read({ "ppt/slides/slide1.xml": "<p:pic/>" }), undefined); // only pictures
+});
+
+test("a Word document is read without its codes", () => {
+  assert.equal(read({ "word/document.xml": `<w:p><w:r><w:instrText>HYPERLINK x</w:instrText><w:t xml:space="preserve">Na </w:t><w:t>+ Cl</w:t></w:r></w:p><w:p><w:t>Salt</w:t></w:p>` }), "Na + Cl\nSalt");
+});

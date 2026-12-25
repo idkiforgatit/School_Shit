@@ -115,7 +115,7 @@ export async function POST(request: Request) {
   all.busy.add(id);
   all.today++;
   after(async () => {
-    const course = await study(pieces, (made) => (material.made = made)).catch(failed).finally(() => all.busy.delete(id));
+    const course = await study(pieces, place.name, (made) => (material.made = made)).catch(failed).finally(() => all.busy.delete(id));
     delete material.made;
     if (typeof course === "string") return void Object.assign(material, { state: "failed", failure: course });
     const { title, ...content } = course;

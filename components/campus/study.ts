@@ -70,8 +70,18 @@ export function readOutline(from: unknown) {
 
 /** What Claude asks about one unit. */
 export type Part = { questions: Asked[]; exam: Asked[] };
-/** Without the ones that are there twice. */
-export const once = (all: Asked[]) => all.filter((q, i) => all.findIndex((o) => o.ask === q.ask) === i);
+const wordsOf = (q: Asked) => new Set(q.ask.replace(/[\u2066-\u2069]/g, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+const rightOf = (q: Asked) => q.options.find((o) => o.hint === undefined)?.text;
+/** Without the ones that are there twice, also in nearly the same words: most of them, with the same answer and the same numbers. */
+export const once = (all: Asked[]) =>
+  all.filter((q, i) => !all.slice(0, i).some((o) => {
+    if (o.ask === q.ask) return true;
+    if (rightOf(o) !== rightOf(q)) return false;
+    const [a, b] = [wordsOf(o), wordsOf(q)];
+    const alone = [...a, ...b].filter((word) => !a.has(word) || !b.has(word));
+    const both = [...a].filter((word) => b.has(word)).length;
+    return !alone.some((word) => /\p{N}/u.test(word)) && both >= 0.6 * Math.min(a.size, b.size);
+  }));
 
 export function readPart(from: unknown, unit: number): Part {
   const all = isRecord(from) ? from : {};
@@ -84,16 +94,40 @@ export function readPart(from: unknown, unit: number): Part {
   return { questions: asked(all.questions, "", { ask: 110, option: 30, why: 200 }), exam: asked(all.exam, "x", { ask: 260, option: 75, why: 300 }) };
 }
 
-/** The questions of a unit for somebody who isn't told the answers, and what is left of them when that somebody has answered. */
-export function sheetOf({ questions, exam }: Part) {
-  const sheet = [...questions, ...exam].map((q) => ({ q, options: shuffled(q.options) }));
+/** Questions for somebody who isn't told the answers. */
+function blind(asked: { ask: string; options: Option[] }[]) {
+  const sheet = asked.map(({ ask, options }) => ({ ask, options: shuffled(options) }));
   return {
-    text: sheet.map(({ q, options }, i) => `Question ${i + 1}: ${q.ask}\n${options.map((o, n) => `${n + 1}) ${o.text}`).join("\n")}`).join("\n\n"),
-    /** Only where they came to the same answer. One they left out stays. */
-    agreed(answers: unknown): Part {
+    text: sheet.map(({ ask, options }, i) => `Question ${i + 1}: ${ask}\n${options.map((o, n) => `${n + 1}) ${o.text}`).join("\n")}`).join("\n\n"),
+    /** Whether they came to the right answer, for each. Undefined where they left it out. */
+    found(answers: unknown) {
       const given = new Map(list(answers).map((a) => [a.question, Number(a.option)]));
-      const doubtful = new Set(sheet.filter(({ options }, i) => given.has(i + 1) && options[given.get(i + 1)! - 1] !== options.find((o) => o.hint === undefined)).map(({ q }) => q));
-      return { questions: questions.filter((q) => !doubtful.has(q)), exam: exam.filter((q) => !doubtful.has(q)) };
+      return sheet.map(({ options }, i) => (given.has(i + 1) ? options[given.get(i + 1)! - 1] === options.find((o) => o.hint === undefined) : undefined));
+    },
+  };
+}
+
+/** The questions of a unit for the check, and what is left of them when somebody has answered: only where they came to the same answer. */
+export function sheetOf({ questions, exam }: Part) {
+  const { text, found } = blind([...questions, ...exam]);
+  return {
+    text,
+    agreed(answers: unknown): Part {
+      const right = found(answers);
+      return { questions: questions.filter((_, i) => right[i] !== false), exam: exam.filter((_, i) => right[questions.length + i] !== false) };
+    },
+  };
+}
+
+/** The same for the riddles, with the clues and without. Those that you know without a clue are no fun with friends, so they go too. */
+export function riddleSheets(riddles: Riddle[]) {
+  const [clued, bare] = [blind(riddles.map((r) => ({ ...r, ask: [...r.clues, r.ask].join(" ") }))), blind(riddles)];
+  return {
+    clued: clued.text,
+    bare: bare.text,
+    good(withClues: unknown, without: unknown) {
+      const [right, known] = [clued.found(withClues), bare.found(without)];
+      return riddles.filter((_, i) => right[i] !== false && !known[i]);
     },
   };
 }

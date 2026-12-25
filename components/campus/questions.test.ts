@@ -175,3 +175,8 @@ test("a question you missed comes back two questions later", () => {
   quiz.next();
   assert.equal(quiz.next().id, missed.id);
 });
+
+test("a sum in Hebrew stays on one line, and a long one goes on from an =", () => {
+  assert.equal(keepSums("מכאן I = V / R."), "מכאן \u2066I\u00a0=\u00a0V\u00a0/\u00a0R\u2069.");
+  assert.equal(keepSums("לכן 1/R = 1/5 + 1/20 = 5/20 = 1/4."), "לכן \u20661/R =\u00a01/5\u00a0+\u00a01/20 =\u00a05/20 =\u00a01/4\u2069.");
+});

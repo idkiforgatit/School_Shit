@@ -25,7 +25,9 @@ export const own = (text: string) => `\u2068${text}\u2069`;
 /** Sums run from left to right in Hebrew too: without this "12 - 5" turns into "5 - 12". Not the dash of a word, or the full stop after it. */
 const PART = "(?:\\([^()\\u0590-\\u08ff]*\\)|[^()\\u0590-\\u08ff,;?!.:\\s]|[.:,](?=\\d))";
 const SUMS = new RegExp(`(?<![\\u0590-\\u05bd\\u05bf-\\u08ff])${PART}(?:\\s*${PART})*(?<=[\\w)²³\\u2070-\\u209c°%π])`, "g");
-export const keepSums = (text: string) => (/[\u0590-\u08ff]/.test(text) ? text.replace(SUMS, "\u2066$&\u2069") : text);
+/** One that is split over two lines is hard to read as well. A long one may go on below, from an "=" on. */
+const whole = (sum: string) => sum.replace(sum.length > 24 ? / (?!=)/g : / /g, "\u00a0");
+export const keepSums = (text: string) => (/[\u0590-\u08ff]/.test(text) ? text.replace(SUMS, (sum) => `\u2066${whole(sum)}\u2069`) : text);
 
 export const any = (from: number, to: number) => from + Math.floor(Math.random() * (to - from + 1));
 export const one = <V>(all: V[]) => all[any(0, all.length - 1)];

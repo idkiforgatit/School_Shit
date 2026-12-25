@@ -78,7 +78,8 @@ test("counting works for every topic, and gets through the wire", () => {
       assert.equal(new Set(made.options.map((o: { text: string }) => o.text)).size, 3);
     }
   const exam = examOf(RIDDLES, () => TOPICS[8].make(1));
-  assert.equal(exam.length, 9);
+  assert.equal(exam.length, 10); // however many riddles there are
+  assert.deepEqual([0, 1, 12].map((n) => examOf(Array.from({ length: n }, (_, i) => RIDDLES[i % 6]), () => TOPICS[8].make(1)).length), [10, 10, 10]);
   assert.deepEqual(readRiddles(writeRiddles(exam)), exam);
   assert.ok(writeRiddles(exam, 700).length <= 700);
   for (const bad of ["", "[]", "{}", '[["a",["b"],[],"c"]]', writeRiddles([{ ...RIDDLES[0], options: [{ text: "a" }, { text: "b" }, { text: "c", hint: "x" }] }])]) assert.equal(readRiddles(bad), undefined);

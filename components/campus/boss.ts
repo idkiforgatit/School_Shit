@@ -144,4 +144,4 @@ export function readRiddles(from: string): Riddle[] | undefined {
 
 /** What one exam asks: riddles made for this class if there are any, and some that count. */
 export const examOf = (made: Riddle[], next: () => Question) =>
-  shuffled([...shuffled(made).slice(0, 7), ...Array.from({ length: made.length ? 3 : 10 }, () => countRiddle(next))]).map((r) => ({ ...r, options: /^\d$/.test(r.options[0].text) ? r.options : shuffled(r.options) }));
+  shuffled([...shuffled(made).slice(0, 7), ...Array.from({ length: 10 - Math.min(7, made.length) }, () => countRiddle(next))]).map((r) => ({ ...r, options: /^\d$/.test(r.options[0].text) ? r.options : shuffled(r.options) }));
