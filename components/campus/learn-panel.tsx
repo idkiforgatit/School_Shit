@@ -157,6 +157,7 @@ const FAILED: Record<Failure, string> = {
   long: later("Too long to read at once. Add one chapter at a time."),
   empty: later("Found nothing to learn in here."),
   refused: later("Claude didn't want to make a course of this."),
+  key: later("Claude can't be reached from here: whoever runs this server has to check the API key and its credit."),
   broken: later("Something went wrong while making the course. Try again."),
 };
 

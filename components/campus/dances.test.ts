@@ -6,7 +6,7 @@ import * as T from "three";
 import { registerHooks } from "node:module";
 // The app leaves out the ".ts" that Node needs
 registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
-const { moves } = await import("./dances");
+const { moves, PACE } = await import("./dances");
 const { ABOUT, EMOTES } = await import("./emotes");
 
 // The bones as they are in the model
@@ -65,5 +65,15 @@ test("hands meet for a clap and a heart", () => {
   for (const [name, near] of [["Clap", 0.08], ["Heart", 0.16]] as const) {
     const at = pose(clips.find((c) => c.name === name)!, 0);
     assert.ok(at("handL").distanceTo(at("handR")) < near, name);
+  }
+});
+
+test("a foot on the floor stays where it is while you walk or run", () => {
+  for (const [name, from, till] of [["Walk", 0.12, 0.28], ["Run", 0.07, 0.16]] as const) {
+    const clip = clips.find((c) => c.name === name)!;
+    const toe = (u: number, side = "L") => pose(clip, u * clip.duration)(`foot${side}`);
+    const goes = (toe(till).z - toe(from).z) / ((till - from) * clip.duration);
+    assert.ok(Math.abs(goes + PACE[name]) < 0.15, `${name} slides by ${goes + PACE[name]} m/s`);
+    assert.ok(Math.abs(toe(from).z - toe(from + 0.5, "R").z) < 0.01, `${name} limps`);
   }
 });

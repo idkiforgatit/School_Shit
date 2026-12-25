@@ -14,7 +14,9 @@ import type { Poke, Room, Toy } from "./toys";
 import type { Solid } from "./walk";
 
 /** Their numbers in shared.ts. */
-const DOOR = 70, MEOW = 71;
+const DOOR = 70, MEOW = 71, TAKEN = 72;
+/** Seconds after somebody took the cat along until the next one is there. */
+const NEXT = 6;
 const { x0, x1, z0, z1 } = SECRET;
 const X = (x0 + x1) / 2;
 const [SPRING, TOP] = [1.95, 3.25]; // where the vault begins and ends
@@ -196,6 +198,10 @@ export function createSecretToy(room: Room, { sneak, got, who, quiet }: { sneak:
     sounds.meow(0.5 * loud(them.at.x, them.at.z));
   });
 
+  /** How far the next cat is on its cushion: 0 is not there, 1 sits. */
+  const back = () => Math.max(0, Math.min(1, (since(TAKEN) - NEXT) / 0.6));
+  shared.on(TAKEN, (_, fresh) => fresh && sounds.purr(0.8 * loud(THRONE.x, THRONE.z)));
+
   let looking = false; // at the door
   const open = () => {
     looking = true;
@@ -218,15 +224,15 @@ export function createSecretToy(room: Room, { sneak, got, who, quiet }: { sneak:
     label: later("Take the cat along"), at: [THRONE.x, 1.1, THRONE.z], reach: 2.4,
     act() {
       found = true;
-      sounds.purr(0.8);
+      shared.set(TAKEN);
       got();
-      room.note(t("It lives on your head now. Make it meow under Moves, or give it another coat in the lockers."), [x1, 0.2, THRONE.z]); // not over the cat
+      room.note(t("It lives on your head now. Under Moves it meows, and you can take it off."), [x0 + 0.3, 1.3, THRONE.z]); // not over the cat, or under the buttons of a phone
       next = 1.2;
     },
   };
 
   const toy = {
-    /** In its den, until it comes with you. */
+    /** In its den. When somebody takes it along, the next one comes. */
     cat: cat.group,
     /** Whether you have found it before: then the door knows you. */
     know: (yes: boolean) => void (found = yes),
@@ -235,13 +241,13 @@ export function createSecretToy(room: Room, { sneak, got, who, quiet }: { sneak:
     },
     pokes(): Poke[] {
       if (you.at.x < 200 || entering) return [];
-      return you.at.z < 30 ? [found ? inside : knock] : mine()?.pet ? [] : [take];
+      return you.at.z < 30 ? [found ? inside : knock] : mine()?.pet || back() < 1 ? [] : [take];
     },
     tick(seconds: number, delta: number) {
       next -= delta;
       if (entering && (entering = Math.max(0, entering - delta)) === 0) sneak();
       if (next <= 0 && !quiet()) {
-        const near = you.at.x > 200 && !mine()?.pet;
+        const near = you.at.x > 200 && !mine()?.pet && back() === 1;
         next = near ? 5 + Math.random() * 4 : 45 + Math.random() * 60;
         if (mine()?.pet) meow();
         else if (near) {
@@ -262,7 +268,10 @@ export function createSecretToy(room: Room, { sneak, got, who, quiet }: { sneak:
         door.rotation.y = 1.75 * wide;
         glow.visible = wide < 0.02;
       }
-      cat.group.visible = you.at.z > 30 && !mine()?.pet;
+      const here = back();
+      cat.group.visible = you.at.z > 30 && here > 0;
+      // Up from behind the crate
+      cat.group.position.set(THRONE.x, THRONE.y - 0.5 * (1 - here) + 0.9 * here * (1 - here), THRONE.z + 0.3 * (1 - here));
       if (cat.group.visible) cat.tick(seconds, "sit", 0, room.stage.calm);
     },
   };

@@ -4,6 +4,7 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, use
 import { Switch, type SwitchProps } from "@/components/base/switch/switch";
 import { isRecord, SETTINGS, useSaved } from "./laptop/saved";
 import { hush } from "./piano-sound";
+import { sounds } from "./sounds";
 import { Sheet } from "./quiz-panel";
 import { type Lang, speak, t } from "./say";
 import { Slab } from "./ui";
@@ -44,6 +45,11 @@ export function useOnPage({ lang, big, calm, quiet }: ReturnType<typeof useSetti
     page.toggleAttribute("data-calm", calm);
     hush(quiet);
   }, [lang, big, calm, quiet]);
+  useEffect(() => {
+    const tap = (e: MouseEvent) => (e.target as Element).closest?.("button, [role=button], a[href]") && sounds.tap();
+    addEventListener("click", tap, true);
+    return () => removeEventListener("click", tap, true);
+  }, []);
 }
 
 const LANGS = [["en", "English"], ["he", "עברית"]] as const;

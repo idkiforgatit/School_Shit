@@ -37,7 +37,7 @@ const WAYS: [wide: number, worn: number, way: Way][] = [
 ];
 /** Beds of the kitchen garden, and the path of gravel through it. */
 const BEDS: Way = [[18.3, -12.7], [21.5, -12.6], [18.4, -10.3], [21.4, -10.35]];
-const COURT = { x0: 10, x1: 20.4, z0: -24.3, z1: -14.9 };
+export const COURT = { x0: 10, x1: 20.4, z0: -24.3, z1: -14.9 };
 
 /** A picture of the WORLD from above: how lush the grass is in red, bare earth in green, gravel in blue. */
 function drawMap(random: () => number) {

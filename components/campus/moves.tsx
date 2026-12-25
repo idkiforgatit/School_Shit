@@ -25,9 +25,10 @@ function Move({ name, picture, n, onPick }: { name: string; picture?: string; n:
   );
 }
 
-export function MovePicker({ world, look, onWave, onKatla, onDone }: { world: RefObject<World | null>; look: Look; onWave: () => void; /** Not while there is one. */ onKatla?: () => void; onDone: () => void }) {
+export function MovePicker({ world, look, onCat, onWave, onKatla, onDone }: { world: RefObject<World | null>; look: Look; /** Takes your cat off, or puts it back on. Not before you have found it. */ onCat?: () => void; onWave: () => void; /** Not while there is one. */ onKatla?: () => void; onDone: () => void }) {
   const pictures = useFaces([{ look, move: "Wave" as const }, ...EMOTES.map((move) => ({ look, move }))], "body"); // you, doing it
-  const [cat] = useFaces(look.pet === "none" ? [] : [look]);
+  const worn = look.pet !== "none";
+  const [cat, other] = useFaces(onCat ? [look, { ...look, pet: worn ? "none" : "ginger" }] : []); // you now, and after
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onDone();
     addEventListener("keydown", onKey);
@@ -41,6 +42,33 @@ export function MovePicker({ world, look, onWave, onKatla, onDone }: { world: Re
       </span>
     }>
       <ul className="-mx-2 grid max-h-[54dvh] grid-cols-[repeat(auto-fill,minmax(3.8rem,1fr))] gap-x-1 gap-y-2 overflow-y-auto overscroll-contain px-2">
+        {/* First, or nobody finds them */}
+        {worn ? (
+          <li>
+            <Move
+              n={99}
+              name={later("Meow")}
+              picture={cat}
+              onPick={() => {
+                world.current?.secret.meow();
+                onDone();
+              }}
+            />
+          </li>
+        ) : null}
+        {onCat ? (
+          <li>
+            <Move
+              n={99}
+              name={worn ? later("Take the cat off") : later("Put the cat on")}
+              picture={other}
+              onPick={() => {
+                onCat();
+                onDone();
+              }}
+            />
+          </li>
+        ) : null}
         <li><Move n={1} name={later("Wave")} picture={pictures[0]} onPick={onWave} /></li>
         {EMOTES.map((move, i) => (
           <li key={move}>
@@ -55,19 +83,6 @@ export function MovePicker({ world, look, onWave, onKatla, onDone }: { world: Re
             />
           </li>
         ))}
-        {look.pet === "none" ? null : (
-          <li>
-            <Move
-              n={99}
-              name={later("Meow")}
-              picture={cat}
-              onPick={() => {
-                world.current?.secret.meow();
-                onDone();
-              }}
-            />
-          </li>
-        )}
       </ul>
     </Card>
   );

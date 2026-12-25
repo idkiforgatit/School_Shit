@@ -2,7 +2,7 @@
 import * as T from "three";
 import { add, box, drawn, footprint, group, laptop, merge, mug, plant, seeded, type Vec3 } from "./kit";
 import { CLASS_X, FUSES, HALL, HOUSE, INNER, LOCKER, LOCKERS, SEATS, TEACHER } from "./plan";
-import { prop } from "./props";
+import { prop, propPaint } from "./props";
 import type { Paints, Sides } from "./shell";
 import { cushion, rug } from "./soft";
 import type { Solid } from "./walk";
@@ -101,7 +101,10 @@ export function furnishClass(room: T.Object3D, wall: Sides, solids: Solid[], pai
     ["pencil", -0.02, 0.765, 0.1, 0.9], ["pen-cup", -0.34, 0.75, -0.2], ...["#8c4f45", "#54685c", "#a5854a", "#3f5f62", "#8c4f45"].map((color, i): Spot => ["exercise-book", 0.36, 0.75 + i * 0.0115, -0.2, 0.2 - ((i * 2) % 3) * 0.14, 1, color]), ["apple", 0.36, 0.807, -0.2], ["clipboard", 0.5, 0.75, 0.2, -0.4],
   ]);
   mug(desk, [-0.42, 0.75, 0.1], "#54685c");
-  solid(...put(things, [["tv-cart", 4.85, 0, -2.5, -1.25], ["bin", 2.45, 0, -5.05, 0.6, 0.85]]));
+  solid(...put(things, [["tv-cart", 4.85, 0, -2.5, -1.25]]));
+  const [bin] = put(things, [["bin", 2.45, 0, -5.05, 0.6]]);
+  solid(bin);
+  bin.removeFromParent();
   put(things, [["tv", 4.82, 1.16, -2.52, -1.25], ["crumpled", 2.1, 0, -4.75], ["crumpled", 2.62, 0, -4.62, 2, 0.8], ["paper-plane", -3.6, 0, 2.2, 2.2], ["football", 1.35, 0, 5.05, 2], ["sports-bag", -4.95, 0, -4.05, 1.2, 1, "#46606a"]]);
 
   /* ---------- at the back: a table for projects, and a corner to read in ---------- */
@@ -117,6 +120,10 @@ export function furnishClass(room: T.Object3D, wall: Sides, solids: Solid[], pai
   cushion(things, [0.45, 0.14, 0.45], "fabric #54685c", [3.6, 0.09, 3.35], [5, 2, 5]).rotation.y = 0.5;
 
   merge(things, paints.inside);
+  // By itself: the boss of the exam jumps into it (exam.ts)
+  bin.name = "class-bin";
+  bin.material = propPaint("school", paints.inside) as T.MeshBasicMaterial;
+  things.add(bin);
   const setBoard = (lines: string[]) => {
     slate.map?.dispose();
     slate.map = drawn(1024, 640, (g) => write(g, lines, font));

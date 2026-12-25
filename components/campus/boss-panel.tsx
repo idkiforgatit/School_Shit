@@ -131,7 +131,7 @@ function Fighting({ world, fight, together, me, onEnd }: Props & { fight: Fight;
   const finish = useEffectEvent(onEnd);
   useEffect(() => {
     if (!over) return;
-    const timer = setTimeout(() => finish(), over === "won" ? 5200 : 4400);
+    const timer = setTimeout(() => finish(), over === "won" ? 7000 : 4400);
     return () => clearTimeout(timer);
   }, [over]);
 

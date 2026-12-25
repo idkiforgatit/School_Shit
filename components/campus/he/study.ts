@@ -15,6 +15,7 @@ const study: Record<string, string> = {
   "Repeat {0}": "לחזור על {0}",
   "Found nothing to learn in here.": "לא נמצא כאן משהו ללמוד.",
   "Claude didn't want to make a course of this.": "Claude לא רצה להכין מזה קורס.",
+  "Claude can't be reached from here: whoever runs this server has to check the API key and its credit.": "אי אפשר להגיע מכאן ל-Claude: מי שמפעיל את השרת צריך לבדוק את מפתח ה-API ואת היתרה שלו.",
   "Something went wrong while making the course. Try again.": "משהו השתבש בהכנת הקורס. אפשר לנסות שוב.",
   "Claude is making a course of your material.": "Claude מכין קורס מהחומר שלך.",
   "{0} of {1} parts are written.": "{0} חלקים מתוך {1} כבר כתובים.",

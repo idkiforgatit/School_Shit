@@ -164,7 +164,9 @@ const he: Record<string, string> = {
   "Take the cat along": "לקחת את החתול",
   "A voice behind the planks: “Password?”": "קול מאחורי הקרשים: ”סיסמה?“",
   "“Wrong. Meow.” Try again.": "”לא נכון. מיאו.“ אפשר לנסות שוב.",
-  "It lives on your head now. Make it meow under Moves, or give it another coat in the lockers.": "מעכשיו הוא גר לך על הראש. אפשר לגרום לו ליילל דרך התנועות, ולהחליף לו פרווה בלוקרים.",
+  "Take the cat off": "להוריד את החתול",
+  "Put the cat on": "להחזיר את החתול",
+  "It lives on your head now. Under Moves it meows, and you can take it off.": "מעכשיו הוא גר לך על הראש. בתנועות אפשר לשמוע אותו מיילל, וגם להוריד אותו.",
   // Moves, and the first is an outfit too
   "As an AI...": "בתור AI...",
   "What's up": "מה קורה",

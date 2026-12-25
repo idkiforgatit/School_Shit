@@ -1,6 +1,6 @@
 // The boss of the exam: a giant exam paper that came alive in front of the blackboard. Who hits it when, and what it asks, is up to world.ts.
 import * as T from "three";
-import { add, disposeTree, drawn, merge, seeded, type Vec3 } from "./kit";
+import { add, disposeTree, drawn, merge, seeded } from "./kit";
 import { CLASS_X, HOUSE } from "./plan";
 import { isHebrew, keepSums } from "./questions";
 import { sounds } from "./sounds";
@@ -13,7 +13,7 @@ export type Exam = Awaited<ReturnType<typeof createExam>>;
 const AT = { x: CLASS_X, z: HOUSE.z0 + 1.15 };
 const [WIDE, HIGH, LEG] = [1.86, 2.42, 0.42]; // of the paper, and how far it is off the floor
 const PX = { w: 1024, h: 1332 }; // of its picture
-const BIN: Vec3 = [2.45, 0.5, -5.05 - AT.z]; // the one by the blackboard (class-furniture.ts)
+const FITS = 0.135; // how small a ball of the paper goes into the bin
 const [ACROSS, DOWN] = [18, 26]; // squares of the sheet in front
 const FOLDS = 14; // in an arm or a leg
 const QUADS = 4 * FOLDS + 2 * 3 + 2 * 2; // with hands and feet
@@ -38,6 +38,8 @@ export async function createExam(stage: Stage, font: string) {
   const random = seeded(7);
   const all = new T.Group();
   all.position.set(AT.x, 0, AT.z);
+  const bin = room.getObjectByName("class-bin")!; // by the blackboard (class-furniture.ts)
+  const binAt = bin.getWorldPosition(new T.Vector3()).sub(all.position);
 
   /* ---------- what is on the paper ---------- */
   let question = "";
@@ -290,11 +292,13 @@ export async function createExam(stage: Stage, font: string) {
   all.add(balls);
   const flights = Array.from({ length: BALLS }, () => ({ size: 0, from: new T.Vector3(), to: new T.Vector3(), start: 0, spin: 0 }));
   const place = new T.Object3D();
-  function put(i: number, x: number, y: number, z: number, size: number, spin: number) {
-    place.position.set(x, y, z);
+  const press = new T.Matrix4();
+  /** `flat` below 1 is pressed down on the floor. */
+  function put(i: number, x: number, y: number, z: number, size: number, spin: number, flat = 1) {
     place.rotation.set(spin, spin * 0.7, 0);
-    place.scale.setScalar(size);
     place.updateMatrix();
+    const wide = size / Math.sqrt(flat);
+    place.matrix.premultiply(press.makeScale(wide, size * flat, wide)).setPosition(x, y, z);
     balls.setMatrixAt(i, place.matrix);
     balls.instanceMatrix.needsUpdate = true;
   }
@@ -323,7 +327,7 @@ export async function createExam(stage: Stage, font: string) {
   const view: View = stage.tall
     ? { x: AT.x, y: 1.4, z: AT.z, width: 2.4, height: 3.4, pitch: 0.25, yaw: 0, ease: 4 }
     : { x: AT.x, y: 1.93, z: AT.z, width: 3.4, height: 2.36, pitch: 0.12, yaw: 0, ease: 4 };
-  const { y: eye, height: tall } = view;
+  const { y: eye, height: tall, width: across, pitch = 0 } = view;
 
   function tick(seconds: number, delta: number) {
     now = seconds;
@@ -445,25 +449,32 @@ export async function createExam(stage: Stage, font: string) {
     put(i, to.x + Math.sin(spin * 9) * 0.5 * far, Math.max(floor + 0.1 * bump(s, lands, lands + 0.3), to.y - 4.9 * s * s), to.z + 1.3 * far, size, spin + far * 6);
   }
 
-  /** The end, after `t` seconds: the paper is a ball that bounces into the bin, and clip and pen drop. */
+  /** The end, after `t` seconds: the paper is a ball, squeezes itself until it fits the bin, hops there and jumps in. Clip and pen drop. */
   function fall(t: number) {
     paper.visible = t < 1.05;
-    const size = 0.33;
     if (!paper.visible) {
-      const [x, y, z] = BIN;
-      const hop = (from: number, till: number) => clamp((t - from) / (till - from), 0, 1);
-      const [a, b, c] = [hop(1.05, 1.5), hop(1.5, 2.3), bump(t, 2.3, 2.65)];
-      const high = b ? size + (y - size) * b + 4 * 1.5 * b * (1 - b) + 0.12 * c : lerp(1.45, size * 0.9, a * a);
-      put(BALLS - 1, lerp(0, 0.55, a) + (x - 0.55) * b, high, lerp(0.1, 0.35, a) + (z - 0.35) * b, size, t < 2.3 ? t * 5 : 11.5);
+      const part = (from: number, till: number) => clamp((t - from) / (till - from), 0, 1);
+      const [drop, squeeze, way, leap] = [part(1.05, 1.45), part(1.75, 2.3), part(2.3, 2.96), part(3.16, 3.86)];
+      const size = lerp(0.33, FITS, smoothstep(squeeze + 0.09 * Math.sin(squeeze * 4 * Math.PI), 0, 1));
+      const [low, x, z] = [size * 0.9, binAt.x - 0.62, binAt.z + 0.75]; // where it takes off
+      const over = Math.min(1, leap / 0.85); // above the bin before it goes down, or it would go through the rim
+      const flat = 1 - 0.4 * bump(t, 2.96, 3.18) - 0.22 * bump(t, 1.45, 1.6) + 0.1 * Math.sin(squeeze * 6 * Math.PI) + 0.14 * bump(t, 3.16, 3.5);
+      const high = drop < 1 ? lerp(1.45, low, drop * drop)
+        : leap ? lerp(low, 0.18, leap) + 4 * 1.25 * leap * (1 - leap) + 0.2 * bump(t, 3.86, 4.16)
+        : low * flat + 0.2 * bump(t, 1.45, 1.75) + 0.2 * Math.abs(Math.sin(way * 3 * Math.PI));
+      put(BALLS - 1, lerp(lerp(0.55 * drop, x, way), binAt.x, over), high, lerp(lerp(lerp(0.1, 0.35, drop), z, way), binAt.z, over), size, Math.min(t, 1.45) * 5 + way * 4 + leap * 6, flat);
     }
+    const wobble = 0.2 * ring(t - 3.86);
+    bin.rotation.z = wobble;
+    bin.position.y = 0.15 * Math.abs(Math.sin(wobble)); // on its edge
     const drop = smoothstep(t, 0.35, 0.95);
     clip.position.set(-0.75 * drop, Math.max(0.16, LEG + HIGH + 0.05 + 1.5 * drop - 4.4 * drop * drop), 0.62 * drop);
     clip.rotation.set(-1.45 * drop, 0.5 * drop, 5.9 * drop);
     redPen.position.lerpVectors(hands[1], at.set(1.15, 0.07, 0.8), drop * drop);
     redPen.rotation.set(0, 0.4 * drop, lerp(-0.28, -Math.PI / 2, drop));
-    // The bin is lower than what you look at in the fight
-    const wide = smoothstep(t, 0.8, 1.9);
-    Object.assign(view, { x: AT.x + 0.9 * wide, y: lerp(eye, 1.2, wide), height: tall + 0.54 * wide });
+    // From the big paper to a small ball and into the bin, over the heads of who fights it
+    const near = smoothstep(t, 1.1, 2.3);
+    Object.assign(view, { x: AT.x + 1.5 * near, y: lerp(eye, 0.7, near), width: lerp(across, 2.6, near), height: lerp(tall, 2.1, near), pitch: lerp(pitch, 0.62, near) });
   }
 
   paint();
@@ -517,15 +528,15 @@ export async function createExam(stage: Stage, font: string) {
         show("grumpy");
       }]);
     },
-    /** Beaten: it crumples and bounces into the bin. 2.6 s, then it stays there. */
+    /** Beaten: it crumples and jumps into the bin. 5 s, then it stays there. */
     crumple() {
       begin("crumple", [0.3, sounds.crumple], [0.6, sounds.crumple], [0.9, () => {
         sounds.crumple();
         sounds.clang(0.5);
-      }], [1.5, () => sounds.bounce(4)], [2.3, () => {
+      }], [1.45, () => sounds.bounce(4)], [1.8, sounds.crumple], [2.05, sounds.crumple], ...[2.3, 2.52, 2.74, 2.96].map((at): [number, () => void] => [at, () => sounds.bounce(1.6)]), [3.16, sounds.whoosh], [3.86, () => {
         sounds.crumple();
         sounds.clang(0.8);
-      }]);
+      }], [4.16, sounds.crumple]);
       show("hurt");
     },
     /** You lost: it gives itself an F and dances, until you ask something new. */
@@ -539,6 +550,7 @@ export async function createExam(stage: Stage, font: string) {
     tick,
     dispose() {
       all.removeFromParent();
+      bin.rotation.z = bin.position.y = 0;
       disposeTree(all);
       balls.dispose();
     },

@@ -312,7 +312,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
         person.pose(crossing.hop ? "Stand" : "Walk", PACE);
         person.group.position.set(at.x, at.y, at.z);
         person.group.rotation.set(0, at.turn, 0);
-        if (!crossing.hop && Math.floor(crossing.gone / 0.4) !== Math.floor(before / 0.4)) sounds.step(false);
+        if (!crossing.hop && Math.floor(crossing.gone / 0.4) !== Math.floor(before / 0.4)) sounds.step("wood");
         if (crossing.gone > 0.75) black(true);
         if (crossing.gone > 0.8 + DARK) {
           crossing.busy = true;

@@ -161,6 +161,63 @@ const MOVES: Record<Emote, [seconds: number, (u: number) => Shape]> = {
   }],
 };
 
+/** How far one second of each goes, so that feet don't slide. */
+export const PACE = { Walk: 1.8, Run: 3.9 };
+/** From the ankle, on a flat foot: where the heel and the ball of the foot touch the floor. */
+const [HEEL, BALL] = [-0.05, 0.125];
+const ANKLE = 0.085;
+
+/** One leg at `u`: on the floor for the first `rests` of a round, where it goes back as fast as the body goes on, and then forward again through the air.
+ * It lands `lands` in front of the hips, toes up by `heel`, rolls over the ball and leaves with the heel up by `push`. `lift` is how high the ankle gets halfway. */
+function stride(u: number, side: 1 | -1, go: { far: number; rests: number; lands: number; heel: number; push: number; lift: number; wide: number }): Leg {
+  const { far, rests, lands, heel, push, lift, wide } = go;
+  /** The ankle of a foot that has touched the floor for `k` of that time. */
+  const floor = (k: number) => {
+    const tip = -heel * (1 - ease(0, 0.2, k)) + push * ease(0.5, 1.05, k);
+    const pivot = tip < 0 ? HEEL : BALL;
+    return { tip, y: ANKLE * Math.cos(tip) + pivot * Math.sin(tip), z: lands - far * rests * k + pivot - pivot * Math.cos(tip) + ANKLE * Math.sin(tip) };
+  };
+  const k = u / rests;
+  if (k < 1) {
+    const { tip, y, z } = floor(k);
+    return { at: [side * wide, y, z], tip, turn: side * 0.07 };
+  }
+  const s = (u - rests) / (1 - rests);
+  const [from, to] = [floor(1), floor(0)];
+  const back = -far * (1 - rests) * 0.7; // it leaves and lands nearly as fast as the floor
+  const z = from.z + (to.z - from.z) * s * s * (3 - 2 * s) + back * s * (1 - s) * (1 - 2 * s);
+  return { at: [side * wide, mix(from.y, to.y, ease(0, 1, s)) + lift * Math.sin(Math.PI * s ** 0.8) ** 1.5, z], tip: mix(from.tip, to.tip, ease(0.1, 0.85, s)), turn: side * 0.07 };
+}
+
+/** Made for people of 1.75 m who go as fast as PACE says. The left foot lands at 0 and the right one halfway. */
+const GAITS: Record<keyof typeof PACE, [seconds: number, (u: number) => Shape]> = {
+  Walk: [0.8, (u) => {
+    const legs = { far: PACE.Walk * 0.8, rests: 0.57, lands: 0.385, heel: 0.36, push: 0.95, lift: 0.035, wide: 0.085 };
+    const [c, s] = [Math.cos(u * TAU), Math.sin(u * TAU)]; // c is 1 when the left foot is in front, s when all of you is on it
+    const arm = (side: 1 | -1): Arm => {
+      const front = -side * Math.cos(u * TAU - 0.25); // a little after the legs
+      return { at: [side * (0.262 - 0.035 * Math.max(0, front)), 0.925 + 0.035 * front + 0.03 * Math.max(0, front) ** 2, 0.03 + 0.19 * front], elbow: [side * 0.35, -0.1, -1], fist: 0.3 };
+    };
+    return {
+      hips: [0.022 * s, -0.031 - 0.027 * Math.cos(2 * u * TAU - 0.35), 0], lean: [0.035, -0.13 * c, -0.035 * s], spine: [0.015, 0.09 * c, 0.03 * s], chest: [0, 0.14 * c, 0.012 * s],
+      head: [-0.045 + 0.012 * Math.cos(2 * u * TAU), -0.1 * c, 0], left: arm(1), right: arm(-1), legs: [stride(u, 1, legs), stride((u + 0.5) % 1, -1, legs)],
+    };
+  }],
+  Run: [0.62, (u) => {
+    const legs = { far: PACE.Run * 0.62, rests: 0.32, lands: 0.33, heel: 0.12, push: 1.05, lift: 0.3, wide: 0.07 };
+    const c = Math.cos((u - 0.05) * TAU);
+    const arm = (side: 1 | -1): Arm => {
+      const front = -side * Math.cos((u - 0.09) * TAU);
+      const k = (1 + front) / 2;
+      return { at: [side * mix(0.27, 0.15, k), mix(1.03, 1.27, k), mix(-0.07, 0.3, k)], elbow: [side * 0.5, -0.35, -1], palm: [-side, 0, 0], fist: 0.75 };
+    };
+    return {
+      hips: [0, -0.055 - 0.04 * Math.cos((2 * u - 0.32) * TAU), 0], lean: [0.13, -0.2 * c, 0], spine: [0.05, 0.13 * c, 0], chest: [0.03, 0.24 * c, 0], head: [-0.14, -0.17 * c, 0],
+      left: arm(1), right: arm(-1), legs: [stride(u, 1, legs), stride((u + 0.5) % 1, -1, legs)],
+    };
+  }],
+};
+
 /** What the right arm does over whatever the rest of the body does: it carries something, or brings it to the mouth. */
 const ARMS: Record<"Hold" | "Bite", [seconds: number, (u: number) => Shape]> = {
   Hold: [1, () => ({ left: { at: [0.27, 0.92, 0.04] }, right: { at: [-0.2, 1.08, 0.27], elbow: [-0.4, -1, -0.5], palm: [0.5, 1, 0], fingers: [0.35, 0, 1], fist: 0.25 } })],
@@ -182,9 +239,10 @@ export function moves(bones: { name: string; up: number; at: T.Vector3 }[]): T.A
     new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(c, d, c.clone().cross(d)).multiply(new T.Matrix4().makeBasis(a, b, a.clone().cross(b)).transpose()));
   const square = (v: T.Vector3, to: T.Vector3) => v.addScaledVector(to, -v.dot(to)).normalize();
 
-  return [...EMOTES, "Hold" as const, "Bite" as const].map((name) => {
-    const [seconds, shape] = name === "Hold" || name === "Bite" ? ARMS[name] : MOVES[name];
-    const count = Math.round(seconds * FPS);
+  const all = { ...MOVES, ...GAITS, ...ARMS };
+  return [...EMOTES, "Walk" as const, "Run" as const, "Hold" as const, "Bite" as const].map((name) => {
+    const [seconds, shape] = all[name];
+    const count = Math.round(seconds * (name in GAITS ? 2 : 1) * FPS); // feet that leave the floor are quick
     const times = Array.from({ length: count + 1 }, (_, i) => (i / count) * seconds);
     const turns: Record<string, number[]> = {};
     const places: number[] = [];

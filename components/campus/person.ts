@@ -3,7 +3,7 @@
 import * as T from "three";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createCape } from "./cape";
-import { moves } from "./dances";
+import { moves, PACE as GAITS } from "./dances";
 import { type Emote, isEmote } from "./emotes";
 import { COVERS, type Look, PRINTS } from "./people";
 import { BLANK, BOTH, chain, FRONT, make, MORE, reach, sling, TIP } from "./worn";
@@ -16,7 +16,7 @@ export type Mood = "plain" | "happy" | "laugh" | "ouch" | "wow" | "sleep";
 export type Person = ReturnType<typeof buildPerson>;
 
 // How far one second of each clip walks, so feet don't slide
-const PACE: Partial<Record<Pose, number>> = { Walk: 0.97, Run: 2.5 };
+const PACE: Partial<Record<Pose, number>> = GAITS;
 /** How high they sit: short and tall people sit on the same chair. */
 const SEAT: Partial<Record<Pose, number>> = { Sofa: 0.44, Beanbag: 0.25, Desk: 0.46, Cart: 0.47 };
 /** Where what is on their back is squashed. */
@@ -797,10 +797,11 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
     pose(name: Pose, speed = 0, moment?: number) {
       // A move starts at its beginning. One that stands still does so where you see what it is
       if (clips[name] && (moment !== undefined || (name !== current && isEmote(name)))) clips[name].time = clips[name].getClip().duration * (moment ?? (calm ? 0.35 : 0));
+      if (name !== current && PACE[name] && PACE[current]) clips[name].time = (clips[current].time / clips[current].getClip().duration) * clips[name].getClip().duration; // on the same foot
       restless ||= name !== current || moment !== undefined;
       current = name in poses ? name : "Stand";
       const pace = PACE[current];
-      if (pace) clips[current].timeScale = Math.max(0.6, speed / pace / TALL[look.tall]);
+      if (pace) clips[current].timeScale = Math.max(0.45, speed / pace / TALL[look.tall]);
     },
     feel(next: Mood) {
       mood = MOODS[next] ?? MOODS.plain;
@@ -858,6 +859,10 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
     },
     /** Their cat says something. */
     meow: () => pet?.meow(),
+    /** Which step of a walk or a run they are at: it changes when a foot comes down. */
+    get step() {
+      return PACE[current] ? Math.floor((clips[current].time / clips[current].getClip().duration) * 2) : 0;
+    },
     /** Whether there is a cat on them. */
     get pet() {
       return Boolean(pet);

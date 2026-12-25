@@ -4,8 +4,8 @@ import type { Course, Probe, Unit } from "./learn";
 import type { Beat } from "./lesson";
 import { isHebrew, keepSums, type Option, type Question, shuffled, type Topic } from "./questions";
 
-/** What went wrong: too long to read, nothing in it to ask, Claude didn't want to or couldn't, or too much for today. */
-export type Failure = "long" | "empty" | "refused" | "broken";
+/** What went wrong: too long to read, nothing in it to ask, Claude didn't want to, the key of this server doesn't work (or has no credit), or anything else. */
+export type Failure = "long" | "empty" | "refused" | "key" | "broken";
 export type Asked = Question & { level: number; /** Which of the units it is about. */ unit?: number };
 /** `questions` are short, for the games, and `exam` has longer ones. What was made before there was a learning mode has no units and no exam. */
 export type Content = { questions: Asked[]; riddles: Riddle[]; lesson: Beat[]; units?: Omit<Unit, "key">[]; exam?: Asked[] };

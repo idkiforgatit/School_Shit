@@ -213,6 +213,10 @@ export function createBuilding(stage: Stage, font: string) {
     setHour,
     /** The six lamps indoors: where they hang, and their light. */
     lamps: lamps.map(({ light, lamp }) => ({ light, at: lamp })),
+    /** From 0 by day to 1 by night. */
+    get night() {
+      return night;
+    },
     /** Cuts the power, for the hunt (hunt.ts): it is night, and only these lamps burn, 0 to 1 each. You may change them every frame. Nothing brings the power back. */
     cutPower(on?: readonly number[]) {
       power = on;

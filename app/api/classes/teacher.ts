@@ -100,6 +100,11 @@ export function failed(error: unknown): Failure {
   const answer = error instanceof Anthropic.APIError ? error : undefined;
   if (answer?.status === 413) return "long";
   console.error("Claude made nothing:", answer ? `${answer.status} ${answer.type ?? answer.name}` : (error as Error).name);
+  // No credit left can also come as a 400, which only its words tell from other mistakes
+  if ([401, 402, 403].includes(answer?.status ?? 0) || answer?.type === "billing_error" || /credit balance/i.test(answer?.apiMessage ?? "")) {
+    console.error("Look at ANTHROPIC_API_KEY with: npm run check:ai");
+    return "key";
+  }
   return "broken";
 }
 

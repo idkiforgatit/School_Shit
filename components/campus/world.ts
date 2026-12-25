@@ -9,6 +9,7 @@ import { DOING, type Friends, type Moment } from "./friends";
 import type { Exam } from "./exam";
 import { ACT, type Match } from "./match";
 import type { Said } from "./meet";
+import { COURT } from "./grounds";
 import type { Haunt } from "./haunt";
 import type { News as HuntNews } from "./hunt";
 import { createRink, type Rink } from "./rink";
@@ -24,10 +25,10 @@ import { clearing, createPile } from "./pile";
 import { createPlay, type Score } from "./play";
 import { createPlayer, type Near } from "./player";
 import type { Question } from "./questions";
-import { sounds } from "./sounds";
+import { createAtmosphere, type Ground, type Setting, sounds } from "./sounds";
 import { createStage, type View } from "./stage";
 import { loadSurfaces } from "./surface";
-import { BACK, examSpot, FOOT, HOLES, HOUSE, SECOND, STAIRS, WORLD } from "./plan";
+import { BACK, BASEMENT, examSpot, FENCE_Z, FOOT, HALL, HOLES, HOUSE, SECOND, STAIRS, WORLD } from "./plan";
 import { createKitchen } from "./kitchen";
 import { createPokes } from "./pokes";
 import { createSecretToy } from "./secret";
@@ -225,7 +226,15 @@ export async function loadWorld() {
     const play = createPlay(stage, building.solids, you, me, (score) => tell.score(score));
     const toClass: Near = { label: later("Go to class"), at: [0, 0, 0], act: () => void go("class") };
     let last = { ...you.at };
-    let trod = 0; // metres since your last footstep
+    const atmosphere = createAtmosphere();
+    const steps: number[] = []; // of everybody, for the sound of their feet
+    const groundAt = ({ x, z }: { x: number; z: number }): Ground => {
+      if (x > 200) return z > 30 ? "earth" : "concrete";
+      const inside = areaAt(x, z);
+      if (inside !== "yard") return inside === "hall" ? "tile" : "wood";
+      const court = x > COURT.x0 && x < COURT.x1 && z > COURT.z0 && z < COURT.z1;
+      return court || z > FENCE_Z || (z > 0 && Math.abs(x - HALL.x) < 1.4) ? "concrete" : "grass";
+    };
 
     /** Sends your friends to a room, and Michael with them unless it is the basement. */
     function gather(to: typeof where) {
@@ -448,11 +457,18 @@ export async function loadWorld() {
       // Your feet
       const [dx, dz] = [you.at.x - last.x, you.at.z - last.z];
       const pace = Math.hypot(dx, dz) / delta;
-      trod += you.flying || you.seated || under.crossing || jumped ? 0 : pace * delta;
-      if (trod > (pace > 2.6 ? 1.25 : 0.72) || (last.y > 0 && you.at.y === 0)) {
-        sounds.step(area === "yard", last.y > 0 ? 2.5 : pace > 2.6 ? 1.3 : 0.8);
-        trod = 0;
+      if (last.y > 0 && you.at.y === 0) sounds.land();
+      // A foot of somebody comes down
+      for (const [i, person] of people.entries()) {
+        const [step, at] = [person?.step ?? 0, i < MICHAEL ? walkers[i]?.at : undefined];
+        if (step === steps[i]) continue;
+        steps[i] = step;
+        if (!at || at.y > 0 || (!i && (you.flying || you.seated || under.crossing || jumped))) continue;
+        const near = i ? 0.75 * Math.max(0, 1 - Math.hypot(at.x - you.at.x, at.z - you.at.z) / 8) : pace > 2.6 ? 1.3 : 0.85;
+        if (near) sounds.step(groundAt(at), near);
       }
+      const below: Setting = you.at.z > 30 ? "secret" : you.at.x > BASEMENT.x1 || you.at.z < -30 ? "rails" : "basement";
+      atmosphere.tick(you.at.x > 200 ? below : area === "basement" ? "basement" : area, delta, building.night > 0.5);
       last = { ...you.at };
       const dark = haunt?.tick(seconds, delta, pace);
       exam?.tick(seconds, delta);
@@ -804,6 +820,7 @@ export async function loadWorld() {
         examOver();
         rink?.dispose();
         under.dispose();
+        atmosphere.dispose();
         player.dispose();
         stage.dispose();
       },

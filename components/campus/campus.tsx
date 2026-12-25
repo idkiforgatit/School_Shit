@@ -13,7 +13,7 @@ import { LessonPanel } from "./lesson-panel";
 import { cleanName } from "./meet";
 import { MovePicker } from "./moves";
 import { isHebrew } from "./questions";
-import { FRIENDS, RIVAL } from "./people";
+import { FRIENDS, type Look, RIVAL } from "./people";
 import { t } from "./say";
 import { SettingsSheet, useSettings } from "./settings";
 import { Invited, Picker, PileCall, useOpen } from "./together";
@@ -128,9 +128,14 @@ export function Campus({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     world.current?.on({ area: setArea, lesson: setInLesson, use: setUsing, heap: setHeaped, ask: setAsk });
   }, [world, status]);
+  const coat = useRef<Look["pet"]>("ginger"); // ponytail: of the cat you took off, until you load the page again
+  const wearCat = (pet: Look["pet"]) => {
+    if (me.look.pet !== "none") coat.current = me.look.pet;
+    change((now) => ({ ...now, look: { ...now.look, pet } }));
+  };
   const adopt = useEffectEvent(() => {
     setFound(() => true);
-    change((now) => ({ ...now, look: { ...now.look, pet: "ginger" } }));
+    wearCat("ginger");
   });
   useEffect(() => {
     world.current?.secret.know(found);
@@ -259,7 +264,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
           ) : null}
 
           {using || inLesson || sheet ? null : moving ? (
-            <MovePicker world={world} look={me.look} onWave={wave} onKatla={piling ? undefined : call} onDone={moved} />
+            <MovePicker world={world} look={me.look} onCat={found || me.look.pet !== "none" ? () => wearCat(me.look.pet === "none" ? coat.current : "none") : undefined} onWave={wave} onKatla={piling ? undefined : call} onDone={moved} />
           ) : ask ? (
             <AskCard ask={ask} onDone={() => setAsk(undefined)} />
           ) : talking ? (

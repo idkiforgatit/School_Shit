@@ -7,6 +7,17 @@ Use Node.js 24 or newer. Run `npm install` once, then `npm run dev` for working 
 
 `npm test` runs all the tests.
 
+## Your own material, with Claude
+
+Students upload what they have to learn, and Claude Haiku makes a course and questions of it. That needs a Claude API key, which only the server sees.
+
+1. Make a key at https://platform.claude.com, and put some credit on the account there.
+2. In the folder of the project, open the file `.env.local` (make it if it isn't there) and paste the key after the `=`: `ANTHROPIC_API_KEY=`. Git leaves this file out. Never send the key to anybody.
+3. Run `npm run check:ai`. It says whether the key works, and never shows it.
+4. Start the server again: it reads the key only when it starts.
+
+Haiku costs $0.10 for a million tokens it reads and $0.50 for a million it writes (December 2026). Everybody with the link shares your credit, so the server makes at most 40 courses a day (`A_DAY` in `app/api/classes/route.ts`), and you can set a limit for the account in the Console too. What students upload goes to Anthropic to be read, and isn't kept here: only the course is, in `data/`.
+
 ## Friends and voice chat
 
 Everything goes through this one server: where your friends are, what they say to the game, and their voices. There is no other server to start and nothing to set up. Each browser keeps one WebSocket open to `/api/friends/live`, on the same address and port as the pages. Where a network blocks WebSockets the game still works by asking the server again and again, but voice chat doesn't.
