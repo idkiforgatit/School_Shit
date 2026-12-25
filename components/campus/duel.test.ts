@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+// @ts-expect-error Node has it, its types here are older
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-// @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { aimAt, createDuel, type Hands, HITS, MIDDLE, type News, type Plane } from "./duel.ts";
+import type { Hands, News, Plane } from "./duel";
+
+// The app leaves out the ".ts" that Node needs
+type Next = (name: string, context: object) => object;
+registerHooks({ resolve: (name: string, context: object, next: Next) => next(/^\.\/[\w-]+$/.test(name) ? `${name}.ts` : name, context) });
+const { aimAt, createDuel, HITS, MIDDLE } = await import("./duel");
 
 const question = { id: "q", ask: "x + 1 = 3", why: "3 − 1 = 2", options: [{ text: "4", hint: "no" }, { text: "2" }, { text: "3", hint: "no" }] };
 const town = (x: number, z: number) => (Math.abs(x) < 8 && Math.abs(z) < 8 ? 12 : 3);

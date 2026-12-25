@@ -1,4 +1,5 @@
-// Your end of a room with friends (see meet.ts for the other end). Tells them where you are a few times a second, and hears where they are.
+// Your end of a room with friends (see meet.ts for the other end). Tells them where you are many times a second, and hears where they are:
+// over an open line, or by asking again and again where a network doesn't let that through.
 import { EMOTES } from "./emotes";
 import type { Pose } from "./kit";
 import type { Guest, Profile, Reply, Said, Word } from "./meet";
@@ -18,16 +19,18 @@ export const carry = (what: number, bites: number) => what * 64 + bites * 4096;
 export const carried = (doing: number) => ({ what: (doing >> 6) & 63, bites: (doing >> 12) & 7 });
 
 /** Where somebody is and what they do. `race` is the race they ride in: how far along it, on which track and how fast. */
-export type Moment = { x: number; z: number; turn: number; y: number; sway: number; speed: number; pose: Pose; doing: number; race: number; far: number; side: number; fast: number };
+export type Moment = { x: number; z: number; turn: number; y: number; sway: number; speed: number; pose: Pose; doing: number; race: number; far: number; side: number; fast: number; /** In a game for two instead of those: your plane or mallet, see match.ts. */ more: number[] };
 const short = (v: number) => Math.round(v * 100) / 100;
-const pack = (m: Moment) => [m.x, m.z, m.turn, m.y, m.sway, m.speed, POSES.indexOf(m.pose), m.doing, ...(m.race ? [m.race, m.far, m.side, m.fast] : [])].map(short);
+const pack = (m: Moment) => [m.x, m.z, m.turn, m.y, m.sway, m.speed, POSES.indexOf(m.pose), m.doing, ...(m.race ? [m.race, ...(m.more.length ? m.more : [m.far, m.side, m.fast])] : [])].map(short);
 function unpack(s: number[]): Moment {
   const [x = 0, z = 0, turn = 0, y = 0, sway = 0, speed = 0, pose = 0, doing = 0, race = 0, far = 0, side = 1, fast = 0] = s;
-  return { x, z, turn, y, sway, speed, pose: POSES[pose] ?? "Stand", doing, race, far, side, fast };
+  return { x, z, turn, y, sway, speed, pose: POSES[pose] ?? "Stand", doing, race, far, side, fast, more: s.slice(9) };
 }
 
 const QUICK = 90; // ms between two rounds with friends here
 const SLOW = 1200; // and alone
+const DUO = 45; // and in a game for two
+const LINE = { slow: 1200, quick: 50, duo: 30, dead: 4000 }; // the same over an open line, and when it must be broken
 /** The more people there are, the less often each of them asks: all together they never make more than a hundred rounds a second. */
 export const pace = (people: number) => (people < 2 ? SLOW : Math.max(QUICK, people * 10));
 /** The last few moments of somebody, and how far in the past you see them, so that they move smoothly: now, and where that is going. In ms. */
@@ -46,23 +49,95 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
   let busy = false;
   let over = false;
   let failed = 0;
+  // The open line
+  let socket: WebSocket | undefined;
+  let [trying, retry, tries] = [false, 0, 0];
+  const unheard: Word[] = []; // what you said on it and haven't heard back
+  let [asked, unanswered, ping]: [number, number | undefined, number | undefined] = [0, undefined, undefined];
 
   const now = () => performance.now() + (ahead ?? 0);
   function setLine(next: Line) {
     if (next !== line) tell.line((line = next));
   }
 
+  const hello = (saying: Word[], telling?: Profile<Look>) => ({ key, at: ahead && Math.round(now()), state: pack(friends.mine), seen, version, profile: telling, words: saying.length ? saying : undefined });
+
+  /** Opens a line. Until it is there, and when it breaks, we ask. */
+  function connect() {
+    if (socket || trying || performance.now() < retry || typeof location === "undefined") return;
+    trying = true;
+    const next = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/friends/live?room=${encodeURIComponent(room)}`);
+    const drop = () => {
+      next.onopen = next.onmessage = next.onclose = null;
+      next.close();
+      const was = socket === next;
+      if (was) socket = undefined;
+      trying = false;
+      retry = performance.now() + Math.min(60_000, 1000 * 2 ** tries++);
+      unanswered = ping = undefined;
+      news = profile;
+      if (was) void round();
+    };
+    next.onclose = drop;
+    next.onopen = () => {
+      if (over) return next.close();
+      clearTimeout(timer);
+      socket = next;
+      send(drop);
+    };
+    next.onmessage = ({ data }) => {
+      if (over) return;
+      const got: Partial<Reply<Look>> & { pong?: number; again?: boolean } = JSON.parse(data);
+      if (got.pong !== undefined) {
+        tries = 0;
+        unanswered = undefined;
+        const took = performance.now() - got.pong;
+        ping = ping === undefined ? took : ping + (took - ping) * 0.2;
+        return clock(got.now!, got.pong);
+      }
+      if (got.again) {
+        news = profile; // it has forgotten us
+        version = 0;
+        return send(drop);
+      }
+      take(got as Reply<Look>);
+    };
+  }
+
+  let again = () => {};
+  function send(drop: () => void) {
+    clearTimeout(timer);
+    if (over || !socket) return;
+    again = () => send(drop);
+    const at = performance.now();
+    if (unanswered && at - unanswered > LINE.dead) return drop(); // another network, or none: it can take minutes to say so by itself
+    // On a slow line only the newest place counts: it waits until the last ones are through
+    if (socket.bufferedAmount < 1000 || words.length || news) {
+      const [saying, telling] = [words.splice(0, 4), news];
+      unheard.push(...saying);
+      news = undefined;
+      const asks = at - asked > 1000;
+      if (asks) {
+        asked = at;
+        unanswered ??= at;
+      }
+      socket.send(JSON.stringify({ ...hello(saying, telling), ping: asks ? at : undefined }));
+    }
+    const people = guests.length + 1;
+    timer = setTimeout(again, words.length ? 0 : friends.quick ? LINE.duo : people < 2 ? LINE.slow : Math.max(LINE.quick, people * 5));
+  }
+
   async function round() {
     clearTimeout(timer);
-    if (busy || over) return;
+    if (busy || over || socket) return;
     busy = true;
-    const [sent, saying, telling] = [performance.now(), words.splice(0, 4), news];
+    const [sent, saying, telling] = [performance.now(), unheard.length ? [] : words.splice(0, 4), news];
     news = undefined;
     try {
       const answer = await fetch(from, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ key, at: ahead && Math.round(now()), state: pack(friends.mine), seen, version, profile: telling, words: saying.length ? saying : undefined }),
+        body: JSON.stringify(hello(saying, telling)),
         signal: AbortSignal.timeout(8000),
       });
       if (over) return;
@@ -71,9 +146,13 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
         news = profile;
         if (answer.status !== 409) throw new Error(answer.status === 429 ? "full" : "off");
       } else {
-        take(await answer.json(), sent);
+        const reply: Reply<Look> = await answer.json();
+        clock(reply.now, sent);
+        if (reply.version >= version || !socket) take(reply); // or the line has told us something newer already
+        words = [...unheard.splice(0), ...words]; // got lost with the line
         failed = 0;
         setLine("on");
+        connect();
       }
     } catch (error) {
       if (over) return;
@@ -87,17 +166,22 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       } else words = [...saying, ...words];
     } finally {
       busy = false;
-      if (!over) timer = setTimeout(round, failed ? Math.min(10_000, 500 * 2 ** failed) : words.length ? 0 : Math.max(20, pace(guests.length + 1) - (performance.now() - sent)));
+      if (!over && !socket) timer = setTimeout(round, failed ? Math.min(10_000, 500 * 2 ** failed) : words.length ? 0 : Math.max(20, (friends.quick ? DUO : pace(guests.length + 1)) - (performance.now() - sent)));
     }
   }
 
-  function take(reply: Reply<Look>, sent: number) {
+  /** The server's time, in an answer to what was sent then. */
+  function clock(time: number, sent: number) {
     const got = performance.now();
     // The quicker the answer, the better it tells the time
-    const guess = reply.now - (sent + got) / 2;
+    const guess = time - (sent + got) / 2;
     // A phone's clock can stand still while it sleeps: what can't be the delay is a jump
     const jumped = ahead !== undefined && Math.abs(guess - ahead) > (got - sent) / 2 + 100;
     ahead = ahead === undefined || jumped ? guess : ahead + (guess - ahead) * Math.min(0.3, 12 / Math.max(12, got - sent));
+  }
+
+  function take(reply: Reply<Look>) {
+    const got = performance.now();
     you = reply.you;
     version = reply.version;
     if (reply.guests) {
@@ -115,7 +199,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       friend.line.push({ at, moment: unpack(state) });
       if (friend.line.length > 12) friend.line.shift();
       // Late enough that the next one is nearly always there already
-      const wanted = Math.max(120, Math.min(700, now() - at + Math.min(400, last ? at - last.at : pace(guests.length + 1)) + 40));
+      const wanted = Math.max(60, Math.min(700, now() - at + Math.min(400, last ? at - last.at : pace(guests.length + 1)) + (socket ? 15 : 40)));
       friend.wanted += (wanted - friend.wanted) * (wanted > friend.wanted ? 1 : 0.07);
       friend.behind ||= wanted;
     }
@@ -123,6 +207,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     for (const said of reply.said)
       if (said.seq > seen) {
         seen = said.seq;
+        if (said.by === you) unheard.shift();
         tell.said(said);
       }
   }
@@ -136,6 +221,8 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
   const friends = {
     /** Where you are. Keep it up to date. */
     mine: unpack([]),
+    /** Tell it as often as you can: somebody plays against you. */
+    quick: false,
     get you() {
       return you;
     },
@@ -147,7 +234,12 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     say(word: Word) {
       if (line === "off" || line === "full") return alone([word]);
       words.push(word);
-      if (!busy) void round();
+      if (socket) again();
+      else if (!busy) void round();
+    },
+    /** How long a message takes there and back, in ms. Only over an open line. */
+    get ping() {
+      return ping;
     },
     introduce(next: Profile<Look>) {
       profile = news = next;
@@ -180,6 +272,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       over = true;
       clearTimeout(timer);
       navigator.sendBeacon(from, JSON.stringify({ bye: key }));
+      socket?.close();
     },
   };
   void round();

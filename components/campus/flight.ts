@@ -1,6 +1,7 @@
 // What you see of the paper plane fight: the planes, the balloons, the paper balls, and the camera behind you. The rules are in duel.ts.
 import * as T from "three";
 import { aimAt, type Balloon, createDuel, MIDDLE, type News, nose, type Plane } from "./duel";
+import type { Match } from "./match";
 import { LAUNCH } from "./plan";
 import type { Question } from "./questions";
 import { sounds } from "./sounds";
@@ -30,10 +31,10 @@ const BALLOONS = ["#d9604a", "#2f8f8c", "#7a5fb8"];
 const TAIL = 28; // pieces of the line behind a plane
 const SCRAPS = 48;
 
-export function createFlight(stage: Stage, next: () => Question, skill: number, tell: (news: News) => void) {
+export function createFlight(stage: Stage, next: () => Question, skill: number, tell: (news: News) => void, match?: Match) {
   const { room, calm } = stage;
   const high = roofs(stage);
-  const duel = createDuel(next, skill, high, { x: LAUNCH.x, y: 4.2, z: LAUNCH.z - 1.5 });
+  const duel = createDuel(next, skill, high, { x: LAUNCH.x, y: 4.2, z: LAUNCH.z - 1.5 }, match);
   const all = new T.Group();
   const [you, rival] = duel.planes;
 

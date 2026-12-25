@@ -3,11 +3,12 @@ import * as T from "three";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import type { Mode } from "./hunt";
+import { file } from "./file";
 
 let model: Promise<GLTF> | undefined;
 
 export function loadBlot() {
-  model ??= new GLTFLoader().loadAsync("/models/blot.glb").catch((error) => {
+  model ??= new GLTFLoader().loadAsync(file("/models/blot.glb")).catch((error) => {
     model = undefined; // so the next try loads again
     throw error;
   });

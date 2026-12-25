@@ -126,6 +126,11 @@ export const OLD_FOOT: Place = { x: 315.1, z: -57, turn: Math.PI, pose: "Stand" 
 
 /** The air hockey table: its middle, the field on it, and how high that is. You play from +z, your rival from -z. */
 export const HOCKEY = { x: 307.4, z: -1.2, wide: 1.1, long: 2.1, y: 0.82 };
+/** Where the second of two players stands: at the other end of the table, or beside you on the platform. */
+export const SECOND = {
+  hockey: { x: HOCKEY.x, z: HOCKEY.z - HOCKEY.long / 2 - 0.4, turn: 0, pose: "Stand" },
+  planes: { ...LAUNCH, x: LAUNCH.x + 0.9 },
+} satisfies Record<string, Place>;
 /** In front of the arcade machine you can play, the middle one of three. */
 export const ARCADE: Place = { x: 311.4, z: -3.55, turn: Math.PI, pose: "Stand" };
 /** The table made of a cable drum, for board games. */

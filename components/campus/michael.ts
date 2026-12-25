@@ -2,11 +2,12 @@
 import * as T from "three";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Mood, Pose } from "./person";
+import { file } from "./file";
 
 let model: Promise<GLTF> | undefined;
 
 export function loadMichael() {
-  model ??= new GLTFLoader().loadAsync("/models/michael.glb").catch((error) => {
+  model ??= new GLTFLoader().loadAsync(file("/models/michael.glb")).catch((error) => {
     model = undefined; // so the next try loads again
     throw error;
   });

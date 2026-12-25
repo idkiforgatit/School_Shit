@@ -26,13 +26,25 @@ T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragmen
 const LOW = 0.02; // the flattest and steepest you can look, in radians
 const HIGH = 1.1;
 
+const KEEP = "recess-os:sharp";
+const DAYS = 3; // then it is tried again: perhaps something else kept the computer busy
+/** How sharp this device could draw the last time that it was too slow, 1 is all. Nothing when it is fast enough. */
+function weakness(): number | undefined {
+  try {
+    const { sharp, at } = JSON.parse(localStorage.getItem(KEEP) ?? "{}");
+    if (sharp > 0 && sharp <= 1 && Date.now() - at < DAYS * 864e5) return sharp;
+  } catch {} // no storage, or not ours
+}
+
 export function createStage(host: HTMLElement) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.hasAttribute("data-calm"); // see settings.tsx
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   host.prepend(canvas);
-  let sharp = Math.min(devicePixelRatio, 2);
+  const full = Math.min(devicePixelRatio, 2);
+  const weak = weakness();
+  let sharp = full * Math.min(1, (weak ?? 1) * 1.15); // a bit more than last time: it finds its way down again
   renderer.setPixelRatio(sharp);
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = T.CustomToneMapping;
@@ -42,10 +54,12 @@ export function createStage(host: HTMLElement) {
 
   const camera = new T.PerspectiveCamera(42, 1, NEAR, 400);
   /** A phone or something like it: fewer blades of grass, no effects. */
-  const light = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 600;
+  const light = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 600 || weak !== undefined;
   let occlusion = light ? undefined : createOcclusion(renderer, camera);
   let slow = 0; // seconds that the frame rate has been low for
-  const softest = Math.max(1, sharp * 0.6);
+  let usual = 0.016; // seconds between two frames, on average
+  let tired = false;
+  const softest = Math.max(0.6, full * 0.5);
   let width = 0;
   let height = 0;
   function fit() {
@@ -159,6 +173,10 @@ export function createStage(host: HTMLElement) {
     /** True when the person asked their device for less motion. */
     calm,
     light,
+    /** The same, or it has turned out to be slow. */
+    get weak() {
+      return light || tired;
+    },
     /** Turns a small scene into light for `environment` and `envMap`. Dispose of what you get. */
     bake: (scene: T.Scene) => pmrem.fromScene(scene, 0.03, 0.1, 100),
     /** Calls `free` when this stage goes. */
@@ -242,14 +260,21 @@ export function createStage(host: HTMLElement) {
     const seconds = (performance.now() - start) / 1000;
     const real = seconds - last;
     const delta = Math.min(0.05, real) || 0.001; // a slow frame can't jump through furniture
-    // What has enough to do goes without the dark in corners, and then without some of the sharpness. Loading doesn't count
+    // What has enough to do goes without the dark in corners, and then without some of the sharpness, the more the slower it is. Loading doesn't count
     if ((occlusion || sharp > softest) && seconds > 8 && real < 0.5 && !document.hidden) {
       slow = Math.max(0, slow + (real > 0.026 ? real : -real));
-      if (slow > 2.5) {
+      usual += (real - usual) * 0.05;
+      if (slow > (tired ? 1.5 : 2.5)) {
         slow = 0;
         if (occlusion) occlusion.dispose();
-        else renderer.setPixelRatio((sharp = Math.max(softest, sharp * 0.8)));
+        else {
+          renderer.setPixelRatio((sharp = Math.max(softest, sharp * T.MathUtils.clamp(Math.sqrt(0.018 / usual), 0.6, 0.9))));
+          try {
+            localStorage.setItem(KEEP, JSON.stringify({ sharp: sharp / full, at: Date.now() }));
+          } catch {} // then it finds out again next time
+        }
         occlusion = undefined;
+        tired = true;
       }
     }
     last = seconds;

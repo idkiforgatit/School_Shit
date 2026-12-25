@@ -1,5 +1,7 @@
 // The paper plane fight, without any 3D. Pop the right answer and you get two paper balls, while the other one loses theirs.
 // Pop a wrong one and they get one, so guessing doesn't pay. Five hits win. You are plane 0, your rival is plane 1.
+// Against a friend (see match.ts) plane 1 is where you last heard it was, and pops, throws and hits count once both have heard them.
+import { ACT, type Match } from "./match";
 import type { Question } from "./questions";
 
 type Vec = { x: number; y: number; z: number };
@@ -13,7 +15,9 @@ export type News =
   | { kind: "ask"; question: Question }
   | { kind: "pop"; by: number; at: Vec; question: Question; hint?: string }
   | { kind: "throw"; by: number }
-  | { kind: "hit"; by: number; at: Vec; over: boolean };
+  | { kind: "hit"; by: number; at: Vec; over: boolean }
+  /** Your friend is gone. */
+  | { kind: "left" };
 
 export const MIDDLE = { x: 4, z: -12 };
 export const HITS = 5;
@@ -52,11 +56,12 @@ export function aimAt(p: Plane, other: Plane): Vec | undefined {
 }
 
 /** `skill` is 0 to 1. `ground` is how high the roofs and trees are at a spot. */
-export function createDuel(next: () => Question, skill: number, ground: (x: number, z: number) => number, start: Vec) {
+export function createDuel(next: () => Question, skill: number, ground: (x: number, z: number) => number, start: Vec, match?: Match) {
   const plane = (side: number, ahead: number): Plane => ({
     x: start.x + side, y: start.y, z: start.z - ahead, yaw: 0, pitch: 0.35, turning: 0, speed: 12, balls: 0, hits: 0, dazed: 0, safe: 0, wait: 0,
   });
-  const planes = [plane(-1, 0), plane(7, 5)] as const;
+  const [left, right] = [plane(-1, 0), match ? plane(3, 0) : plane(7, 5)];
+  const planes = match?.side ? ([right, left] as const) : ([left, right] as const);
   let shots: Shot[] = [];
   let balloons: Balloon[] = [];
   let question: Question | undefined;
@@ -67,11 +72,44 @@ export function createDuel(next: () => Question, skill: number, ground: (x: numb
   let pick: Balloon | undefined; // what your rival thinks is right
   let think = 0;
   let slipped = [false, false]; // who popped a wrong one: the right one gives them nothing any more
+  const heard: News[] = []; // what your friend and you said, for the next tick to tell
+  let asks = 0;
+  let popped = new Set<number>(); // the balloons that both know are gone
+  let calling = false; // you have said where the next balloons are
+  let flying = 0; // balls you threw that nobody has heard of yet
 
-  function ask(news: News[]) {
+  type Row = { x: number; z: number; high: number; way: number };
+  function ask(news: News[], { x: midX, z: midZ, high, way }: Row) {
     question = next();
     slipped = [false, false];
+    popped = new Set();
+    asks++;
     news.push({ kind: "ask", question });
+    balloons = question.options.map(({ text, hint }, i) => {
+      const [x, z] = [midX + Math.cos(way) * (i - 1) * 10, midZ - Math.sin(way) * (i - 1) * 10]; // a phone held upright sees all three
+      return { x, z, y: Math.max(high + [-1, 3, 0.5][i], ground(x, z) + 5), text, hint, gone: false };
+    });
+    think = 6.4 - 4.2 * skill + question.ask.length * 0.02;
+    pick = undefined;
+  }
+
+  /** A spot that is as far for your friend as for you, turning round included. */
+  function between(): Row {
+    const takes = (p: Plane, x: number, z: number) => Math.hypot(x - p.x, z - p.z) / CRUISE + Math.abs(wrap(Math.atan2(p.x - x, p.z - z) - p.yaw)) / TURN;
+    let best = { x: MIDDLE.x, z: MIDDLE.z, bad: Infinity };
+    for (let i = 0; i < 80; i++) {
+      const [a, r] = [Math.random() * Math.PI * 2, Math.sqrt(Math.random()) * (REACH - 10)];
+      const [x, z] = [MIDDLE.x + Math.sin(a) * r, MIDDLE.z + Math.cos(a) * r];
+      if (planes.some((p) => Math.hypot(x - p.x, z - p.z) < 24)) continue;
+      const [one, two] = planes.map((p) => takes(p, x, z));
+      const bad = Math.abs(one - two) * 3 + Math.max(one, two);
+      if (bad < best.bad) best = { x, z, bad };
+    }
+    const { x, z } = best;
+    return { x, z, high: clamp((planes[0].y + planes[1].y) / 2 + 3, 12, 30), way: Math.atan2((planes[0].x + planes[1].x) / 2 - x, (planes[0].z + planes[1].z) / 2 - z) };
+  }
+
+  function ahead(): Row {
     // In front of you, wherever there is room for it
     const you = planes[0];
     let mid = { x: MIDDLE.x, z: MIDDLE.z };
@@ -83,12 +121,7 @@ export function createDuel(next: () => Question, skill: number, ground: (x: numb
     }
     const way = Math.atan2(you.x - mid.x, you.z - mid.z);
     const high = clamp(you.y + Math.sin(you.pitch) * 14, 12, 30); // where your nose points
-    balloons = question.options.map(({ text, hint }, i) => {
-      const [x, z] = [mid.x + Math.cos(way) * (i - 1) * 10, mid.z - Math.sin(way) * (i - 1) * 10]; // a phone held upright sees all three
-      return { x, z, y: Math.max(high + [-1, 3, 0.5][i], ground(x, z) + 5), text, hint, gone: false };
-    });
-    think = 6.4 - 4.2 * skill + question.ask.length * 0.02;
-    pick = undefined;
+    return { ...mid, high, way };
   }
 
   function rival(delta: number): Hands {
@@ -139,12 +172,39 @@ export function createDuel(next: () => Question, skill: number, ground: (x: numb
     p.y = Math.max(p.y + (straight ? to.y : 1) * p.speed * delta, Math.min(low, p.y + (low - p.y) * (1 - Math.exp(-delta * 8))));
   }
 
+  /** Your friend's plane: where you last heard it was, and where that must be by now. */
+  function drift(p: Plane, delta: number) {
+    for (const timer of ["dazed", "safe"] as const) p[timer] = Math.max(0, p[timer] - delta);
+    const last = match!.last();
+    if (!last || last.more.length < 7) return;
+    const [x, y, z, yaw, pitch, turning, speed] = last.more;
+    const t = Math.min(last.ago, 0.7);
+    const on = nose({ ...p, yaw: yaw - (turning * TURN * t) / 2, pitch });
+    const k = 1 - Math.exp(-delta * 7);
+    Object.assign(p, { turning, pitch: p.pitch + (pitch - p.pitch) * k, speed });
+    p.yaw = wrap(p.yaw - turning * TURN * delta);
+    p.yaw = wrap(p.yaw + wrap(yaw - turning * TURN * t - p.yaw) * k);
+    const way = nose(p);
+    for (const [axis, from] of [["x", x], ["y", y], ["z", z]] as const) {
+      p[axis] += way[axis] * speed * delta;
+      p[axis] += (from + on[axis] * speed * t - p[axis]) * k;
+    }
+  }
+
   function shoot(by: number, news: News[]) {
     const [me, other] = [planes[by], planes[1 - by]];
-    if (!me.balls || me.wait || me.dazed) return;
-    me.balls--;
+    if (me.balls - flying < 1 || me.wait || me.dazed) return;
     me.wait = 0.45;
     const aim = aimAt(me, other);
+    if (match) {
+      flying++;
+      match.say(ACT.throw, Number(Boolean(aim)));
+    } else me.balls--;
+    launch(by, aim, news);
+  }
+
+  function launch(by: number, aim: Vec | undefined, news: News[]) {
+    const me = planes[by];
     const way = nose(me);
     const to = aim ?? { x: me.x + way.x, y: me.y + way.y, z: me.z + way.z };
     const k = BALL_SPEED / Math.max(0.01, far(me, to));
@@ -152,8 +212,71 @@ export function createDuel(next: () => Question, skill: number, ground: (x: numb
     news.push({ kind: "throw", by });
   }
 
+  function pop(by: number, hit: Balloon, news: News[]) {
+    const [p, other] = [planes[by], planes[1 - by]];
+    hit.gone = true;
+    news.push({ kind: "pop", by, at: hit, question: question!, hint: hit.hint });
+    if (hit.hint) {
+      // Wrong: you stall, and time slows down so that you can read why. A friend's time can't, so there you tumble
+      slipped[by] = true;
+      other.balls = Math.min(2, other.balls + 1);
+      if (!by || !match) p.speed = 7;
+      if (by || match) {
+        pick = undefined;
+        think = 1.5;
+        p.dazed = 1.2;
+      } else slow = Math.min(4.2, 1.6 + hit.hint.length * 0.035);
+      return;
+    }
+    if (!slipped[by]) [p.balls, other.balls] = [2, 0];
+    end();
+    pause = by || match ? 2.6 : 1.5;
+  }
+
+  function end() {
+    question = undefined;
+    balloons = [];
+  }
+
+  function hitBy(by: number, news: News[]) {
+    const [me, other] = [planes[by], planes[1 - by]];
+    me.hits++;
+    me.balls = 0;
+    Object.assign(other, { dazed: 1.5, safe: 3.5, balls: 0 });
+    over = me.hits >= HITS;
+    if (over) end();
+    news.push({ kind: "hit", by, at: { x: other.x, y: other.y, z: other.z }, over });
+  }
+
   return {
     planes,
+    /** Your plane, for your friend. */
+    get more() {
+      const { x, y, z, yaw, pitch, turning, speed } = planes[0];
+      return [x, y, z, yaw, pitch, turning, speed];
+    },
+    /** What your friend said, or you. It counts now. */
+    hear(by: number, _at: number, [what, a = 0, b = 0, c = 0, d = 0]: number[]) {
+      if (over || !match) return;
+      if (what === ACT.ask && by === match.side && !question) {
+        calling = false;
+        ask(heard, { x: a, z: b, high: c, way: d });
+      } else if (what === ACT.pop && question && a === asks && balloons[b] && !popped.has(b)) {
+        popped.add(b);
+        pop(by, balloons[b], heard);
+      } else if (what === ACT.throw) {
+        if (!by) flying--;
+        if (!planes[by].balls) return;
+        planes[by].balls--;
+        if (by) launch(1, a ? (aimAt(planes[1], planes[0]) ?? planes[0]) : undefined, heard);
+      } else if (what === ACT.hit) hitBy(1 - by, heard); // who was hit says so
+    },
+    quit() {
+      if (over) return;
+      over = true;
+      end();
+      heard.push({ kind: "left" });
+    },
     get shots() {
       return shots;
     },
@@ -168,44 +291,39 @@ export function createDuel(next: () => Question, skill: number, ground: (x: numb
     },
     /** Moves everything on and tells what happened. */
     tick(delta: number, hands: Hands): News[] {
-      const news: News[] = [];
+      const news = heard.splice(0);
+      if (match && match.now() < match.start) return news;
       if (slow > 0) {
         slow -= delta;
         delta *= 0.18;
       }
       time += delta;
-      const both = over ? [{ turn: 0.5, climb: 0.2, fire: false }, { turn: 0.5, climb: 0, fire: false }] : [hands, rival(delta)];
+      const both = over ? [{ turn: 0.5, climb: 0.2, fire: false }, { turn: 0.5, climb: 0, fire: false }] : [hands, match ? { turn: 0, climb: 0, fire: false } : rival(delta)];
       planes.forEach((p, i) => {
+        if (i && match && !over) return drift(p, delta);
         fly(p, delta, both[i]);
         if (both[i].fire) shoot(i, news);
       });
 
-      if (!question && !over && (pause -= delta) < 0) ask(news);
+      if (!question && !over && !calling && !match?.side && (pause -= delta) < 0) {
+        if (match) {
+          const { x, z, high, way } = between();
+          calling = true;
+          match.say(ACT.ask, x, z, high, way);
+        } else ask(news, ahead());
+      }
       for (const [by, p] of planes.entries()) {
+        if (by && match) continue; // they say so themselves
         const hit = question && !p.dazed ? balloons.find((b) => !b.gone && far(b, p) < POP) : undefined;
-        if (!hit || !question) continue;
-        hit.gone = true;
-        news.push({ kind: "pop", by, at: hit, question, hint: hit.hint });
-        if (hit.hint) {
-          // Wrong: you stall, and time slows down so that you can read why
-          p.speed = 7;
-          slipped[by] = true;
-          planes[1 - by].balls = Math.min(2, planes[1 - by].balls + 1);
-          if (by) {
-            pick = undefined;
-            think = 1.5;
-            p.dazed = 1.2;
-          } else slow = Math.min(4.2, 1.6 + hit.hint.length * 0.035);
-          continue;
-        }
-        if (!slipped[by]) [p.balls, planes[1 - by].balls] = [2, 0];
-        question = undefined;
-        balloons = [];
-        pause = by ? 2.6 : 1.5;
+        if (!hit) continue;
+        if (match) {
+          hit.gone = true;
+          match.say(ACT.pop, asks, balloons.indexOf(hit));
+        } else pop(by, hit, news);
       }
 
       shots = shots.filter((s) => {
-        const [me, other] = [planes[s.by], planes[1 - s.by]];
+        const other = planes[1 - s.by];
         s.age += delta;
         if (s.sure && far(s, other) > 3) {
           // It bends a little towards the other one, so only a sharp turn gets you out
@@ -220,15 +338,11 @@ export function createDuel(next: () => Question, skill: number, ground: (x: numb
           s.y += (s.vy * delta) / steps;
           s.z += (s.vz * delta) / steps;
           if (other.safe || over || far(s, other) > 1.9) continue;
-          me.hits++;
-          me.balls = 0;
-          Object.assign(other, { dazed: 1.5, safe: 3.5, balls: 0 });
-          over = me.hits >= HITS;
-          if (over) {
-            question = undefined;
-            balloons = [];
+          if (!match) hitBy(s.by, news);
+          else if (s.by) {
+            Object.assign(other, { dazed: 1.5, safe: 3.5 }); // you feel it at once, it counts when both have heard
+            match.say(ACT.hit);
           }
-          news.push({ kind: "hit", by: s.by, at: { x: other.x, y: other.y, z: other.z }, over });
           return false;
         }
         return s.age < 1.5 && s.y > ground(s.x, s.z);

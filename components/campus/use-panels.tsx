@@ -36,10 +36,10 @@ export function UsePanel({ kind, world, me, change, faces, together }: {
   if (kind === "piano") return <PianoPanel world={world} />;
   if (kind === "lockers") return <Wardrobe world={world} me={me} change={change} />;
   if (kind === "hunt") return <HuntPanel world={world} />;
-  if (kind === "planes") return <DuelPanel world={world} faces={faces} />;
+  if (kind === "planes") return <DuelPanel world={world} faces={faces} together={together} me={me} />;
   if (kind === "rails") return <RidePanel world={world} together={together} me={me} />;
   if (kind === "boss") return <BossPanel world={world} together={together} me={me} />;
-  if (kind === "hockey") return <HockeyPanel world={world} faces={faces} />;
+  if (kind === "hockey") return <HockeyPanel world={world} faces={faces} together={together} me={me} />;
   if (kind === "arcade") return <ArcadePanel world={world} />;
   if (kind === "tv") return <TvPanel world={world} />;
   if (kind === "kitchen") return <KitchenPanel world={world} />;

@@ -3,6 +3,7 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Vec3 } from "./kit";
 import { finishOf, flat, surfaced } from "./surface";
+import { file } from "./file";
 
 const ZONES = ["lounge", "school", "building", "yard", "town", "pokes"]; // from the start. under.ts loads its own
 
@@ -44,7 +45,7 @@ function unpack({ geometry, matrixWorld }: T.Mesh, { kinds, reach }: { kinds: st
 async function load(zone: string, small: boolean) {
   const end = small ? "-small" : "";
   const [{ scene }, color, shape] = await Promise.all([
-    new GLTFLoader().loadAsync(`/models/${zone}.glb`), flat(`${zone}-color${end}`, T.SRGBColorSpace), flat(`${zone}-shape${end}`, T.NoColorSpace),
+    new GLTFLoader().loadAsync(file(`/models/${zone}.glb`)), flat(`${zone}-color${end}`, T.SRGBColorSpace), flat(`${zone}-shape${end}`, T.NoColorSpace),
   ]);
   const pieces = new Map<string, Piece>();
   scene.updateMatrixWorld(true);

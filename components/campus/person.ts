@@ -7,6 +7,7 @@ import { moves } from "./dances";
 import { type Emote, isEmote } from "./emotes";
 import { COVERS, type Look, PRINTS } from "./people";
 import { BLANK, BOTH, chain, FRONT, make, MORE, reach, sling, TIP } from "./worn";
+import { file } from "./file";
 
 export type Pose = "Stand" | "Sofa" | "Beanbag" | "Desk" | "Walk" | "Run" | "Jump" | "Dive" | "Pile" | "PileBack" | "Under" | "Cheer" | "Cart" | "Point" | Emote;
 export type Place = { x: number; z: number; turn: number; pose: Pose };
@@ -38,7 +39,7 @@ let model: Promise<GLTF> | undefined;
 const kept = new WeakMap<GLTF, Kept>();
 
 export function loadPerson() {
-  model ??= Promise.all([new GLTFLoader().loadAsync("/models/person.glb"), picture("shape"), picture("weave")]).then(
+  model ??= Promise.all([new GLTFLoader().loadAsync(file("/models/person.glb")), picture("shape"), picture("weave")]).then(
     ([source, shape, weave]) => {
       unpack(source, cloth(shape, weave));
       return source;
@@ -53,7 +54,7 @@ export function loadPerson() {
 
 async function picture(name: string) {
   const small = matchMedia("(pointer: coarse)").matches ? "-small" : ""; // for phones
-  const reply = await fetch(`/textures/person-${name}${small}.webp`);
+  const reply = await fetch(file(`/textures/person-${name}${small}.webp`));
   if (!reply.ok) throw new Error(`person-${name}.webp: ${reply.status}`);
   return createImageBitmap(await reply.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
 }

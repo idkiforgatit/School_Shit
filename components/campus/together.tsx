@@ -1,15 +1,15 @@
 "use client";
-// Calling each other to something: a קטלה on somebody, a race on the old railway, or the Boss exam.
+// Calling each other to something: a קטלה on somebody, a race on the old railway, the Boss exam, or a game for two (use-match.tsx).
 
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
-import { ASK, type Call, HAMSTER, isOpen, MOST } from "./calls";
+import { ASK, type Call, HAMSTER, isDuo, isOpen, MOST } from "./calls";
 import type { Look } from "./people";
 import type { Question } from "./questions";
 import { Sheet, useQuiz } from "./quiz-panel";
-import { list, t, tx } from "./say";
+import { later, list, t, tx } from "./say";
 import { Answer, Face, Slab, type Tone, useKey } from "./ui";
 import { useCover, useFaces } from "./use-room";
-import { jumpers, type Together } from "./use-friends";
+import { jumpers, type Mate, type Together } from "./use-friends";
 import type { Me } from "./wardrobe";
 import type { World } from "./world";
 
@@ -56,7 +56,7 @@ export function Fuse({ call, now }: { call: Call; now: () => number }) {
     return () => cancelAnimationFrame(frame);
   }, [call.at, call.kind, now]);
   return (
-    <div aria-hidden className="h-2 shrink-0 bg-(--ink)/20">
+    <div aria-hidden className="h-2 min-w-48 shrink-0 bg-(--ink)/20">
       <span ref={bar} className="block h-full origin-left bg-(--ink) rtl:origin-right" />
     </div>
   );
@@ -222,39 +222,50 @@ function OnYou({ call, together }: { call: Call; together: Together }) {
   );
 }
 
-/** Somebody wants you to come: to a race, or to the Boss exam. */
+/** What the card says when somebody calls you. */
+const CARDS = {
+  race: { label: later("A race"), title: later("{0} wants to race"), about: later("On the old railway, under the school."), yes: later("Race"), tone: "marigold" },
+  boss: { label: later("The Boss exam"), title: later("{0} needs you"), about: later("Against the Boss exam, in class."), yes: later("Help"), tone: "white" },
+  planes: { label: later("A plane fight"), title: later("{0} wants a plane fight"), about: later("You against them. The right balloon gives you paper balls."), yes: later("Let's play"), tone: "blue" },
+  hockey: { label: later("Air hockey"), title: later("{0} wants to play air hockey"), about: later("You against them, and a question after every goal."), yes: later("Let's play"), tone: "sky" },
+} as const;
+
+/** Somebody wants you to come: to a race, the Boss exam, or a game for two. */
 export function Invited({ together, world }: { together: Together; world: WorldRef }) {
-  const { calls: { race, boss }, you, name, now, say } = together;
-  const [racing, fighting] = [useOpen(race, now), useOpen(boss, now)];
-  const call = [racing && race, fighting && boss].find((c) => c && c.by !== you && !c.joined.includes(you) && !c.not.includes(you) && c.joined.length < MOST[c.kind]) || undefined;
+  const { calls: { race, boss, planes, hockey }, you, name, now, say } = together;
+  const open = [useOpen(race, now) && race, useOpen(boss, now) && boss, useOpen(planes, now) && planes, useOpen(hockey, now) && hockey];
+  const call = open.find((c) => c && c.by !== you && !c.joined.includes(you) && !c.not.includes(you) && c.joined.length < MOST[c.kind]) || undefined;
   const join = () => {
     if (!call) return;
     say({ kind: "in", of: call.id });
     if (call.kind === "race") world.current?.join("rails", call.up ? 0 : 1);
-    else world.current?.join("boss");
+    else if (call.kind !== "pile") world.current?.join(call.kind);
   };
   const no = () => void (call && say({ kind: "no", of: call.id }));
   useKey("KeyJ", (down) => down && join());
   useKey("KeyN", (down) => down && no());
-  if (!call) return null;
-  const isRace = call.kind === "race";
+  if (!call || call.kind === "pile") return null;
+  const { label, title, about, yes, tone } = CARDS[call.kind];
   return (
     <Card
-      label={isRace ? t("A race") : t("The Boss exam")}
-      tone={isRace ? "marigold" : "white"}
-      title={isRace ? tx("{0} wants to race", <bdi key="who">{name(call.by)}</bdi>) : tx("{0} needs you", <bdi key="who">{name(call.by)}</bdi>)}
+      label={t(label)}
+      tone={tone}
+      title={tx(title, <bdi key="who">{name(call.by)}</bdi>)}
       actions={
         <>
-          <Slab tone="tomato" letter="J" onClick={join} className="h-16 grow-2">{isRace ? t("Race") : t("Help")}</Slab>
+          <Slab tone="tomato" letter="J" onClick={join} className="h-16 grow-2">{t(yes)}</Slab>
           <Slab tone="ink" letter="N" onClick={no} className="h-16">{t("Not now")}</Slab>
         </>
       }
     >
-      <p className="text-title-3-medium">{isRace ? t("On the old railway, under the school.") : t("Against the Boss exam, in class.")}</p>
+      <p className="text-title-3-medium">{t(about)}</p>
       <Fuse call={call} now={now} />
     </Card>
   );
 }
+
+/** Who may still come. To a game for two also who is busy: they may be looking at how the last one ended. */
+const undecided = (call: Call, mates: Mate[]) => mates.filter((m) => m.id > 0 && (!m.busy || isDuo(call)) && !call.joined.includes(m.id) && !call.not.includes(m.id));
 
 /** For what you call each other to in a panel. Who called it starts it: when everybody has answered, or the time is up. Who leaves the panel before that is out. */
 export function useHost(call: Call | undefined, { you, now, say, mates, name }: Together) {
@@ -263,7 +274,7 @@ export function useHost(call: Call | undefined, { you, now, say, mates, name }: 
   const lobby = open && mine;
   const all = useEffectEvent(() => {
     if (!call || call.by !== you || !isOpen(call, now())) return;
-    const waits = call.joined.length < MOST[call.kind] && mates.some((m) => m.id > 0 && !m.busy && !call.joined.includes(m.id) && !call.not.includes(m.id));
+    const waits = call.joined.length < MOST[call.kind] && undecided(call, mates).length;
     if (!waits || now() > call.at + ASK[call.kind]) say({ kind: "go", of: call.id });
   });
   useEffect(() => {
@@ -283,20 +294,22 @@ export function Lobby({ world, call, who, together, me }: { world: WorldRef; cal
   useCover(world, panel);
   const { you, mates, name, say, now } = together;
   const host = call.by === you;
+  const duo = isDuo(call); // starts by itself as soon as somebody comes
+  const { tone } = CARDS[call.kind === "pile" ? "race" : call.kind];
   const ready = Boolean(call.begun);
   const faces = useFaces(who.map((id) => (id === you ? me.look : (mates.find((m) => m.id === id)?.look ?? me.look))));
-  const thinking = mates.filter((m) => m.id > 0 && !m.busy && !call.joined.includes(m.id) && !call.not.includes(m.id)).map((m) => m.name);
-  useKey("KeyE", (down) => void (down && host && !ready && say({ kind: "go", of: call.id })));
+  const thinking = undecided(call, mates).map((m) => m.name);
+  useKey("KeyE", (down) => void (down && host && !duo && !ready && say({ kind: "go", of: call.id })));
   return (
     <Sheet
       ref={panel}
-      label={call.kind === "race" ? t("Before the race") : t("Before the exam")}
+      label={duo ? t("Before the game") : call.kind === "race" ? t("Before the race") : t("Before the exam")}
       title={ready ? t("Hold on") : t("Who's in?")}
-      tone={call.kind === "race" ? "marigold" : "white"}
-      shape={call.kind === "race" ? "tunnel" : "torn"}
+      tone={tone}
+      shape={call.kind === "race" ? "tunnel" : call.kind === "planes" ? "wing" : call.kind === "hockey" ? "rink" : "torn"}
       actions={
         <>
-          {host ? <Slab size="l" tone="tomato" letter="E" disabled={ready} onClick={() => say({ kind: "go", of: call.id })} className="grow-2">{t("Start")}</Slab> : null}
+          {host && !duo ? <Slab size="l" tone="tomato" letter="E" disabled={ready} onClick={() => say({ kind: "go", of: call.id })} className="grow-2">{t("Start")}</Slab> : null}
           <Slab size="l" tone="ink" disabled={ready} onClick={() => say({ kind: "no", of: call.id })}>{t("Leave")}</Slab>
         </>
       }

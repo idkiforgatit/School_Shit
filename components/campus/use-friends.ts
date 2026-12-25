@@ -53,6 +53,7 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
       },
       said(said: Said) {
         if (said.kind === "class") return void refreshClasses();
+        if (said.kind === "act") return world.current?.hear(said);
         if (said.kind === "set") return world.current?.shared.hear(said);
         if (said.kind === "done") return setTimes((all) => ({ ...all, [said.of!]: [...(all[said.of!] ?? []).filter(([id]) => id !== said.by), [said.by, said.n?.[0] ?? 0]] }));
         if (here.fight) setFight((here.fight = hearFight(here.fight, said)));

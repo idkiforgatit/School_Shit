@@ -2,8 +2,8 @@
 // Nothing is stored: a room lives in memory while somebody is in it.
 
 /** Only the server says "gone", when somebody has left. */
-export type Kind = "pile" | "race" | "boss" | "in" | "no" | "spot" | "go" | "done" | "vote" | "shout" | "turn" | "class" | "set" | "gone";
-export const KINDS: readonly Kind[] = ["pile", "race", "boss", "in", "no", "spot", "go", "done", "vote", "shout", "turn", "class", "set"];
+export type Kind = "pile" | "race" | "boss" | "in" | "no" | "spot" | "go" | "done" | "vote" | "shout" | "turn" | "class" | "set" | "planes" | "hockey" | "act" | "gone";
+export const KINDS: readonly Kind[] = ["pile", "race", "boss", "in", "no", "spot", "go", "done", "vote", "shout", "turn", "class", "set", "planes", "hockey", "act"];
 /** What somebody tells everybody once. `of` is the call it answers. */
 export type Word = { kind: Kind; of?: number; n?: number[]; text?: string };
 export type Said = Word & { seq: number; by: number; at: number };
@@ -31,7 +31,7 @@ export const FULL = 24; // people in a room
 const AWAY = 9_000; // ms without a word from you
 const FRESH = 30_000; // how long a word is passed on
 const ROOMS = 500;
-const TEXT = 9_000; // letters: the questions of a race or an exam
+const TEXT = 9_000; // letters: the questions of a race, an exam or a game for two
 
 type Member<L> = Guest<L> & { at: number; state: number[]; /** When they were in that state. */ when: number; /** The guest list they changed last in. */ version: number };
 type Room<L> = { members: Map<string, Member<L>>; said: Said[]; seq: number; version: number; last: number };
@@ -46,7 +46,7 @@ function readWord(v: unknown): Word | undefined {
   if (!isRecord(v) || !KINDS.includes(v.kind as Kind)) return;
   if (v.of !== undefined && !isCount(v.of)) return;
   if (v.n !== undefined && !isNumbers(v.n, 6)) return;
-  const long = v.kind === "race" || v.kind === "boss"; // what is `set` has at most a short name, like that of a video
+  const long = ["race", "boss", "planes", "hockey"].includes(v.kind as Kind); // what is `set` has at most a short name, like that of a video
   if (v.text !== undefined && (typeof v.text !== "string" || (long ? v.text.length > TEXT : v.kind !== "set" || !/^[\w-]{0,16}$/.test(v.text)))) return;
   return { kind: v.kind as Kind, of: v.of as number, n: v.n as number[], text: v.text as string };
 }
@@ -70,12 +70,46 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
     }
   }
 
-  return {
+  /** What is new for somebody in a room. With `known` only who has moved since then: when they last heard of whom. */
+  function tell(room: Room<L>, me: Member<L>, seen: number, version: number, now: number, known?: Map<number, number>): Reply<L> {
+    const others = Array.from(room.members.values()).filter((m) => m !== me);
+    const states = version === room.version && known ? others.filter((m) => m.at > (known.get(m.id) ?? 0)) : others;
+    for (const m of states) known?.set(m.id, m.at);
+    return {
+      you: me.id,
+      now,
+      seq: room.seq,
+      version: room.version,
+      guests: version === room.version ? undefined : others.filter((m) => m.version > version).map(({ id, name, look, shy }) => ({ id, name, look, shy })),
+      states: states.map((m) => [m.id, now - m.when, m.state]),
+      said: room.said.filter((s) => s.seq > seen),
+    };
+  }
+
+  const all = {
+    /** Hears of every room in which something has changed, and whether somebody said something. */
+    changed: undefined as ((id: string, said: boolean) => void) | undefined,
     get size() {
       return rooms.size;
     },
     /** One round: takes what a client says and gives what is new. A number is the HTTP status of a refusal. */
     hello(id: string, from: unknown, now: number): Reply<L> | number {
+      const no = all.hear(id, from, now);
+      if (no) return no;
+      const { key, seen, version } = from as Hello;
+      const room = rooms.get(id)!;
+      return tell(room, room.members.get(key)!, seen, version, now);
+    },
+    /** What is new for somebody with an open line, if anything is. */
+    news(id: string, key: string, seen: number, version: number, now: number, known: Map<number, number>): Reply<L> | undefined {
+      const room = rooms.get(id);
+      const me = room?.members.get(key);
+      if (!room || !me) return;
+      const reply = tell(room, me, seen, version, now, known);
+      return reply.guests || reply.states.length || reply.said.length ? reply : undefined;
+    },
+    /** Takes what a client says. Gives the HTTP status of a refusal. */
+    hear(id: string, from: unknown, now: number): number | undefined {
       if (!ROOM.test(id) || !isRecord(from)) return 400;
       const { key, at, state, seen, version, profile, words = [] } = from;
       if (typeof key !== "string" || !ROOM.test(key) || !isNumbers(state, 16, 1e13) || !isCount(seen) || !isCount(version) || !Array.isArray(words) || words.length > 4) return 400;
@@ -108,23 +142,15 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
       room.last = now;
       room.said = room.said.filter((s) => now - s.at < FRESH).slice(-8 * FULL);
       for (const word of news) room.said.push({ ...word!, seq: ++room.seq, by: me.id, at: now });
-
-      const others = Array.from(room.members.values()).filter((m) => m !== me);
-      return {
-        you: me.id,
-        now,
-        seq: room.seq,
-        version: room.version,
-        guests: version === room.version ? undefined : others.filter((m) => m.version > version).map(({ id, name, look, shy }) => ({ id, name, look, shy })),
-        states: others.map((m) => [m.id, now - m.when, m.state]),
-        said: room.said.filter((s) => s.seq > seen),
-      };
+      all.changed?.(id, news.length > 0);
     },
     /** How many are in it. */
     count: (id: string, now: number) => Array.from(rooms.get(id)?.members.values() ?? []).filter((m) => now - m.at <= AWAY).length,
     leave(id: string, key: unknown) {
       const room = rooms.get(id);
       if (room && typeof key === "string") remove(room, key, Date.now());
+      all.changed?.(id, true);
     },
   };
+  return all;
 }

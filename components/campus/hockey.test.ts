@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-// hockey.ts needs plan.ts while it runs, and Node wants to see the .ts that tsconfig doesn't allow
+// hockey.ts needs others while it runs, and Node wants to see the .ts that tsconfig doesn't allow
 type Next = (name: string, context: object) => object;
-registerHooks({ resolve: (name: string, context: object, next: Next) => next(name === "./plan" ? "./plan.ts" : name, context) });
+registerHooks({ resolve: (name: string, context: object, next: Next) => next(/^\.\/[\w-]+$/.test(name) ? `${name}.ts` : name, context) });
 // @ts-expect-error same
 const { createHockey, POINTS }: typeof import("./hockey") = await import("./hockey.ts");
 

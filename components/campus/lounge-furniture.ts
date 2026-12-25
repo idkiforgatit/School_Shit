@@ -9,6 +9,7 @@ import { DEN, SEATS, TABLES, TEACHER } from "./plan";
 import { prop } from "./props";
 import type { Paints, Sides } from "./shell";
 import type { Solid } from "./walk";
+import { file } from "./file";
 
 export const BRASS = "metal #b08a45";
 export const IRON = "dull #2b302f";
@@ -46,7 +47,7 @@ export const openSheet = () => (sheet ??= makeSheet());
 
 /** The sheet with everything printed. What it puts up is one mesh for each wall in the end (see `join`). */
 function makeSheet() {
-  const art = new T.TextureLoader().load(`/textures/lounge-art${matchMedia("(pointer: coarse)").matches ? "-small" : ""}.webp`);
+  const art = new T.TextureLoader().load(file(`/textures/lounge-art${matchMedia("(pointer: coarse)").matches ? "-small" : ""}.webp`));
   Object.assign(art, { flipY: false, colorSpace: T.SRGBColorSpace, anisotropy: 4 });
   const ink = new T.MeshStandardMaterial({ map: art, roughness: 0.8, side: T.DoubleSide });
   const lit = new T.MeshBasicMaterial({ map: art, toneMapped: false });

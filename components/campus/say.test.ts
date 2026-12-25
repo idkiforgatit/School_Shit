@@ -36,7 +36,7 @@ assert.deepEqual(Object.entries(he).filter(([key, text]) => gaps(key) !== gaps(t
 assert.equal(t`${"Dana"} wants to race`, "Dana wants to race");
 speak("he");
 assert.notEqual(t("Come in"), "Come in");
-assert.match(t`${"Dana"} wins`, /^\u200fDana [א-ת]/); // a line that starts with a name still goes from right to left
+assert.match(t`${"Dana"} left`, /^\u200fDana [א-ת]/); // a line that starts with a name still goes from right to left
 assert.match(t`Waiting for ${"Dana"}`, /[א-ת]־Dana$/);
 assert.deepEqual(tx("no such text {0}!", 7), ["no such text ", 7, "!"]);
 assert.equal(t`${"{0}"} no such text`, "{0} no such text"); // a name can't fill a gap

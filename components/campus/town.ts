@@ -9,6 +9,7 @@ import type { Paints } from "./shell";
 import { finishOf, read } from "./surface";
 import { blob } from "./tunnel";
 import type { Spot2 } from "./walk";
+import { file } from "./file";
 
 export const GRASS = "grass #697c46";
 const [ROAD, PATCH, LINE] = ["asphalt #6f6c69", "asphalt #5b5959", "asphalt #cfc8b8"];
@@ -227,7 +228,7 @@ class Windows {
 
 /** Glass with a picture behind it. The colour of a corner is how much light comes out there at night. */
 function windowPaint(like: T.MeshStandardMaterial) {
-  const map = new T.TextureLoader().load("/textures/panes.webp");
+  const map = new T.TextureLoader().load(file("/textures/panes.webp"));
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
   const paint = new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: "#ffcf7f", color: "#c9cdd0", roughness: 0.12, vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });

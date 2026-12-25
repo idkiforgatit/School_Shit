@@ -69,7 +69,7 @@ export function Slab({ tone = "white", size = "m", letter, trailingIcon, childre
   letter?: string;
 }) {
   const [box, type] = SLAB[size];
-  const long = typeof children === "string" && children.length > 15; // names can be anything
+  const long = typeof children === "string" && children.length > 13; // names can be anything
   return (
     <Button variant="ghost" trailingIcon={trailingIcon} className={cx(BARE, `paper-${tone}`, box, className)} {...props}>
       {letter ? <Kbd aria-hidden className="me-2 hidden size-6 shrink-0 rounded-sm pointer-fine:inline-flex">{letter}</Kbd> : null}

@@ -197,8 +197,8 @@ export function Ended({ ref, title, note, none, tried, cards, again = t("Again")
       {...poster}
       actions={
         <>
-          <Slab size="l" tone={poster.tone === "ink" || !poster.tone || poster.tone === "white" ? "tomato" : poster.tone === "blue" ? "marigold" : "ink"} onClick={once(onAgain)} className="grow-2">{again}</Slab>
-          <Slab size="l" tone={poster.tone && poster.tone !== "white" ? "white" : "ink"} onClick={once(onDone)}>{t("Done")}</Slab>
+          <Slab size="l" tone={poster.tone === "ink" || !poster.tone || poster.tone === "white" ? "tomato" : poster.tone === "blue" ? "marigold" : "ink"} onClick={once(onAgain)} className="flex-auto!">{again}</Slab>
+          <Slab size="l" tone={poster.tone && poster.tone !== "white" ? "white" : "ink"} onClick={once(onDone)} className="flex-auto!">{t("Done")}</Slab>
         </>
       }
     >

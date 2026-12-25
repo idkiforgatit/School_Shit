@@ -60,3 +60,11 @@ test("a race starts when who called it says so, and stands beside a pile", () =>
   assert.deepEqual([race!.seed, race!.up, race!.joined, race!.begun?.at], [77, true, [1, 2], 400]);
   assert.equal(pile!.on, 1);
 });
+
+test("a game for two takes two, starts without waiting, and comes to nothing when nobody comes", () => {
+  const call = { kind: "planes", text: "q" } as const;
+  assert.deepEqual(say(call, { kind: "in", of: 1, by: 2 }, { kind: "in", of: 1, by: 3 }).planes!.joined, [1, 2], "the first one who comes plays");
+  assert.ok(say(call, { kind: "in", of: 1, by: 2 }, { kind: "go", of: 1 }).planes!.begun);
+  const alone = say(call, { kind: "go", of: 1 }).planes!;
+  assert.ok(alone.off && !alone.begun);
+});

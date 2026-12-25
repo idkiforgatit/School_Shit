@@ -11,6 +11,7 @@ import { rug } from "./soft";
 import { surfaced } from "./surface";
 import type { Solid } from "./walk";
 import { t } from "./say";
+import { file } from "./file";
 
 /** A wall or ceiling that hides while it is between the camera and you, like in building.ts. */
 export type Hide = { whole: T.Object3D; box: T.Box3; axis: "x" | "y" | "z"; plane: number };
@@ -179,7 +180,7 @@ function groundShade(to: T.Object3D, standing: T.Mesh[], corner = 0) {
 
 /** The sheet with everything printed, and what shines. All on one wall is one mesh in the end (see `join`). */
 function openSheet() {
-  const art = new T.TextureLoader().load(`/textures/basement-art${matchMedia("(pointer: coarse)").matches ? "-small" : ""}.webp`);
+  const art = new T.TextureLoader().load(file(`/textures/basement-art${matchMedia("(pointer: coarse)").matches ? "-small" : ""}.webp`));
   Object.assign(art, { flipY: false, colorSpace: T.SRGBColorSpace, anisotropy: 4 });
   const ink = new T.MeshStandardMaterial({ map: art, roughness: 0.8, side: T.DoubleSide });
   const lit = new T.MeshBasicMaterial({ map: art, toneMapped: false });

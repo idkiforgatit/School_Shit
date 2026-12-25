@@ -4,6 +4,7 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { HALL, HOUSE, INNER, WORLD } from "./plan";
 import { disposeProps, loadAllProps } from "./props";
+import { file } from "./file";
 
 const SIDE = 512; // pixels of a layer in the files
 const LAYERS = [
@@ -95,7 +96,7 @@ export let scenery: Scenery;
 const phone = () => matchMedia("(pointer: coarse)").matches;
 
 async function picture(name: string) {
-  const reply = await fetch(`/textures/${name}.webp`);
+  const reply = await fetch(file(`/textures/${name}.webp`));
   if (!reply.ok) throw new Error(`${name}.webp: ${reply.status}`);
   return createImageBitmap(await reply.blob(), { premultiplyAlpha: "none" });
 }
@@ -135,7 +136,7 @@ export async function flat(name: string, colorSpace: string) {
 async function load() {
   const [color, shape, leaves, clouds, plant] = await Promise.all([
     layers("color"), layers(phone() ? "shape-small" : "shape"), flat("leaves", T.SRGBColorSpace), flat("clouds", T.NoColorSpace),
-    new GLTFLoader().loadAsync("/models/plant.glb"),
+    new GLTFLoader().loadAsync(file("/models/plant.glb")),
     loadAllProps(phone()),
   ]);
   scenery = { color, shape, leaves, clouds, plant: (plant.scene.getObjectByProperty("isMesh", true) as T.Mesh).geometry };

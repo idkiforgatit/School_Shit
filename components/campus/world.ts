@@ -7,6 +7,8 @@ import { ABOUT, type Emote, isEmote } from "./emotes";
 import { createFlight, type Flight } from "./flight";
 import { DOING, type Friends, type Moment } from "./friends";
 import type { Exam } from "./exam";
+import { ACT, type Match } from "./match";
+import type { Said } from "./meet";
 import type { Haunt } from "./haunt";
 import type { News as HuntNews } from "./hunt";
 import { createRink, type Rink } from "./rink";
@@ -25,7 +27,7 @@ import type { Question } from "./questions";
 import { sounds } from "./sounds";
 import { createStage, type View } from "./stage";
 import { loadSurfaces } from "./surface";
-import { BACK, examSpot, FOOT, HOCKEY, HOLES, HOUSE, STAIRS, WORLD } from "./plan";
+import { BACK, examSpot, FOOT, HOLES, HOUSE, SECOND, STAIRS, WORLD } from "./plan";
 import { createKitchen } from "./kitchen";
 import { createPokes } from "./pokes";
 import { createShared } from "./shared";
@@ -140,10 +142,14 @@ export async function loadWorld() {
     function meet() {
       if (!net) return;
       const { guests } = net;
+      const game = match && (flight?.duel ?? rink?.game);
+      if (match && !guests.some((g) => g.id === match!.foe)) game?.quit();
+      net.quick = Boolean(game && !game.over);
       for (let i = MICHAEL + 1; i < moments.length; i++) if (moments[i] && !guests.some((g) => MICHAEL + g.id === i)) moments[i] = undefined;
       for (const { id, look } of guests) {
         const i = MICHAEL + id;
-        const moment = net.see(id);
+        const seen = net.see(id);
+        const moment = seen && rink && id === match?.foe ? { ...seen, ...SECOND.hockey } : seen; // on your screen you are the one at this end
         if (!moment) continue;
         // Making somebody takes a while: when many come in at once they show up one after the other, and the picture goes on
         if (looks[i] !== look && now > made + 0.1) {
@@ -170,7 +176,7 @@ export async function loadWorld() {
         [DOING.busy, studying || using || lesson || under.crossing || under.ride || heap?.kids.has(0)], [DOING.away, under.ride || haunt?.inside],
       ] as const;
       const train = under.ride;
-      const race = train ? { race: train.race, far: train.rail.at, side: train.rail.side, fast: train.left ? 0 : train.rail.speed } : { race: 0 };
+      const race = train ? { race: train.race, more: [], far: train.rail.at, side: train.rail.side, fast: train.left ? 0 : train.rail.speed } : { race: match && game ? match.id : 0, more: match && game ? game.more : [] };
       Object.assign(net.mine, you.at, doing, race, { doing: flags.reduce((sum, [flag, on]) => sum + (on ? flag : 0), kitchen.carried) });
     }
 
@@ -193,6 +199,7 @@ export async function loadWorld() {
     let exam: Exam | undefined; // the Boss exam you fight
     let row: number[] = []; // the computer's friends who fight it with you
     let rink: Rink | undefined; // the air hockey you play
+    let match: Match | undefined; // when it is a friend you fly or play hockey against
     let heap: { show: ReturnType<typeof createPile>; at: number; kids: Set<number> } | undefined; // a קטלה: who is in it
     let racing = new Set<number>(); // who rides with you
     let voice = { talking: false, muted: false };
@@ -266,7 +273,13 @@ export async function loadWorld() {
       row = [];
       if (thing !== using) tell.use((using = thing)?.kind);
     }
+    /** You leave a game against a friend: they have to know. */
+    function leave() {
+      if (match && !(flight?.duel ?? rink?.game)?.over) match.say(ACT.quit);
+      match = undefined;
+    }
     function land() {
+      if (flight) leave();
       flight?.dispose();
       flight = sky = undefined;
       stage.yaw = 0; // behind you, where you took off
@@ -296,6 +309,7 @@ export async function loadWorld() {
       if (kids?.has(MICHAEL)) toPost();
     }
     function putAway() {
+      if (rink) leave();
       rink?.dispose();
       rink = undefined;
       if (where === "basement") walkers[RIVAL + 1]!.go(SEATS.basement[RIVAL]);
@@ -581,7 +595,8 @@ export async function loadWorld() {
       /** Takes you to a thing a friend waits at, and starts using it. `nth` is for more of a kind: the platform in the basement is the first. */
       join(kind: Kind, nth = 0): void {
         if (under.crossing) return void (after = () => this.join(kind, nth));
-        const thing = THINGS.filter((t) => t.kind === kind)[nth];
+        const first = THINGS.filter((t) => t.kind === kind)[nth];
+        const thing = kind === "planes" || kind === "hockey" ? { ...first, place: SECOND[kind] } : first; // the friend who called has the first place
         start(undefined);
         under.hop(you.at, kind === "boss" ? own(thing.place) : thing.place); // the whole room may come to the exam
         after = () => void (!under.apart(you.at, thing.place) && start(thing));
@@ -624,10 +639,11 @@ export async function loadWorld() {
       /** Stops using the board, the piano, the laptop, or whatever you play. */
       stop: () => start(undefined),
       /** Starts a paper plane fight while you are at the planes. `next` asks, `skill` from 0 to 1 is your rival's. */
-      fly(next: () => Question, skill: number, hear: (news: News) => void) {
+      fly(next: () => Question, skill: number, hear: (news: News) => void, against?: Match) {
         land();
+        match = against;
         building.tick(now, step, present().map((w) => w.at), true); // puts the roof on, for a look at what is in the way
-        flight = createFlight(stage, next, skill, hear);
+        flight = createFlight(stage, next, skill, hear, against);
       },
       /** The fight you are in. */
       get flight() {
@@ -694,10 +710,18 @@ export async function loadWorld() {
         return under.old(you.at);
       },
       /** Starts air hockey while you are at the table. */
-      hockey(next: () => Question, skill: number, hear: (news: HockeyNews) => void) {
-        rink?.dispose();
-        rink = createRink(stage, next, skill, hear);
-        walkers[RIVAL + 1]!.go({ x: HOCKEY.x, z: HOCKEY.z - HOCKEY.long / 2 - 0.4, turn: 0, pose: "Stand" }, true);
+      hockey(next: () => Question, skill: number, hear: (news: HockeyNews) => void, against?: Match) {
+        putAway();
+        match = against;
+        rink = createRink(stage, next, skill, hear, against);
+        if (!against) walkers[RIVAL + 1]!.go(SECOND.hockey, true);
+      },
+      /** What your friend said in the game you play, or you. */
+      hear({ of, by, at, n = [] }: Said) {
+        const game = flight?.duel ?? rink?.game;
+        if (!match || !game || of !== match.id || (by !== match.foe && by !== net?.you)) return;
+        if (n[0] !== ACT.quit) game.hear(by === match.foe ? 1 : 0, at, n);
+        else if (by === match.foe) game.quit();
       },
       /** The air hockey you play. */
       get rink() {

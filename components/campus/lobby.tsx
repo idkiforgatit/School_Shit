@@ -41,6 +41,8 @@ export function Lobby() {
   useOnPage(settings);
   const [playing, setPlaying] = useState<string | null>(null);
   const invite = useSyncExternalStore(listenForInvites, invited, () => null);
+  // The building loads while you pick a room. If that fails, going in tries again and says so
+  useEffect(() => void Promise.all([import("./campus"), import("./world").then((m) => m.loadWorld())]).catch(() => {}), []);
 
   function enter(id: string) {
     history.replaceState(history.state, "", "#voice=" + id);

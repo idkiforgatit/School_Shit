@@ -1,6 +1,7 @@
 // The air hockey table you see: puck, mallets and your hand. The rules are in hockey.ts.
 import * as T from "three";
 import { createHockey, type News } from "./hockey";
+import type { Match } from "./match";
 import { HOCKEY } from "./plan";
 import { dye, prop } from "./props";
 import type { Question } from "./questions";
@@ -10,8 +11,8 @@ import { strike } from "./piano-sound";
 
 export type Rink = ReturnType<typeof createRink>;
 
-export function createRink(stage: Stage, next: () => Question, skill: number, tell: (news: News) => void) {
-  const game = createHockey(next, skill);
+export function createRink(stage: Stage, next: () => Question, skill: number, tell: (news: News) => void, match?: Match) {
+  const game = createHockey(next, skill, match);
   const table = new T.Group();
   table.position.set(HOCKEY.x, HOCKEY.y, HOCKEY.z);
   const puck = prop(table, "basement/puck", [0, 0, 0]);
@@ -32,8 +33,8 @@ export function createRink(stage: Stage, next: () => Question, skill: number, te
     for (const news of all) {
       if (news.kind === "hit") sounds.clack(0.4 + news.hard);
       if (news.kind === "goal") sounds.whoosh();
-      if (news.kind === "right") for (const [i, note] of [7, 11, 14].entries()) setTimeout(() => strike(note)(), i * 70);
-      if (news.kind === "wrong") sounds.wrong();
+      if (news.kind === "right" || (news.kind === "settled" && news.who === 0 && !news.hint)) for (const [i, note] of [7, 11, 14].entries()) setTimeout(() => strike(note)(), i * 70);
+      if (news.kind === "wrong" || ((news.kind === "settled" || news.kind === "missed") && news.who === 0 && news.hint)) sounds.wrong();
       tell(news);
     }
   };
@@ -54,7 +55,7 @@ export function createRink(stage: Stage, next: () => Question, skill: number, te
         hand.z = me.z - ahead * 0.16;
       }
       react(game.tick(delta, hand));
-      puck.position.set(game.puck.x, 0, game.puck.z);
+      puck.position.set(game.seen.x, 0, game.seen.z);
       puck.visible = !game.asking && !game.over;
       for (const [i, { x, z }] of game.mallets.entries()) mallets[i].position.set(x, 0, z);
     },

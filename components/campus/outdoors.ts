@@ -135,7 +135,6 @@ export function createSky(stage: Stage, paints: Paints) {
   light.shadow.radius = 2.2;
   Object.assign(light.shadow.camera, { left: -REACH / 2, right: REACH / 2, top: REACH / 2, bottom: -REACH / 2, near: 1, far: 90 });
   light.shadow.normalBias = 0.03;
-  light.shadow.autoUpdate = !stage.light; // phones draw it every other frame, see tick()
   // What stands still casts its shadow into this one, which is only drawn when the sun has moved. It has no light of its own: see light.ts
   const wide = new T.DirectionalLight("#ffffff", 0);
   wide.castShadow = true;
@@ -236,7 +235,8 @@ export function createSky(stage: Stage, paints: Paints) {
     },
     /** Call once the camera has moved. */
     tick(seconds: number, you: Spot2) {
-      if (stage.light && (odd = !odd)) light.shadow.needsUpdate = true;
+      light.shadow.autoUpdate = !stage.weak; // phones and slow computers draw it every other frame
+      if (stage.weak && (odd = !odd)) light.shadow.needsUpdate = true;
       if (moved) castWide();
       moved = false;
       room.userData.onlySeen(camera);
