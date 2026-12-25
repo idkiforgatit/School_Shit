@@ -13,9 +13,11 @@ T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replac
         directionalLightShadow = directionalLightShadows[ 1 ];
         directLight.color *= receiveShadow ? getShadow( directionalShadowMap[ 1 ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
       #endif
-      $2
+      if (directLight.color != vec3(0.0)) $2
     #endif`,
 );
+// A lamp that is off, or too far away to reach this spot, costs nothing: that was a third of the work
+T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace(/(pointLight = pointLights[^]*?)(RE_Direct\([^;]*;)/, "$1if (directLight.visible) $2");
 
 const FULL = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const [WIDE, DEEP] = [WORLD.x1 - WORLD.x0, WORLD.z1 - WORLD.z0];

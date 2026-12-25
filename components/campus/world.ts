@@ -172,7 +172,7 @@ export async function loadWorld() {
         person.talk(Boolean(moment.doing & DOING.talking));
       }
       const flags = [
-        [DOING.hand, hands[0] || using?.kind === "board" || play.reaching], [DOING.wave, now - waveAt < WAVE_SECONDS], [DOING.talking, voice.talking], [DOING.muted, voice.muted],
+        [DOING.hand, hands[0] || using?.kind === "board" || play.reaching], [DOING.wave, now - waveAt < WAVE_SECONDS], [DOING.talking, voice.talking], [DOING.muted, voice.muted], [DOING.voice, voice.on],
         [DOING.busy, studying || using || lesson || under.crossing || under.ride || heap?.kids.has(0)], [DOING.away, under.ride || haunt?.inside],
       ] as const;
       const train = under.ride;
@@ -202,7 +202,7 @@ export async function loadWorld() {
     let match: Match | undefined; // when it is a friend you fly or play hockey against
     let heap: { show: ReturnType<typeof createPile>; at: number; kids: Set<number> } | undefined; // a קטלה: who is in it
     let racing = new Set<number>(); // who rides with you
-    let voice = { talking: false, muted: false };
+    let voice = { on: false, talking: false, muted: false };
     let mood: TeacherMood = "quiet";
     let hands: boolean[] = [];
     let now = 0;

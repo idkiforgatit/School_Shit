@@ -1,19 +1,23 @@
 // An open line (WebSocket) to everybody in a room: they hear news the moment it happens, instead of when they next ask.
 // Next.js has no route for that, but leaves such a request to us. ./route.ts stays for networks that don't let a line through.
 import { subscribe } from "node:diagnostics_channel";
-import type { IncomingMessage, Server } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { constants, setPriority } from "node:os";
 import type { Duplex } from "node:stream";
 // ponytail: the ws that Next.js brings along. Install ws itself if an update of Next.js takes this away; until then everybody would just ask again
 // @ts-expect-error it has no types there
 import ws from "next/dist/compiled/ws";
 import { ROOM } from "@/components/campus/meet";
+import { gently } from "./gently";
 import { rooms } from "./rooms";
 
 const LONGEST = 40_000; // bytes
 const MOST = 150; // messages a second from one line
+const PACKET = 243; // bytes of voice, see public/sound/voice.js
+const LATE = 6_000; // bytes: who has that much waiting misses some of the voices, or they would hear them later and later
 const BEHIND = 100_000; // bytes: whoever has that much waiting gets no more until it is through
 
-type Socket = { readonly bufferedAmount: number; send: (text: string) => void; close: () => void; terminate: () => void; on: (event: "message" | "close" | "error", then: (data: unknown) => void) => void };
+type Socket = { readonly bufferedAmount: number; send: (data: string | Uint8Array) => void; close: () => void; terminate: () => void; on: (event: "message" | "close" | "error", then: (data: Uint8Array, binary: boolean) => void) => void };
 type Line = { socket: Socket; seen: number; version: number; /** When they last heard of whom. */ known: Map<number, number> };
 const lines = new Map<string, Map<string, Line>>(); // by room and by key
 const waiting = new Map<string, NodeJS.Timeout>();
@@ -34,7 +38,20 @@ function push(id: string, said = true) {
     }
   };
   if (said || here.size < 7) send();
-  else if (!waiting.has(id)) waiting.set(id, setTimeout(send, here.size * 2));
+  else if (!waiting.has(id)) waiting.set(id, setTimeout(send, here.size));
+}
+
+/** Passes a voice on to who may hear it. */
+function speak(id: string, key: string, packet: Uint8Array) {
+  const { from, keys } = rooms.ears(id, key);
+  if (!keys.length || packet.length !== PACKET) return;
+  const out = new Uint8Array(PACKET + 1);
+  out[0] = from;
+  out.set(packet, 1);
+  for (const to of keys) {
+    const socket = lines.get(id)?.get(to)?.socket;
+    if (socket && socket.bufferedAmount < LATE) socket.send(out);
+  }
 }
 
 function open(id: string, socket: Socket) {
@@ -55,8 +72,10 @@ function open(id: string, socket: Socket) {
     clearInterval(check);
     forget(); // they are still in the room: they come back, or ask, or are gone after a while
   });
-  socket.on("message", (data) => {
+  socket.on("message", (data, binary) => {
     if (++count > MOST) return;
+    if (!data.length) return; // only keeps their Wi-Fi awake
+    if (binary) return void (key && speak(id, key, data));
     let from;
     try {
       from = JSON.parse(String(data));
@@ -99,10 +118,15 @@ export function answer(server: Server) {
 
 export function goLive() {
   rooms.changed = push;
+  // It needs very little, but at once: with something else busy on this computer friends would wait half a second for each other
+  try {
+    if (process.env.NODE_ENV === "production") setPriority(constants.priority.PRIORITY_ABOVE_NORMAL);
+  } catch {} // not allowed here
   // Next.js doesn't hand out its server, but Node tells which one gets a request: the page itself always comes first
   const known = new WeakSet<Server>();
   subscribe("http.server.request.start", (message) => {
-    const { server } = message as { server: Server };
+    const { server, request, response } = message as { server: Server; request: IncomingMessage; response: ServerResponse };
+    if ([...lines.values()].some((here) => here.size > 1)) gently(request, response);
     if (known.has(server)) return;
     known.add(server);
     answer(server);

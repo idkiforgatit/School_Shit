@@ -38,12 +38,13 @@ function weakness(): number | undefined {
 
 export function createStage(host: HTMLElement) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.hasAttribute("data-calm"); // see settings.tsx
+  const phone = matchMedia("(pointer: coarse)").matches;
+  const weak = weakness();
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new T.WebGLRenderer({ canvas, antialias: phone || weak === undefined }); // a phone has that almost for free
   host.prepend(canvas);
   const full = Math.min(devicePixelRatio, 2);
-  const weak = weakness();
   let sharp = full * Math.min(1, (weak ?? 1) * 1.15); // a bit more than last time: it finds its way down again
   renderer.setPixelRatio(sharp);
   renderer.shadowMap.enabled = true;
@@ -54,7 +55,31 @@ export function createStage(host: HTMLElement) {
 
   const camera = new T.PerspectiveCamera(42, 1, NEAR, 400);
   /** A phone or something like it: fewer blades of grass, no effects. */
-  const light = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 600 || weak !== undefined;
+  const light = phone || Math.min(innerWidth, innerHeight) < 600 || weak !== undefined;
+  // A slow computer finds out first what is in front, or it would paint walls and cupboards that nobody sees. Phones have their own way for that
+  const early = !phone && weak !== undefined ? new T.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }) : undefined;
+  function draw() {
+    if (early) {
+      const rest: T.Object3D[] = []; // what you can see through, or moves in its shader
+      room.traverseVisible((node) => {
+        const { material } = node as Partial<T.Mesh>;
+        if (!(material && node.layers.isEnabled(0))) return;
+        if (material instanceof T.Material && material.userData.surfaced && !material.alphaTest && !material.transparent && material.side === T.FrontSide) return;
+        node.layers.disable(0);
+        rest.push(node);
+      });
+      const { background } = room;
+      Object.assign(room, { background: null, overrideMaterial: early });
+      renderer.shadowMap.autoUpdate = false;
+      renderer.render(room, camera);
+      renderer.shadowMap.autoUpdate = true;
+      Object.assign(room, { background, overrideMaterial: null });
+      for (const node of rest) node.layers.enable(0);
+    }
+    renderer.autoClearDepth = !early;
+    renderer.render(room, camera);
+    renderer.autoClearDepth = true;
+  }
   let occlusion = light ? undefined : createOcclusion(renderer, camera);
   let slow = 0; // seconds that the frame rate has been low for
   let usual = 0.016; // seconds between two frames, on average
@@ -250,6 +275,7 @@ export function createStage(host: HTMLElement) {
       unsettle?.();
       occlusion?.dispose();
       pmrem.dispose();
+      early?.dispose();
       renderer.dispose();
       canvas.remove();
     },
@@ -295,7 +321,7 @@ export function createStage(host: HTMLElement) {
       });
       renderer.setRenderTarget(null);
     } else if (occlusion) occlusion.render(room);
-    else renderer.render(room, camera);
+    else draw();
   });
   return stage;
 }

@@ -588,3 +588,8 @@ html[data-calm] .ink {
     box-shadow: var(--shadow-xl);
   }
 }
+
+/* On a phone lying on its side a card reaches the big button: one thing to press at a time */
+@media (pointer: coarse) and (orientation: landscape) {
+  main:has(section.card-in) .big-button { visibility: hidden; }
+}

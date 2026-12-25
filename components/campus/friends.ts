@@ -2,7 +2,7 @@
 // over an open line, or by asking again and again where a network doesn't let that through.
 import { EMOTES } from "./emotes";
 import type { Pose } from "./kit";
-import type { Guest, Profile, Reply, Said, Word } from "./meet";
+import { type Guest, IN_VOICE, type Profile, type Reply, type Said, type Word } from "./meet";
 import type { Look } from "./people";
 
 export type Friend = Guest<Look>;
@@ -13,7 +13,7 @@ export type Line = "joining" | "on" | "full" | "off";
 /** Sent by their number, so new ones go at the end. */
 const POSES: Pose[] = ["Stand", "Sofa", "Beanbag", "Desk", "Walk", "Run", "Jump", "Dive", "Pile", "PileBack", "Under", "Cheer", "Cart", "Point", ...EMOTES];
 /** Bits of what somebody is up to. `away` is not to be seen, on a ride for example. */
-export const DOING = { hand: 1, wave: 2, talking: 4, muted: 8, busy: 16, away: 32 } as const;
+export const DOING = { hand: 1, wave: 2, talking: 4, muted: 8, busy: 16, away: 32, voice: IN_VOICE } as const;
 /** Above those is what they have in their hand, a number below 64 (see kitchen.ts), and how many bites are gone, below 8. */
 export const carry = (what: number, bites: number) => what * 64 + bites * 4096;
 export const carried = (doing: number) => ({ what: (doing >> 6) & 63, bites: (doing >> 12) & 7 });
@@ -30,18 +30,27 @@ function unpack(s: number[]): Moment {
 const QUICK = 90; // ms between two rounds with friends here
 const SLOW = 1200; // and alone
 const DUO = 45; // and in a game for two
-const LINE = { slow: 1200, quick: 50, duo: 30, dead: 4000 }; // the same over an open line, and when it must be broken
+const LINE = { slow: 1200, still: 500, quick: 33, duo: 20, sudden: 16, awake: 45, dead: 4000 }; // the same over an open line, while you stand still, for what nobody could guess, to keep Wi-Fi from dozing, and when it must be broken
+const linePace = (people: number) => Math.max(LINE.quick, people * 4);
 /** The more people there are, the less often each of them asks: all together they never make more than a hundred rounds a second. */
 export const pace = (people: number) => (people < 2 ? SLOW : Math.max(QUICK, people * 10));
 /** The last few moments of somebody, and how far in the past you see them, so that they move smoothly: now, and where that is going. In ms. */
-type Heard = { line: { at: number; moment: Moment }[]; behind: number; wanted: number; looked: number };
+type Heard = { line: { at: number; moment: Moment }[]; behind: number; wanted: number; looked: number; /** How far they must have got since: x, z and turn. */ lead: [number, number, number]; /** Where you saw them last. */ shown?: { x: number; z: number } };
+const ON_FOOT: Pose[] = ["Stand", "Walk", "Run", "Jump"]; // where they will be is easy to guess
+const GUESS = 250; // ms, no further ahead than that
+function between(a: Heard["line"][0], b: Heard["line"][0], at: number): Moment {
+  const k = (at - a.at) / (b.at - a.at);
+  const mix = (key: "x" | "z" | "y" | "sway" | "speed") => a.moment[key] + (b.moment[key] - a.moment[key]) * k;
+  return { ...(k < 0.5 ? a : b).moment, x: mix("x"), z: mix("z"), y: mix("y"), sway: mix("sway"), speed: mix("speed"), turn: a.moment.turn + angle(a.moment.turn, b.moment.turn) * k };
+}
+const angle = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 export function createFriends(room: string, profile: Profile<Look>, tell: { guests: (guests: Friend[]) => void; said: (said: Said) => void; line: (line: Line) => void }) {
   const key = crypto.randomUUID();
   const from = `/api/friends?room=${encodeURIComponent(room)}`;
   const heard = new Map<number, Heard>();
   let guests: Friend[] = [];
-  let [you, seen, version, line]: [number, number, number, Line] = [0, 0, 0, "joining"];
+  let [you, group, seen, version, line]: [number, number, number, number, Line] = [0, 0, 0, 0, "joining"];
   let news: Profile<Look> | undefined = profile; // what the others don't know yet
   let words: Word[] = [];
   let ahead: number | undefined; // the server's clock minus ours
@@ -78,6 +87,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       news = profile;
       if (was) void round();
     };
+    next.binaryType = "arraybuffer";
     next.onclose = drop;
     next.onopen = () => {
       if (over) return next.close();
@@ -87,6 +97,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     };
     next.onmessage = ({ data }) => {
       if (over) return;
+      if (data instanceof ArrayBuffer) return friends.onVoice?.(data);
       const got: Partial<Reply<Look>> & { pong?: number; again?: boolean } = JSON.parse(data);
       if (got.pong !== undefined) {
         tries = 0;
@@ -105,6 +116,8 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
   }
 
   let again = () => {};
+  let [told, toldAt, sentAt, stirred] = ["", 0, 0, 0]; // where you were the last time, when that was and when you sent anything, and when a friend last moved
+  let toldMoment = unpack([]);
   function send(drop: () => void) {
     clearTimeout(timer);
     if (over || !socket) return;
@@ -112,7 +125,15 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     const at = performance.now();
     if (unanswered && at - unanswered > LINE.dead) return drop(); // another network, or none: it can take minutes to say so by itself
     // On a slow line only the newest place counts: it waits until the last ones are through
-    if (socket.bufferedAmount < 1000 || words.length || news) {
+    const state = String(pack(friends.mine));
+    const same = state === told && at - toldAt < LINE.still;
+    const people = guests.length + 1;
+    const every = friends.quick ? LINE.duo : people < 2 ? LINE.slow : linePace(people);
+    const { mine } = friends;
+    // Your friends see you go on the way you went: a start, a stop and a turn can't wait
+    const sudden = people > 1 && (mine.pose !== toldMoment.pose || Math.abs(mine.speed - toldMoment.speed) > 0.4 || Math.abs(angle(mine.turn, toldMoment.turn)) > 0.3);
+    if (words.length || news || (!same && socket.bufferedAmount < 1000 && at - toldAt >= (sudden ? LINE.sudden : every - 2))) {
+      [told, toldAt, sentAt, toldMoment] = [state, at, at, { ...mine }];
       const [saying, telling] = [words.splice(0, 4), news];
       unheard.push(...saying);
       news = undefined;
@@ -122,9 +143,11 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
         unanswered ??= at;
       }
       socket.send(JSON.stringify({ ...hello(saying, telling), ping: asks ? at : undefined }));
+    } else if (at - sentAt > LINE.awake && at - stirred < 2000) {
+      sentAt = at;
+      socket.send("");
     }
-    const people = guests.length + 1;
-    timer = setTimeout(again, words.length ? 0 : friends.quick ? LINE.duo : people < 2 ? LINE.slow : Math.max(LINE.quick, people * 5));
+    timer = setTimeout(again, words.length ? 0 : people < 2 ? every : Math.max(1, Math.min(8, toldAt + every - at)));
   }
 
   async function round() {
@@ -184,22 +207,29 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     const got = performance.now();
     you = reply.you;
     version = reply.version;
+    const moved = group !== reply.group;
+    group = reply.group;
     if (reply.guests) {
       const [here, news] = [new Set(reply.states.map(([id]) => id)), new Set(reply.guests.map((g) => g.id))];
       guests = [...guests.filter((g) => here.has(g.id) && !news.has(g.id)), ...reply.guests].sort((a, b) => a.id - b.id);
       for (const id of heard.keys()) if (!here.has(id)) heard.delete(id);
       tell.guests(guests);
-    }
+    } else if (moved) tell.guests(guests);
     for (const [id, ago, state] of reply.states) {
       const at = reply.now - ago;
-      const friend = heard.get(id) ?? { line: [], behind: 0, wanted: 0, looked: got };
+      const friend = heard.get(id) ?? { line: [], behind: 0, wanted: 0, looked: got, lead: [0, 0, 0] };
       heard.set(id, friend);
       const last = friend.line.at(-1);
       if (last && last.at >= at) continue;
-      friend.line.push({ at, moment: unpack(state) });
+      const [every, moment] = [linePace(guests.length + 1), unpack(state)];
+      if (moment.speed) stirred = got;
+      // They stood still, which nobody tells again and again, and have just started to move
+      const rested = socket && last && at - last.at > 2.5 * every && !last.moment.speed;
+      if (rested) friend.line.push({ at: at - every, moment: { ...last.moment, ...(Math.hypot(moment.x - last.moment.x, moment.z - last.moment.z) > 1 && { x: moment.x, z: moment.z }) } });
+      friend.line.push({ at, moment });
       if (friend.line.length > 12) friend.line.shift();
       // Late enough that the next one is nearly always there already
-      const wanted = Math.max(60, Math.min(700, now() - at + Math.min(400, last ? at - last.at : pace(guests.length + 1)) + (socket ? 15 : 40)));
+      const wanted = Math.max(40, Math.min(700, now() - at + Math.min(400, rested ? every : last ? at - last.at : pace(guests.length + 1)) + (socket ? 8 : 40)));
       friend.wanted += (wanted - friend.wanted) * (wanted > friend.wanted ? 1 : 0.07);
       friend.behind ||= wanted;
     }
@@ -218,6 +248,34 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     for (const word of saying) tell.said({ ...word, seq: ++count, by: you, at: now() });
   }
 
+  /** Moves what we know of somebody, which is a bit old, on to where they must be by now. When they do something else, it eases over to that. */
+  function guess(friend: Heard, seen: Moment, since: number): Moment {
+    const [before, last] = friend.line.slice(-2);
+    const { moment } = last ?? before;
+    let to = [0, 0, 0];
+    const onFoot = ON_FOOT.includes(moment.pose) && ON_FOOT.includes(seen.pose) && !moment.race;
+    if (onFoot && last) {
+      const [took, on] = [last.at - before.at, Math.max(0, Math.min(GUESS, now() - last.at))];
+      // The way they really went, as somebody can walk against a wall, but never faster than they walk: news that comes in a heap has odd times
+      const went = [moment.x - before.moment.x, moment.z - before.moment.z];
+      const k = Math.min(on / took, (moment.speed * on) / 1000 / Math.max(0.001, Math.hypot(went[0], went[1])));
+      const way = before.moment.speed && took < 200 ? [went[0] * k, went[1] * k] : [Math.sin(moment.turn) * moment.speed * (on / 1000), Math.cos(moment.turn) * moment.speed * (on / 1000)];
+      to = [moment.x + way[0] - seen.x, moment.z + way[1] - seen.z, angle(seen.turn, moment.turn)];
+      if (Math.hypot(to[0], to[1]) > 5) to = friend.lead = [0, 0, 0]; // went somewhere else at once
+    }
+    const ease = 1 - Math.exp(-since / 45);
+    friend.lead = friend.lead.map((v, i) => v + (to[i] - v) * ease) as Heard["lead"];
+    const [x, z, turn] = friend.lead;
+    if (!onFoot && Math.abs(x) + Math.abs(z) + Math.abs(turn) < 0.01) return seen;
+    const next = { ...seen, ...(onFoot && { pose: moment.pose, speed: moment.speed, doing: moment.doing }), x: seen.x + x, z: seen.z + z, turn: seen.turn + turn };
+    // A guess that went too far waits for them: nobody slides backwards while they walk
+    const [ex, ez] = [Math.sin(moment.turn), Math.cos(moment.turn)];
+    const back = onFoot && moment.speed && friend.shown ? (next.x - friend.shown.x) * ex + (next.z - friend.shown.z) * ez : 0;
+    if (back < 0 && back > -2) [next.x, next.z] = [next.x - back * ex, next.z - back * ez];
+    friend.shown = next;
+    return next;
+  }
+
   const friends = {
     /** Where you are. Keep it up to date. */
     mine: unpack([]),
@@ -225,6 +283,20 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     quick: false,
     get you() {
       return you;
+    },
+    /** The group you talk in, 0 is none. */
+    get group() {
+      return group;
+    },
+    /** Whether the line is open. Voices need it. */
+    get live() {
+      return Boolean(socket);
+    },
+    /** Hears voices: who it is, in the first byte, and then the packet. */
+    onVoice: undefined as ((data: ArrayBuffer) => void) | undefined,
+    /** Sends a packet of your voice, unless the line can't keep up. */
+    speak(packet: Uint8Array<ArrayBuffer>) {
+      if (socket && guests.length && socket.bufferedAmount < 3000) socket.send(packet);
     },
     get guests() {
       return guests;
@@ -256,11 +328,8 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       const at = now() - friend.behind;
       const i = line.findLastIndex((s) => s.at <= at);
       const [a, b] = [line[Math.max(0, i)], line[i + 1]];
-      if (i < 0 || !b || Math.hypot(b.moment.x - a.moment.x, b.moment.z - a.moment.z) > 5) return a.moment;
-      const k = (at - a.at) / (b.at - a.at);
-      const mix = (key: "x" | "z" | "y" | "sway" | "speed") => a.moment[key] + (b.moment[key] - a.moment[key]) * k;
-      const round = Math.atan2(Math.sin(b.moment.turn - a.moment.turn), Math.cos(b.moment.turn - a.moment.turn));
-      return { ...(k < 0.5 ? a : b).moment, x: mix("x"), z: mix("z"), y: mix("y"), sway: mix("sway"), speed: mix("speed"), turn: a.moment.turn + round * k };
+      const far = b && Math.hypot(b.moment.x - a.moment.x, b.moment.z - a.moment.z) > 5;
+      return guess(friend, i < 0 || !b || far ? a.moment : between(a, b, at), since);
     },
     /** The last that was heard of a friend, and how long ago in seconds: to guess where they are now. */
     last(id: number) {

@@ -49,7 +49,7 @@ export function Lobby() {
     setPlaying(id);
   }
 
-  if (playing && playing === invite) return <Campus key={playing} invite={playing} onExit={() => setPlaying(null)} />;
+  if (playing && playing === invite) return <Campus key={playing} onExit={() => setPlaying(null)} />;
   return (
     <DirectionProvider locale={settings.lang}>
       <RoomPicker invite={invite} onEnter={enter} />
@@ -59,7 +59,7 @@ export function Lobby() {
 
 /** One tap and you are in. The room you were sent to, or else the first one, stands out. */
 function RoomPicker({ invite, onEnter }: { invite: string | null; onEnter: (id: string) => void }) {
-  const [counts, setCounts] = useState<{ here: Record<string, number>; voice: Record<string, number> | null }>();
+  const [counts, setCounts] = useState<{ here: Record<string, number>; voice: Record<string, number> }>();
   const privateId = invite && !rooms.some(({ id }) => id === invite) ? invite : null;
   const first = invite ?? rooms[0].id;
 
@@ -85,7 +85,7 @@ function RoomPicker({ invite, onEnter }: { invite: string | null; onEnter: (id: 
   }, []);
 
   const choices = rooms.map<{ id?: string; name: string; detail: string }>(({ id }, i) => {
-    const [here, voice] = [counts?.here[id], counts?.voice?.[id]];
+    const [here, voice] = [counts?.here[id], counts?.voice[id]];
     return { id, name: t(NAMES[i]), detail: here ? `${t`${here} here`}${voice ? `, ${t`${voice} in voice`}` : ""}` : "" };
   });
   choices.push({ id: privateId ?? undefined, name: t("Private room"), detail: privateId ? t("You're invited") : t("Only with your link") });

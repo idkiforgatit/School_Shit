@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-// @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { cleanName, createRooms, FULL, type Reply } from "./meet.ts";
+// @ts-expect-error newer than its types here
+import { registerHooks } from "node:module";
+import type { Reply } from "./meet";
+registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w-]+$/.test(name) ? `${name}.ts` : name, context) }); // the app leaves out the ".ts" that Node needs
+const { cleanName, createRooms, FULL } = await import("./meet.ts" as string);
 
 const rooms = () => createRooms((v: unknown) => (v === "red" ? "red" : "blue"));
 const profile = (name: string) => ({ name, look: "red", shy: false });
@@ -14,11 +17,11 @@ test("friends in one room see each other, and nobody else does", () => {
   assert.deepEqual([first.guests, first.states], [[], []]);
   all.hello(randomUUID(), hello(c, { profile: profile("Else") }), 1000);
   const second = all.hello(room, hello(b, { profile: { ...profile(" Leo\n\u202e"), look: "<script>" } }), 1100) as Reply<string>;
-  assert.deepEqual(second.guests, [{ id: first.you, name: "Maya", look: "red", shy: false }]);
+  assert.deepEqual(second.guests, [{ id: first.you, name: "Maya", look: "red", shy: false, group: 0 }]);
   assert.deepEqual(second.states, [[first.you, 100, [1, 2]]], "100 ms ago");
   assert.ok(!JSON.stringify(second).includes(a), "keys stay secret");
   const again = all.hello(room, hello(a, { version: first.version }), 1200) as Reply<string>;
-  assert.deepEqual(again.guests?.[0], { id: second.you, name: "Leo", look: "blue", shy: false });
+  assert.deepEqual(again.guests?.[0], { id: second.you, name: "Leo", look: "blue", shy: false, group: 0 });
   assert.equal((all.hello(room, hello(a, { version: again.version }), 1300) as Reply<string>).guests, undefined, "only when it changed");
 });
 
@@ -36,7 +39,7 @@ test("24 fit, and you only hear who is new, who changed and who left", () => {
   assert.equal(me(full.version, full.seq, 1130).guests, undefined, "saying the same again is no news");
   all.hello(room, hello(keys[5], { profile: { ...profile("P5"), look: "blue" } }), 1140);
   const changed = me(full.version, full.seq, 1150);
-  assert.deepEqual(changed.guests, [{ id: ids[5], name: "P5", look: "blue", shy: false }]);
+  assert.deepEqual(changed.guests, [{ id: ids[5], name: "P5", look: "blue", shy: false, group: 0 }]);
   all.leave(room, keys[7]);
   const left = me(changed.version, changed.seq, 1160);
   assert.deepEqual([left.guests, left.states.length, left.said.map((s) => [s.kind, s.by])], [[], 22, [["gone", ids[7]]]]);
@@ -90,4 +93,11 @@ test("who is gone leaves, a full room is full, and nonsense is refused", () => {
   all.hello(randomUUID(), hello(randomUUID(), { profile: profile("X") }), 90_000);
   assert.equal(all.size, 1, "empty rooms go");
   assert.equal(cleanName("  \u200b\n "), "");
+});
+
+test("the link of a room opens it, and anything else doesn't", async () => {
+  const { inviteFromHash, rooms: open } = await import("./rooms.ts" as string);
+  assert.equal(inviteFromHash(`#voice=${open[0].id}`), open[0].id);
+  assert.equal(inviteFromHash("#voice=../../secret"), null);
+  assert.equal(inviteFromHash(""), null);
 });

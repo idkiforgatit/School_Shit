@@ -43,7 +43,7 @@ const no = (status: number) => new Response(null, { status });
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const hasKey = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
-/** Whoever has the link is in the room, as with voice: see ../voice/route.ts. */
+/** Whoever has the link is in the room, also in its voice chat. */
 function roomOf(request: Request) {
   const site = request.headers.get("sec-fetch-site");
   const id = request.headers.get("x-study-room") ?? "";

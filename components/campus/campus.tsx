@@ -22,7 +22,9 @@ import { useClasses, useClassRoom } from "./use-classes";
 import { useFriends, useMe } from "./use-friends";
 import { useFaces, useRoom } from "./use-room";
 import { StopUsing, UsePanel } from "./use-panels";
+import type { Friends } from "./friends";
 import { useVoice } from "./use-voice";
+import { Ringing, VoiceSheet } from "./voice-sheet";
 import type { Kind } from "./things";
 import type { Area, Ask } from "./world";
 import { AskCard } from "./ask";
@@ -32,16 +34,17 @@ const NAMES = 7; // over people's heads at once
 const loadBuilding = () => import("./world").then((m) => m.loadWorld());
 
 /** The whole app: the building fills the screen, and everything else floats over it. */
-export function Campus({ invite, onExit }: { /** The room in the address: see lobby.tsx. */ invite: string; onExit: () => void }) {
+export function Campus({ onExit }: { onExit: () => void }) {
   const settings = useSettings();
   const host = useRef<HTMLDivElement>(null);
   const tags = useRef<(HTMLElement | null)[]>([]);
   const { room: world, status } = useRoom(host, loadBuilding);
   const [me, change] = useMe();
   const [area, setArea] = useState<Area>("yard");
-  const voice = useVoice(status === "ready" ? area : null, invite);
+  const net = useRef<Friends>(null);
+  const voice = useVoice(net, world);
   const inside = status === "ready" && Boolean(me.name);
-  const here = useFriends(world, inside, me, { talking: voice.talking, muted: voice.status === "connected" && voice.muted });
+  const here = useFriends(world, inside, me, voice, net);
   const [inLesson, setInLesson] = useState(false);
   const [using, setUsing] = useState<Kind>();
   const [progress, send] = useReducer(lesson, START); // kept here, so standing up doesn't lose it
@@ -68,6 +71,14 @@ export function Campus({ invite, onExit }: { /** The room in the address: see lo
   };
   const picked = useCallback(() => setPicking(false), []);
   const [open, setOpen] = useState<"menu" | "settings">();
+  const [talking, setTalking] = useState(false); // choosing who to talk with
+  const talk = () => {
+    setOpen(undefined);
+    setPicking(false);
+    setMoving(false);
+    setTalking(true);
+  };
+  if (talking && voice.status === "left") setTalking(false);
   const close = useCallback(() => setOpen(undefined), []);
   const [ask, setAsk] = useState<Ask>(); // something in the room asks you
   const free = inside && !learning && !using && !heaped && !inLesson;
@@ -90,6 +101,23 @@ export function Campus({ invite, onExit }: { /** The room in the address: see lo
 
   // Who doesn't fit in the room doesn't listen in either
   const full = here.line === "full";
+  // The screen of a phone stays on while you talk or watch. A browser lets go of it when you look at something else
+  useEffect(() => {
+    let lock: WakeLockSentinel | undefined;
+    const keep = async () => {
+      if (document.hidden || (lock && !lock.released)) return;
+      lock = await navigator.wakeLock?.request("screen").catch(() => undefined); // not with an almost empty battery
+      if (gone) void lock?.release();
+    };
+    let gone = false;
+    void keep();
+    document.addEventListener("visibilitychange", keep);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", keep);
+      void lock?.release();
+    };
+  }, []);
   const hush = useEffectEvent(() => voice.leave());
   useEffect(() => {
     if (full) hush();
@@ -178,7 +206,7 @@ export function Campus({ invite, onExit }: { /** The room in the address: see lo
           ) : sheet === "classes" ? (
             <ClassSheet world={world} onDone={() => setArrived(true)} />
           ) : sheet === "menu" ? (
-            <Menu world={world} area={area} together={together} voice={voice} onSettings={() => setOpen("settings")} onRooms={onExit} onDone={close} />
+            <Menu world={world} area={area} together={together} voice={voice} onVoice={talk} onSettings={() => setOpen("settings")} onRooms={onExit} onDone={close} />
           ) : sheet ? (
             <SettingsSheet world={world} onDone={close} />
           ) : (
@@ -210,8 +238,7 @@ export function Campus({ invite, onExit }: { /** The room in the address: see lo
                 <MenuButton real={here.real} onOpen={() => setOpen("menu")} />
                 <div className="flex flex-col items-end gap-1">
                   <StudyButton onOpen={() => setLearning({})} />
-                  {/* Once it works it is in the menu */}
-                  {voice.status === "connected" && !voice.blocked && !voice.notice ? null : <VoiceBar voice={voice} />}
+                  <VoiceBar voice={voice} party={here.party} onOpen={talk} />
                 </div>
               </>
             ) : null}
@@ -225,12 +252,14 @@ export function Campus({ invite, onExit }: { /** The room in the address: see lo
             <MovePicker world={world} look={me.look} onWave={wave} onKatla={piling ? undefined : call} onDone={moved} />
           ) : ask ? (
             <AskCard ask={ask} onDone={() => setAsk(undefined)} />
+          ) : talking ? (
+            <VoiceSheet voice={voice} together={together} onDone={() => setTalking(false)} />
           ) : picking ? (
             <Picker together={together} world={world} onDone={picked} />
           ) : (
             <>
               <PileCall together={together} world={world} me={me.look} />
-              {piling ? null : <Invited together={together} world={world} />}
+              {piling ? null : here.rung ? <Ringing voice={voice} together={together} /> : <Invited together={together} world={world} />}
             </>
           )}
         </>

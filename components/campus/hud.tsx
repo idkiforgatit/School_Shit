@@ -60,11 +60,12 @@ export function StudyButton({ onOpen }: { onOpen: () => void }) {
 }
 
 /** The map and who is here, over the school. */
-export function Menu({ world, area, together, voice, onSettings, onRooms, onDone }: {
+export function Menu({ world, area, together, voice, onVoice, onSettings, onRooms, onDone }: {
   world: RefObject<World | null>;
   area: Area;
   together: Together;
   voice: Voice;
+  onVoice: () => void;
   onSettings: () => void;
   onRooms: () => void;
   onDone: () => void;
@@ -129,7 +130,7 @@ export function Menu({ world, area, together, voice, onSettings, onRooms, onDone
           <Slab tone={real ? "white" : "tomato"} onClick={invite}>{t("Invite")}</Slab>
           <Slab onClick={onSettings}>{t("Settings")}</Slab>
           <Slab onClick={onRooms}>{t("Rooms")}</Slab>
-          <VoiceBar voice={voice} />
+          <VoiceBar voice={voice} party={together.party} onOpen={onVoice} />
         </div>
       </section>
     </div>

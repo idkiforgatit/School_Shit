@@ -124,7 +124,7 @@ export function BigButton({ label, idle = t("Jump"), onPress, className }: { lab
       {...pressing(onPress)}
       onContextMenu={(e) => e.preventDefault()}
       className={cx(
-        "paper -mt-1 flex h-19 min-w-40 touch-none items-center justify-center px-7 whitespace-nowrap portrait:max-w-[54vw] portrait:px-5 portrait:whitespace-normal",
+        "big-button paper -mt-1 flex h-19 min-w-40 touch-none items-center justify-center px-7 whitespace-nowrap portrait:max-w-[54vw] portrait:px-5 portrait:whitespace-normal",
         label ? "paper-tomato" : "paper-white",
         className,
       )}

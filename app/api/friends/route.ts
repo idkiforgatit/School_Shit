@@ -13,7 +13,7 @@ async function read(request: Request) {
   return text;
 }
 
-/** Whoever has the link is in the room, as with voice: see ../voice/route.ts. */
+/** Whoever has the link is in the room, also in its voice chat. */
 export async function POST(request: Request) {
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin") return new Response(null, { status: 403 });

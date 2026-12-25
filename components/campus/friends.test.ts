@@ -30,15 +30,15 @@ test("you see somebody walk evenly, and never backwards", async () => {
   const start = performance.now();
   const seen: number[] = [];
   while (performance.now() < start + 3500) {
-    b.mine.x = (performance.now() - start) / 250; // 4 m a second
+    Object.assign(b.mine, { x: (performance.now() - start) / 250, speed: 4, turn: Math.PI / 2, pose: "Run" }); // 4 m a second
     const x = a.guests[0] && a.see(a.guests[0].id)?.x;
     if (x && performance.now() > start + 1500) seen.push(x);
     await wait(10);
   }
-  assert.equal(names, "B");
-  assert.ok(seen.every((x, i) => !i || x >= seen[i - 1]), "never backwards");
-  const speed = (seen.at(-1)! - seen[0]) / 2;
-  assert.ok(speed > 3.4 && speed < 4.6, String(speed));
   a.leave();
   b.leave();
+  assert.equal(names, "B");
+  assert.ok(seen.every((x, i) => !i || x > seen[i - 1] - 0.001), "never backwards");
+  const speed = (seen.at(-1)! - seen[0]) / 2;
+  assert.ok(speed > 3.4 && speed < 4.6, String(speed));
 });

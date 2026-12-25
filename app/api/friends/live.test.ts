@@ -130,3 +130,33 @@ test("another site can't open a line with your browser, and nonsense closes it",
   assert.equal(await knock({}, "not-a-room"), "shut");
   await net.stop();
 });
+
+test("voices go through the line to who may hear them, at once", async () => {
+  const net = await start();
+  const [a, b, c] = [net.join("A"), net.join("B"), net.join("C")];
+  const heard: Record<string, number[][]> = { a: [], b: [], c: [] };
+  for (const [name, one] of Object.entries({ a, b, c })) {
+    one.onVoice = (data: ArrayBuffer) => heard[name].push([...new Uint8Array(data)]);
+    Object.assign(one.mine, { x: name === "c" ? 300 : 0, doing: 32768 });
+  }
+  await until(() => [a, b, c].every((one) => one.live && one.guests.length === 2));
+  await until(() => a.last(b.you)?.doing && b.last(a.you)?.doing);
+  await wait(150);
+  a.speak(new Uint8Array(243).fill(7));
+  a.speak(new Uint8Array(20)); // not a voice
+  await until(() => heard.b.length === 1, 300);
+  assert.deepEqual([heard.b[0].length, heard.b[0][0], heard.b[0][1]], [244, a.you, 7]);
+  assert.equal(heard.a.length + heard.c.length, 0);
+
+  a.say({ kind: "ring", n: [c.you] });
+  await until(() => c.heard.some((s: Said) => s.kind === "ring") && a.group);
+  c.say({ kind: "join", of: a.group });
+  await until(() => c.group === a.group && b.guests.filter((g: { group: number }) => g.group === a.group).length === 2);
+  a.speak(new Uint8Array(243).fill(8));
+  b.speak(new Uint8Array(243).fill(9));
+  await until(() => heard.c.length === 1, 300);
+  await wait(50);
+  assert.equal(heard.b.length, 1, "who isn't in the group hears no more");
+  assert.equal(heard.a.length, 0);
+  await net.stop();
+});

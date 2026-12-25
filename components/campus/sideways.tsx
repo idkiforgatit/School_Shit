@@ -66,6 +66,7 @@ function Frame() {
           ref={frame}
           src={src}
           title="Recess"
+          allow="microphone; autoplay; fullscreen; screen-wake-lock; clipboard-write; web-share"
           onLoad={listen}
           className={cx("absolute top-1/2 left-1/2 h-[100cqh] w-[100cqw] -translate-1/2", !typing && "portrait:h-[100cqw] portrait:w-[100cqh] portrait:rotate-90")}
         />

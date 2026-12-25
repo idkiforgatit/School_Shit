@@ -169,34 +169,27 @@ export function DockButton({ icon, label, tone = "default", className, ...props 
 }
 
 /** Who is in the call of the place where you are, and how to join and leave. It goes with you when you walk to another. */
-export function VoiceBar({ voice }: { voice: Voice }) {
-  const { status, area } = voice;
-  const place = area && { yard: t("Yard"), hall: t("Hallway"), lounge: t("Lounge"), class: t("Class"), basement: t("Basement") }[area];
-  const active = status === "connected" || status === "connecting" || status === "reconnecting";
-  const label = {
-    connecting: t("Joining voice"),
-    connected: `${place ? `${place}: ` : ""}${voice.peers.length ? t`${voice.peers.length + 1} in voice` : t("Only you in voice")}`,
-    reconnecting: t("Reconnecting"),
-    offline: t("Voice unavailable"),
-    unconfigured: t("Voice server is off"),
-    left: "",
-  }[status];
-
+export function VoiceBar({ voice, party = [], onOpen }: { voice: Voice; /** Who else is in your group. */ party?: number[]; /** Opens what you can do with it. Without that you can only leave. */ onOpen?: () => void }) {
+  const { status, notice, blocked, join, leave, wake } = voice;
+  const state = status === "connecting" ? t("Joining voice") : status === "offline" ? t("No line for voice here") : "";
+  const label = party.length ? t`Group of ${party.length + 1}` : t("Nearby");
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <span role="status" className="on-scene px-2 text-body-medium empty:hidden">{voice.notice || label}</span>
-      {active && voice.blocked ? <Slab size="s" tone="tomato" onClick={voice.listen}>{t("Sound on")}</Slab> : null}
-      {status === "unconfigured" ? null : <Slab size="s" onClick={active ? voice.leave : voice.join}>{active ? t("Leave voice") : t("Join voice")}</Slab>}
+      <span role="status" className="on-scene px-2 text-body-medium empty:hidden">{notice || state}</span>
+      {status !== "left" && blocked ? <Slab size="s" tone="tomato" onClick={wake}>{t("Sound on")}</Slab> : null}
+      {status === "left" ? <Slab size="s" onClick={() => void join()}>{t("Join voice")}</Slab>
+        : status === "connected" && onOpen ? <Slab size="s" tone={party.length ? "green" : "white"} aria-label={`${t("Voice")}: ${label}`} onClick={onOpen}>{label}</Slab>
+        : <Slab size="s" onClick={leave}>{t("Leave voice")}</Slab>}
     </div>
   );
 }
 
 /** Fills while you talk, and draws a line through itself when you mute. Only there once you have joined voice. */
 export function MicButton({ voice, className }: { voice: Pick<Voice, "muted" | "talking" | "status" | "busy" | "toggle">; className?: string }) {
-  if (voice.status === "unconfigured" || voice.status === "left") return null;
+  if (voice.status === "left") return null;
   const { muted, talking } = voice;
-  const disabled = voice.status !== "connected" || voice.busy;
-  const off = muted && voice.status === "connected";
+  const disabled = voice.busy;
+  const off = muted && !voice.busy;
   return (
     <Quick label={muted ? t("Unmute") : t("Mute")} letter="M" tone={off ? "tomato" : "white"} disabled={disabled} onClick={() => void voice.toggle()} className={className}>
       <svg

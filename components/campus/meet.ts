@@ -1,20 +1,25 @@
 // How friends in one room find each other: what they send, and what the server keeps for a moment. No 3D and no browser in here.
-// Nothing is stored: a room lives in memory while somebody is in it.
+// Nothing is stored: a room lives in memory while somebody is in it. Voices only pass through.
+import { type Ear, loudness } from "./near";
 
 /** Only the server says "gone", when somebody has left. */
-export type Kind = "pile" | "race" | "boss" | "in" | "no" | "spot" | "go" | "done" | "vote" | "shout" | "turn" | "class" | "set" | "planes" | "hockey" | "act" | "gone";
-export const KINDS: readonly Kind[] = ["pile", "race", "boss", "in", "no", "spot", "go", "done", "vote", "shout", "turn", "class", "set", "planes", "hockey", "act"];
-/** What somebody tells everybody once. `of` is the call it answers. */
+export type Kind = "pile" | "race" | "boss" | "in" | "no" | "spot" | "go" | "done" | "vote" | "shout" | "turn" | "class" | "set" | "planes" | "hockey" | "act" | "ring" | "join" | "quit" | "gone";
+export const KINDS: readonly Kind[] = ["pile", "race", "boss", "in", "no", "spot", "go", "done", "vote", "shout", "turn", "class", "set", "planes", "hockey", "act", "ring", "join", "quit"];
+/** What somebody tells everybody once. `of` is the call it answers.
+ * To talk in a group: "ring" invites somebody, `n` is who, and the server adds to which group. "join" goes into the group `of`, and "quit" out of it. */
 export type Word = { kind: Kind; of?: number; n?: number[]; text?: string };
 export type Said = Word & { seq: number; by: number; at: number };
 /** `shy`: no קטלה on me. */
 export type Profile<L> = { name: string; look: L; shy: boolean };
-export type Guest<L> = Profile<L> & { id: number };
+/** Who is in the same `group` hears each other everywhere, and nobody else hears them. 0 is none. */
+export type Guest<L> = Profile<L> & { id: number; group: number };
 
 /** What a client sends: `state` is how it was `at` that time of the server, `seen` is the last word it has heard, `version` the guest list it has. */
 export type Hello = { key: string; at?: number; state: number[]; seen: number; version: number; profile?: unknown; words?: unknown };
 export type Reply<L> = {
   you: number;
+  /** The group you talk in. */
+  group: number;
   now: number;
   /** The last word in this room. */
   seq: number;
@@ -31,10 +36,11 @@ export const FULL = 24; // people in a room
 const AWAY = 9_000; // ms without a word from you
 const FRESH = 30_000; // how long a word is passed on
 const ROOMS = 500;
+const RINGS = 60_000; // how long you can say yes to a group
 const TEXT = 9_000; // letters: the questions of a race, an exam or a game for two
 
 type Member<L> = Guest<L> & { at: number; state: number[]; /** When they were in that state. */ when: number; /** The guest list they changed last in. */ version: number };
-type Room<L> = { members: Map<string, Member<L>>; said: Said[]; seq: number; version: number; last: number };
+type Room<L> = { members: Map<string, Member<L>>; said: Said[]; seq: number; version: number; last: number; /** Who was invited to which group, and when. */ rings: Map<string, number> };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isNumbers = (v: unknown, most: number, high = 1e5): v is number[] => Array.isArray(v) && v.length <= most && v.every((x) => typeof x === "number" && Math.abs(x) < high);
@@ -50,6 +56,11 @@ function readWord(v: unknown): Word | undefined {
   if (v.text !== undefined && (typeof v.text !== "string" || (long ? v.text.length > TEXT : v.kind !== "set" || !/^[\w-]{0,16}$/.test(v.text)))) return;
   return { kind: v.kind as Kind, of: v.of as number, n: v.n as number[], text: v.text as string };
 }
+
+// Where these are in a state, see `pack` in friends.ts
+export const IN_VOICE = 32768;
+const inVoice = ({ state }: { state: number[] }) => Boolean((state[7] ?? 0) & IN_VOICE);
+const ear = ([x = 0, z = 0, , , , , , , race = 0]: number[]): Ear => ({ x, z, race });
 
 /** `readLook` makes something harmless of what a client says it looks like. */
 export function createRooms<L>(readLook: (from: unknown) => L) {
@@ -77,13 +88,28 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
     for (const m of states) known?.set(m.id, m.at);
     return {
       you: me.id,
+      group: me.group,
       now,
       seq: room.seq,
       version: room.version,
-      guests: version === room.version ? undefined : others.filter((m) => m.version > version).map(({ id, name, look, shy }) => ({ id, name, look, shy })),
+      guests: version === room.version ? undefined : others.filter((m) => m.version > version).map(({ id, name, look, shy, group }) => ({ id, name, look, shy, group })),
       states: states.map((m) => [m.id, now - m.when, m.state]),
       said: room.said.filter((s) => s.seq > seen),
     };
+  }
+
+  function group(room: Room<L>, me: Member<L>, word: Word, now: number) {
+    const others = Array.from(room.members.values()).filter((m) => m !== me);
+    const go = (to: number) => me.group !== to && Object.assign(me, { group: to, version: ++room.version });
+    if (word.kind === "ring") {
+      const who = others.find((m) => m.id === word.n?.[0]);
+      if (who && !me.group) go(room.version + 1);
+      if (who) room.rings.set(`${me.group} ${who.id}`, now);
+      word.n = who ? [who.id, me.group] : [];
+    } else if (word.kind === "join") {
+      const rang = room.rings.get(`${word.of} ${me.id}`) ?? -Infinity;
+      if (now - rang < RINGS && others.some((m) => m.group === word.of)) go(word.of!);
+    } else if (word.kind === "quit") go(0);
   }
 
   const all = {
@@ -122,7 +148,7 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
         if (!isRecord(profile)) return 409; // it slept too long: say who you are again
         if (rooms.size >= ROOMS) return 503; // ponytail: one script can take them all. Count per address when strangers find this
         // Numbers from the clock: a room that starts again never uses the ones its people have already seen
-        rooms.set(id, (room = { members: new Map(), said: [], seq: now, version: now, last: now }));
+        rooms.set(id, (room = { members: new Map(), said: [], seq: now, version: now, last: now, rings: new Map() }));
       }
       let me = room.members.get(key);
       if (!me) {
@@ -131,7 +157,8 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
         const taken = new Set(Array.from(room.members.values(), (m) => m.id));
         let free = 1;
         while (taken.has(free)) free++;
-        room.members.set(key, (me = { id: free, name: "", look: readLook(undefined), shy: false, at: now, state, when: now, version: 0 }));
+        room.members.set(key, (me = { id: free, name: "", look: readLook(undefined), shy: false, group: 0, at: now, state, when: now, version: 0 }));
+        for (const ring of room.rings.keys()) if (ring.endsWith(` ${free}`)) room.rings.delete(ring); // that was somebody else
       }
       if (isRecord(profile)) {
         const next = { name: cleanName(profile.name) || "Student", look: readLook(profile.look), shy: profile.shy === true };
@@ -141,9 +168,23 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
       Object.assign(me, { at: now, state, when: typeof at === "number" && at > now - 1000 && at < now ? Math.round(at) : now });
       room.last = now;
       room.said = room.said.filter((s) => now - s.at < FRESH).slice(-8 * FULL);
+      for (const word of news) group(room, me, word!, now);
       for (const word of news) room.said.push({ ...word!, seq: ++room.seq, by: me.id, at: now });
       all.changed?.(id, news.length > 0);
     },
+    /** Who may hear somebody now: their group, or else whoever is near them. `from` is who talks. */
+    ears(id: string, key: string): { from: number; keys: string[] } {
+      const room = rooms.get(id);
+      const me = room?.members.get(key);
+      if (!room || !me || !inVoice(me)) return { from: 0, keys: [] };
+      const people = Array.from(room.members);
+      const alone = (m: Member<L>) => !m.group || !people.some(([, o]) => o !== m && o.group === m.group); // in a group of one you are just here
+      const near = alone(me);
+      const hears = (m: Member<L>) => m !== me && inVoice(m) && (near ? alone(m) && loudness(ear(me.state), ear(m.state)) > 0 : m.group === me.group);
+      return { from: me.id, keys: people.filter(([, m]) => hears(m)).map(([key]) => key) };
+    },
+    /** How many of them are in voice chat. */
+    voices: (id: string, now: number) => Array.from(rooms.get(id)?.members.values() ?? []).filter((m) => now - m.at <= AWAY && inVoice(m)).length,
     /** How many are in it. */
     count: (id: string, now: number) => Array.from(rooms.get(id)?.members.values() ?? []).filter((m) => now - m.at <= AWAY).length,
     leave(id: string, key: unknown) {
