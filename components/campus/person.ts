@@ -519,6 +519,7 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
   const frame = new T.Group();
   group.add(frame);
   const rig = new T.Group();
+  rig.visible = false; // three.js needn't look through 42 bones for something to draw
   frame.add(rig);
   const bones = plan.map(({ name }) => Object.assign(new T.Bone(), { name }));
   plan.forEach(({ up }, i) => (up < 0 ? rig : bones[up]).add(bones[i]));

@@ -131,6 +131,7 @@ export function createSky(stage: Stage, paints: Paints) {
 
   const light = new T.DirectionalLight("#ffffff", 1);
   light.castShadow = true;
+  light.shadow.autoUpdate = false;
   light.shadow.mapSize.set(2048, 2048);
   light.shadow.radius = 2.2;
   Object.assign(light.shadow.camera, { left: -REACH / 2, right: REACH / 2, top: REACH / 2, bottom: -REACH / 2, near: 1, far: 90 });
@@ -150,6 +151,7 @@ export function createSky(stage: Stage, paints: Paints) {
   blind.layers.set(1);
   let moved = true;
   let odd = false;
+  let drawn = 0;
   /** Meshes with `userData.still` cast no other shadow than this. */
   function castWide() {
     room.userData.onlySeen();
@@ -235,8 +237,11 @@ export function createSky(stage: Stage, paints: Paints) {
     },
     /** Call once the camera has moved. */
     tick(seconds: number, you: Spot2) {
-      light.shadow.autoUpdate = !stage.weak; // phones and slow computers draw it every other frame
-      if (stage.weak && (odd = !odd)) light.shadow.needsUpdate = true;
+      // Phones and slow computers draw it every other frame, and a fast screen doesn't need it more than 80 times a second
+      if (stage.weak ? (odd = !odd) : seconds - drawn > 0.012) {
+        light.shadow.needsUpdate = true;
+        drawn = seconds;
+      }
       if (moved) castWide();
       moved = false;
       room.userData.onlySeen(camera);

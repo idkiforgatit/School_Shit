@@ -48,7 +48,8 @@ export function createStage(host: HTMLElement) {
   host.prepend(canvas);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // however slow it is: fewer pixels look like blocks
   // What is near is drawn first, so less is painted that something else then covers. What only lies on top, like lamplight on the ground, comes after all of it
-  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(b.material.depthWrite) - Number(a.material.depthWrite) || a.z - b.z || a.id - b.id);
+  // Phones, and slow computers with their `early` picture, know what is in front without that: there it saves more to change paint less often
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(b.material.depthWrite) - Number(a.material.depthWrite) || (phone || finish?.simple ? a.material.id - b.material.id : 0) || a.z - b.z || a.id - b.id);
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = T.CustomToneMapping;
 

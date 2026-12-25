@@ -1,6 +1,7 @@
 // Michael, the AI teacher: a hamster with glasses. art/michael.py makes the shapes, this moves them.
 import * as T from "three";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Mood, Pose } from "./person";
 import { file } from "./file";
 
@@ -37,14 +38,35 @@ const aim = (along: T.Vector3, hinge: T.Vector3) => {
 /** How high the first kid lies who has jumped on Michael, in metres. */
 export const SQUASHED = 0.62;
 
+/** Draws all parts of one material in one go. The parts stay as they are and move it, like bones. */
+function join(group: T.Object3D) {
+  const parts = new Map<T.Material, T.Mesh[]>();
+  group.traverse((node) => {
+    if (!(node instanceof T.Mesh)) return;
+    parts.set(node.material, [...(parts.get(node.material) ?? []), node]);
+    node.layers.disableAll(); // not drawn by itself any more
+  });
+  for (const [material, all] of parts) {
+    const shapes = all.map(({ geometry }, i) => {
+      const { count } = geometry.attributes.position;
+      const [bones, weights] = [new Uint8Array(count * 4), new Uint8Array(count * 4)];
+      for (let v = 0; v < count * 4; v += 4) [bones[v], weights[v]] = [i, 255];
+      return geometry.clone().setAttribute("skinIndex", new T.BufferAttribute(bones, 4)).setAttribute("skinWeight", new T.BufferAttribute(weights, 4, true));
+    });
+    const mesh = new T.SkinnedMesh(mergeGeometries(shapes), material);
+    mesh.name = material.name;
+    mesh.castShadow = material.name !== "Shiny"; // the glasses would draw stripes over the face
+    mesh.receiveShadow = true;
+    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.7, 0), 1.6); // whatever he does
+    group.add(mesh);
+    mesh.bind(new T.Skeleton(all as unknown as T.Bone[], all.map(() => new T.Matrix4())), new T.Matrix4());
+  }
+}
+
 /** Michael stands on the origin and faces +z; about 1.3 m tall. */
 export function buildMichael(source: GLTF, calm: boolean) {
   const group = source.scene.clone();
-  group.traverse((node) => {
-    if (!(node instanceof T.Mesh)) return;
-    node.castShadow = node.material.name !== "Shiny"; // the glasses would draw stripes over the face
-    node.receiveShadow = true;
-  });
+  join(group);
   const part = (name: string) => group.getObjectByName(name)!;
   const [body, torso, head, jaw, nose, brows, finger] = ["Body", "Torso", "Head", "Jaw", "Nose", "Brows", "Finger"].map(part);
   const sides = [1, -1].map((side) => {
