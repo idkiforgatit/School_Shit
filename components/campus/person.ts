@@ -8,6 +8,7 @@ import { type Emote, isEmote } from "./emotes";
 import { COVERS, type Look, PRINTS } from "./people";
 import { BLANK, BOTH, chain, FRONT, make, MORE, reach, sling, TIP } from "./worn";
 import { file } from "./file";
+import { createPet, type Spot } from "./pet";
 
 export type Pose = "Stand" | "Sofa" | "Beanbag" | "Desk" | "Walk" | "Run" | "Jump" | "Dive" | "Pile" | "PileBack" | "Under" | "Cheer" | "Cart" | "Point" | Emote;
 export type Place = { x: number; z: number; turn: number; pose: Pose };
@@ -562,6 +563,17 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
   let cape: ReturnType<typeof createCape> | undefined; // made when they first put one on
   let capeAt = 0; // where its corners are
   let restless = true; // something about how they stand is new
+  const moved = new T.Vector3();
+  let pet: ReturnType<typeof createPet> | undefined; // the cat that lives on them
+  const high = { head: 1.75, left: 1.36, right: 1.36 }; // what it stands on there
+  /** Where the cat's feet are: on the hair or the hat, on a shoulder, or on the floor. */
+  function perch(spot: Spot, to: T.Vector3, turn: T.Quaternion) {
+    if (spot === "floor") return void (to.set(0, -frame.position.y / frame.scale.y, 0), turn.identity());
+    const i = plan.findIndex(({ name }) => name === (spot === "head" ? "head" : "chest"));
+    bones[i].matrixWorld.decompose(to, turn, moved);
+    const side = spot === "head" ? 0 : (spot === "left" ? 1 : -1) * (0.195 + 0.15 * WIDE[look.wide][0]);
+    to.set(side, high[spot], spot === "head" ? -0.02 : -0.01).sub(joints[i]).applyMatrix4(bones[i].matrixWorld);
+  }
 
   function dress(next: Look) {
     // Broad and slim people: every bone widens what hangs on it
@@ -590,6 +602,9 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
     bone("head").scale.setScalar(HEAD * TALL[next.tall] ** -0.5); // heads differ less than bodies
     if (next.extra === "cape") (cape ??= createCape(plan.map(({ name }) => name), bones, joints, group, frame, calm)).fit(parts, next.wear, next.legs === "skirt", shape[plan.findIndex(({ name }) => name === "chest")]);
     fill(next, shape);
+    if (next.pet === "none") pet = void pet?.group.removeFromParent();
+    else if (pet) pet.wear(next.pet);
+    else frame.add((pet = createPet(next.pet, phase, calm, perch)).group);
     look = next;
     restless = true;
   }
@@ -603,6 +618,12 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
     const back = next.extra in LOADS ? reach(tops, new T.Vector3(0, 1.2, 0), new T.Vector3(0, 0, -1)) : 0;
     const front = next.extra === "scarf" ? reach(tops, new T.Vector3(0.06, 1.1, 0), FRONT) : 0;
     const names = worn.map((name) => [name, made[name] ?? parts[name]] as const);
+    if (next.pet !== "none") {
+      const flat = (hair: boolean) => names.flatMap(([name, part]) => (hair || (name !== next.style && name !== "veil") ? [part] : []));
+      const over = (parts: Part[], x: number, y: number) => y + reach(parts, new T.Vector3(x, y, -0.014), new T.Vector3(0, 1, 0));
+      high.head = over(flat(!BRIM[next.hat]), 0, 1.6) - (next.hat === "none" ? 0.03 : 0.006); // hair gives way, and falls off to where its paws are
+      [high.left, high.right] = [1, -1].map((s) => Math.max(1.34, over(flat(false), s * 0.195, 1.27)));
+    }
     const count = names.reduce((sum, [, part]) => sum + part.count, 0);
     const triangles = names.reduce((sum, [, part]) => sum + part.index.length, 0);
     let geometry = mesh.geometry;
@@ -741,7 +762,6 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
   const [footL, footR, spin, load] = [bone("footL"), bone("footR"), bone("spin"), bone("load")];
 
   const place = (name: string, x: number, y: number, z: number) => face[name].bone.position.copy(face[name].rest).add(moved.set(x, y, z));
-  const moved = new T.Vector3();
 
   /** The face: a mood, words, blinking, and eyes that look about. */
   function live(seconds: number, k: number) {
@@ -833,11 +853,20 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
           attribute.needsUpdate = true;
         }
       }
+      pet?.tick(seconds, SITS.has(current) || current === "Stand", current === "Stand" && !arm);
       restless = false;
+    },
+    /** Their cat says something. */
+    meow: () => pet?.meow(),
+    /** Whether there is a cat on them. */
+    get pet() {
+      return Boolean(pet);
     },
   };
 }
 
+/** Quiet enough for a cat to climb about on them. */
+const SITS = new Set<string>(["Sofa", "Beanbag", "Desk"]);
 /** What a chain lies on. */
 const TOPS = new Set(["tee", "hoodie", "sweater", "jersey", "jacket", "teeUnder", "bib"]);
 /** Glasses with straight bars to the ears. */

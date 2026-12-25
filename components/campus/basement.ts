@@ -12,6 +12,7 @@ import { surfaced } from "./surface";
 import type { Solid } from "./walk";
 import { t } from "./say";
 import { createCameraBoom, volume } from "./camera";
+import { createHatch, HOLE } from "./secret";
 import { file } from "./file";
 
 /** A wall or ceiling that hides while it is between the camera and you, like in building.ts. */
@@ -55,7 +56,7 @@ const near = (d: number, reach: number) => Math.exp(-Math.max(0, d) / reach);
 const SHINE = [[309.25, -4.2, 1.6, 0.8, 0.1], [310.54, -4.1, 0.1, 0.9, 0.3], [311.4, -4.1, 0.9, 0.6, 0.2], [312.26, -4.1, 0.2, 0.5, 1.4], [305.2, 4.15, 1, 0.95, 0.8], [304.4, -3.75, 0.7, 0.3, 0.9]];
 
 /** Changes the colours of the first `count` corners of a merged mesh by where they are. */
-function tone(mesh: T.Mesh, count: number, at: (spot: T.Vector3, color: T.Color) => void) {
+export function tone(mesh: T.Mesh, count: number, at: (spot: T.Vector3, color: T.Color) => void) {
   const { position, color } = mesh.geometry.attributes;
   const [spot, c] = [new T.Vector3(), new T.Color()];
   for (let i = 0; i < count; i++) {
@@ -65,7 +66,7 @@ function tone(mesh: T.Mesh, count: number, at: (spot: T.Vector3, color: T.Color)
 }
 
 /** A sheet of `across` by `up` pieces that lies where `spot` puts it, 0 to 1 both ways. Returns how many corners it has once merged. */
-function sheet(to: T.Object3D, paint: string, [across, up]: [number, number], spot: (u: number, v: number) => Vec3, metres?: [number, number]) {
+export function sheet(to: T.Object3D, paint: string, [across, up]: [number, number], spot: (u: number, v: number) => Vec3, metres?: [number, number]) {
   const geometry = new T.PlaneGeometry(1, 1, across, up);
   const { position, uv } = geometry.attributes;
   for (let i = 0; i < position.count; i++) {
@@ -349,7 +350,7 @@ export function createBasement(stage: Stage, font: string) {
   const rise = 0.93 * tread; // as steep as under.ts takes you up
   flight(stairs, [FOOT.x, 0, first], steps, rise, tread, 1.06);
   for (const s of [-1, 1]) {
-    const side = new T.Shape([[first, 0], [z1, 0], [z1, (steps - 1) * rise], [first, 0.02]].map(([z, y]) => new T.Vector2(-z, y)));
+    const side = new T.Shape([[first, 0], ...(s > 0 ? [[HOLE.z0, 0], [HOLE.z0, HOLE.high], [HOLE.z1, HOLE.high], [HOLE.z1, 0]] : []), [z1, 0], [z1, (steps - 1) * rise], [first, 0.02]].map(([z, y]) => new T.Vector2(-z, y)));
     const board = add(stairs, new T.ShapeGeometry(side), "planks #6d4f3a", [FOOT.x + s * 0.55, 0, 0]);
     board.rotation.y = Math.PI / 2;
     if (s < 0) {
@@ -361,6 +362,7 @@ export function createBasement(stage: Stage, font: string) {
     const long = Math.hypot(steps * rise, z1 - first);
     box(stairs, [0.05, 0.3, long], "wood #5a3d2c", [FOOT.x + s * 0.565, (steps * rise) / 2 + 0.02, (first + z1) / 2], 0.01).rotation.x = -slope;
   }
+  createHatch(stairs, paint);
   solids.push({ x0: FOOT.x - 0.6, x1: FOOT.x + 0.6, z0: first, z1 });
 
   /* ---------- the sofa corner: a carpet from an attic, two sofas, and a table of pallets ---------- */

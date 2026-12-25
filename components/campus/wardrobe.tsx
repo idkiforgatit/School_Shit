@@ -7,8 +7,9 @@ import { Radio, RadioGroup } from "react-aria-components";
 import { Switch } from "@/components/base/switch/switch";
 import { cx } from "@/utils/cx";
 import { Field, Scroll } from "./laptop/parts";
+import { FOUND, useSaved } from "./laptop/saved";
 import { cleanName, type Profile } from "./meet";
-import { changed, CLOTHES, COLORED, EXTRAS, EYES, FACES, FEET, GLASSES, HAIRS, HATS, LEGS, type Look, MEMES, OUTFITS, PRINTS, SIZES, SKINS, STYLES, WEARS } from "./people";
+import { changed, CLOTHES, COLORED, EXTRAS, EYES, FACES, FEET, GLASSES, HAIRS, HATS, LEGS, type Look, MEMES, OUTFITS, PETS, PRINTS, SIZES, SKINS, STYLES, WEARS } from "./people";
 import { later, t, tx } from "./say";
 import { Katla } from "./together";
 import { Face, Quick, Slab } from "./ui";
@@ -39,6 +40,7 @@ const NAMES: Record<string, string> = {
   jeans: later("jeans"), joggers: later("joggers"), shorts: later("shorts"), skirt: later("skirt"), sneakers: later("sneakers"), hightops: later("high tops"), boots: later("boots"),
   backpack: later("backpack"), scarf: later("scarf"), cape: later("cape"), chain: later("gold chain"), wings: later("paper wings"), ring: later("duck swim ring"),
   sax: later("saxophone"), chocolate: later("chocolate bar"), croissant: later("croissant bag"), bigburger: later("giant burger"),
+  ginger: later("ginger cat"), tuxedo: later("tuxedo cat"), snow: later("snow cat"),
   // Colours of clothes, hair and eyes
   "#efb13c": later("yellow"), "#e2654f": later("coral"), "#b8344a": later("red"), "#ef8fa3": later("pink"), "#6a55a8": later("purple"), "#4c8fd0": later("blue"), "#33405f": later("navy"), "#2f7f86": later("teal"), "#5f9f78": later("green"), "#3f5a48": later("dark green"), "#8a5a3c": later("brown"), "#f3ead8": later("cream"), "#9aa0a8": later("grey"), "#24262e": later("black"),
   "#1f1719": later("black"), "#2a1a1c": later("very dark brown"), "#4b2a20": later("dark brown"), "#7a4a2b": later("brown"), "#b5522b": later("ginger"), "#c2703a": later("copper"), "#e6c069": later("blond"), "#d9d2c5": later("silver"), "#c8455f": later("raspberry"),
@@ -130,6 +132,7 @@ export function Wardrobe({ world, me, change }: { world: RefObject<World | null>
   const [tab, setTab] = useState<(typeof TABS)[number]>("Top");
   const [typed, setTyped] = useState(me.name);
   const { look } = me;
+  const [found] = useSaved(FOUND, false, (v) => v === true);
   const wear = (part: Partial<Look>) => change((now) => ({ ...now, look: changed(now.look, part) }));
   const all = { look, wear };
 
@@ -205,6 +208,7 @@ export function Wardrobe({ world, me, change }: { world: RefObject<World | null>
             </>
           ) : (
             <>
+              {found || look.pet !== "none" ? <Pick label={t("Your cat")} of="pet" list={PETS} {...all} /> : null}
               <Pick label={t("To carry or wear")} of="extra" list={EXTRAS} part="extra" {...all} />
               {look.extra === "none" || COLORED.includes(look.extra) ? null : <Colors label={t("Its colour")} of="extraColor" {...all} />}
             </>

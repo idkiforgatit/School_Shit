@@ -85,7 +85,7 @@ export async function renderPortraits(looks: Sitter[], part: Part = "face") {
     const move = typeof sitter === "object" && "move" in sitter ? sitter.move : undefined;
     const look = sitter === "michael" ? undefined : "move" in sitter ? sitter.look : sitter;
     const [usual, fits, turn, pitch, moment, x = 0] = move ? MOVES[move] : look ? FRAMES[part] : HAMSTER_FRAME;
-    const tower = (look && TOWERS[look.hat]) ?? 0;
+    const tower = ((look && TOWERS[look.hat]) ?? 0) + (look && look.pet !== "none" ? 0.3 : 0);
     const more = move || part === "body" ? tower : part === "face" ? Math.max(0, tower - 0.12) : 0;
     const [middle, height] = [usual + more / 2, fits + more];
     (scene.background as T.Color).set(look ? paperOf(look) : "#a8dcf2");

@@ -24,7 +24,8 @@ const SQUARE = circle(24).map(([x, z]): Pair => [x / (x ** 6 + z ** 6) ** (1 / 6
 const STAR = circle(10).map(([x, z], i): Pair => (i % 2 ? [x, z] : [x * 0.46, z * 0.46]));
 
 /** A skin over rings: the outline at each size and height, from the bottom up. */
-function loft(outline: Pair[], rings: Pair[]) {
+export function loft(shape: Pair[] | number, rings: Pair[]) {
+  const outline = typeof shape === "number" ? circle(shape) : shape;
   const n = outline.length;
   const form = new T.BufferGeometry();
   form.setAttribute("position", new T.Float32BufferAttribute(rings.flatMap(([size, y]) => outline.flatMap(([x, z]) => [x * size, y, z * size])), 3));
@@ -35,7 +36,7 @@ function loft(outline: Pair[], rings: Pair[]) {
   form.computeVertexNormals();
   return form;
 }
-const ball = (rx: number, ry: number, rz: number, x = 0, y = 0, z = 0, n = 14) =>
+export const ball = (rx: number, ry: number, rz: number, x = 0, y = 0, z = 0, n = 14) =>
   loft(circle(n), circle(n).slice(0, n / 2 + 1).map(([out, up]): Pair => [out, -up])).scale(rx, ry, rz).translate(x, y, z);
 const brick = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => new T.BoxGeometry(Math.abs(x1 - x0), y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
 
@@ -62,7 +63,7 @@ export function join(slots: string[], bone: number, bits: Bit[]): Part {
 
 /** How far these parts reach from a point inside them. */
 /** A tube through points, as thick at each part of the way as `wide` says. */
-function horn(points: [number, number, number][], wide: (t: number) => number, steps: number, sides = 8) {
+export function horn(points: [number, number, number][], wide: (t: number) => number, steps: number, sides = 8) {
   const path = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
   const form = new T.TubeGeometry(path, steps, 1, sides);
   const at = form.attributes.position as T.BufferAttribute;
@@ -77,7 +78,7 @@ function horn(points: [number, number, number][], wide: (t: number) => number, s
   return form;
 }
 /** A pointed tuft or an ear: from a round foot to a point `to` metres up its own axis, leaning `x` forward and `z` to their left. */
-const spike = (wide: number, to: number, x: number, z: number, at: [number, number, number], sides = 6) => loft(circle(sides), [[wide, 0], [wide * 0.72, to * 0.45], [0, to]]).rotateX(x).rotateZ(-z).translate(...at);
+export const spike = (wide: number, to: number, x: number, z: number, at: [number, number, number], sides = 6) => loft(circle(sides), [[wide, 0], [wide * 0.72, to * 0.45], [0, to]]).rotateX(x).rotateZ(-z).translate(...at);
 
 export function reach(parts: Pick<Part, "position" | "index">[], from: T.Vector3, to: T.Vector3) {
   const ray = new T.Ray(from, to);

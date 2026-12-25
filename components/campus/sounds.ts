@@ -153,6 +153,22 @@ export const sounds = {
   purr(loud: number) {
     for (let i = 0; i < 40; i++) beep(118, 92, 0.13 * loud * (0.5 + 0.5 * Math.abs(Math.sin(i / 7))), 0.03, i * 0.045, 0, true);
   },
+  /** A saw through a mouth that opens and shuts. */
+  meow(loud: number) {
+    if (!loud || !navigator.userActivation?.hasBeenActive) return;
+    const { audio, to } = speaker();
+    const [now, long, high] = [audio.currentTime, 0.55 + Math.random() * 0.2, 0.92 + Math.random() * 0.2];
+    const curve = (param: AudioParam, points: [part: number, value: number][]) => points.forEach(([part, value], i) => (i ? param.exponentialRampToValueAtTime(value, now + part * long) : param.setValueAtTime(value, now)));
+    const tone = new OscillatorNode(audio, { type: "sawtooth" });
+    const mouth = new BiquadFilterNode(audio, { type: "bandpass", Q: 2.2 });
+    const volume = new GainNode(audio);
+    curve(tone.frequency, [[0, 520 * high], [0.25, 760 * high], [0.6, 690 * high], [1, 430 * high]]);
+    curve(mouth.frequency, [[0, 700], [0.3, 2100], [0.6, 1500], [1, 600]]);
+    curve(volume.gain, [[0, 0.001], [0.15, 0.5 * loud], [0.6, 0.4 * loud], [1, 0.001]]);
+    tone.connect(mouth).connect(volume).connect(to);
+    tone.start(now);
+    tone.stop(now + long);
+  },
   rustle(loud: number) {
     noise(3600, 0.24 * loud, 0.2, 0.6, "highpass");
     noise(1200, 0.2 * loud, 0.3, 0.7);

@@ -27,6 +27,7 @@ function Move({ name, picture, n, onPick }: { name: string; picture?: string; n:
 
 export function MovePicker({ world, look, onWave, onKatla, onDone }: { world: RefObject<World | null>; look: Look; onWave: () => void; /** Not while there is one. */ onKatla?: () => void; onDone: () => void }) {
   const pictures = useFaces([{ look, move: "Wave" as const }, ...EMOTES.map((move) => ({ look, move }))], "body"); // you, doing it
+  const [cat] = useFaces(look.pet === "none" ? [] : [look]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onDone();
     addEventListener("keydown", onKey);
@@ -54,6 +55,19 @@ export function MovePicker({ world, look, onWave, onKatla, onDone }: { world: Re
             />
           </li>
         ))}
+        {look.pet === "none" ? null : (
+          <li>
+            <Move
+              n={99}
+              name={later("Meow")}
+              picture={cat}
+              onPick={() => {
+                world.current?.secret.meow();
+                onDone();
+              }}
+            />
+          </li>
+        )}
       </ul>
     </Card>
   );

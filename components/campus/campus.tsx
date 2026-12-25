@@ -19,6 +19,7 @@ import { SettingsSheet, useSettings } from "./settings";
 import { Invited, Picker, PileCall, useOpen } from "./together";
 import { HandIcon, MicButton, NameTag, Quick, useKey, VoiceBar } from "./ui";
 import { useClasses, useClassRoom } from "./use-classes";
+import { FOUND, useSaved } from "./laptop/saved";
 import { useFriends, useMe } from "./use-friends";
 import { useFaces, useRoom } from "./use-room";
 import { StopUsing, UsePanel } from "./use-panels";
@@ -40,6 +41,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
   const tags = useRef<(HTMLElement | null)[]>([]);
   const { room: world, status } = useRoom(host, loadBuilding);
   const [me, change] = useMe();
+  const [found, setFound] = useSaved(FOUND, false, (v) => v === true); // the secret cat
   const [area, setArea] = useState<Area>("yard");
   const net = useRef<Friends>(null);
   const voice = useVoice(net, world);
@@ -126,6 +128,14 @@ export function Campus({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     world.current?.on({ area: setArea, lesson: setInLesson, use: setUsing, heap: setHeaped, ask: setAsk });
   }, [world, status]);
+  const adopt = useEffectEvent(() => {
+    setFound(() => true);
+    change((now) => ({ ...now, look: { ...now.look, pet: "ginger" } }));
+  });
+  useEffect(() => {
+    world.current?.secret.know(found);
+    world.current?.on({ cat: () => adopt() });
+  }, [world, status, found]);
 
   // What everybody walking past the class sees on its board
   const subject = place?.name;

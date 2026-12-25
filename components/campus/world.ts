@@ -30,6 +30,7 @@ import { loadSurfaces } from "./surface";
 import { BACK, examSpot, FOOT, HOLES, HOUSE, SECOND, STAIRS, WORLD } from "./plan";
 import { createKitchen } from "./kitchen";
 import { createPokes } from "./pokes";
+import { createSecretToy } from "./secret";
 import { createShared } from "./shared";
 import { createThings, type Kind, type Thing, THINGS } from "./things";
 import type { Room } from "./toys";
@@ -123,7 +124,12 @@ export async function loadWorld() {
       use: (kind) => start(THINGS.find((thing) => thing.kind === kind)),
     };
     const [tv, kitchen, pokes] = [createTv(lounge), createKitchen(lounge), createPokes(lounge)];
-    const toys = [tv, kitchen, pokes];
+    const secret = createSecretToy(lounge, {
+      sneak: () => under.sneak(), got: () => tell.cat(), who: (id) => numberOf(id, net?.you ?? 0), quiet: () => Boolean(lesson || using || haunt || studying || asked || under.crossing || under.ride),
+    });
+    under.keep(secret.cat);
+    room.add(secret.cat);
+    const toys = [tv, kitchen, pokes, secret];
     const player = createPlayer(stage, you, ALL_SEATS, blocks, (seat) => !taken(seat), () => toys.flatMap((toy) => toy.pokes()));
     /** A free desk, or a spot behind them. Two who come at once don't often pick the same one, see `share`. */
     function desk(): Place {
@@ -215,7 +221,7 @@ export async function loadWorld() {
     const felt: (Mood | undefined)[] = []; // the faces that go with moves
     let gone = false;
     let visit = 0; // counts what you use, to notice that you left and came back
-    const tell = { area: (() => {}) as (area: Area) => void, lesson: (() => {}) as (on: boolean) => void, near: (() => {}) as (near?: Near) => void, use: (() => {}) as (kind?: Kind) => void, note: (() => {}) as (note: { text: string; at: Vec3 }) => void, ask: (() => {}) as (ask: Ask) => void, walk: () => {}, heap: (() => {}) as (on: boolean) => void, score: (() => {}) as (score?: Score) => void };
+    const tell = { area: (() => {}) as (area: Area) => void, lesson: (() => {}) as (on: boolean) => void, near: (() => {}) as (near?: Near) => void, use: (() => {}) as (kind?: Kind) => void, note: (() => {}) as (note: { text: string; at: Vec3 }) => void, ask: (() => {}) as (ask: Ask) => void, walk: () => {}, cat: () => {}, heap: (() => {}) as (on: boolean) => void, score: (() => {}) as (score?: Score) => void };
     const play = createPlay(stage, building.solids, you, me, (score) => tell.score(score));
     const toClass: Near = { label: later("Go to class"), at: [0, 0, 0], act: () => void go("class") };
     let last = { ...you.at };
@@ -578,6 +584,8 @@ export async function loadWorld() {
       shared,
       tv,
       pokes,
+      /** The cat of the secret tunnel, and the door to it. */
+      secret,
       kitchen,
       /** Whether you talk, for your friends to see. */
       setVoice(next: typeof voice) {
@@ -784,7 +792,7 @@ export async function loadWorld() {
       head(person: number) {
         const { at } = walkers[person] ?? you;
         if (person === MICHAEL) v.set(at.x, 1.42 * michael.group.scale.x, at.z);
-        else people[person]?.head.getWorldPosition(v).setY(v.y + 0.42);
+        else people[person]?.head.getWorldPosition(v).setY(v.y + (people[person]!.pet ? 0.68 : 0.42));
         const spot = stage.project([v.x, v.y, v.z]);
         return { ...spot, far: Math.hypot(at.x - you.at.x, at.z - you.at.z), shown: spot.shown && person > 0 && isHere(person) && !heap?.kids.has(person) && (person === MICHAEL ? michael.group : people[person]!.group).visible && !lesson && !using && !under.crossing && areaAt(at.x, at.z) === area && Math.abs(at.z - you.at.z) < 30 };
       },

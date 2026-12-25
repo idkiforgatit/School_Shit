@@ -5,7 +5,7 @@ import { createStairs } from "./basement";
 import type { createBuilding } from "./building";
 import type { Person, Place } from "./kit";
 import { createRoomLight } from "./light";
-import { areaAt, FOOT, type Flight, OLD_FOOT, PLATFORMS, STAIRS, STREET } from "./plan";
+import { areaAt, FOOT, type Flight, HATCH, HATCH_VIEW, OLD_FOOT, PLATFORMS, SECRET, STAIRS, STREET } from "./plan";
 import type { Near } from "./player";
 import { createRide } from "./ride";
 import { later, t } from "./say";
@@ -22,19 +22,26 @@ const PACE = 1.5; // metres a second on the stairs
 const STEEP = 0.93; // how much you go down for a metre ahead
 const DARK = 0.3; // seconds the picture takes to go black
 
-type Way = { from: Place; to: Place; down: boolean; label: string };
+/** `flat` is through a door, `yaw` where the camera is then, if not behind you. */
+type Way = { from: Place; to: Place; down: boolean; label: string; flat?: true; yaw?: number };
 const ahead = ({ x, z, turn }: { x: number; z: number; turn: number }, far: number) => ({ x: x + Math.sin(turn) * far, z: z + Math.cos(turn) * far });
 /** In front of its top step, facing down, or facing away. */
 const top = (flight: Flight, off = 0): Place => ({ ...ahead(flight, -0.35 - off), turn: flight.turn, pose: "Stand" });
 const away = (place: Place): Place => ({ ...place, turn: place.turn + Math.PI });
+const SECRET_FOOT: Place = { x: (SECRET.x0 + SECRET.x1) / 2, z: SECRET.z0 + 2.7, turn: 0, pose: "Stand" };
 const WAYS: Way[] = [
   { from: top(STAIRS), to: FOOT, down: true, label: later("Basement") },
   { from: away(FOOT), to: away(top(STAIRS, 0.5)), down: false, label: later("Lounge") },
   { from: top(STREET), to: OLD_FOOT, down: true, label: later("Underground") },
   { from: away(OLD_FOOT), to: away(top(STREET, 0.5)), down: false, label: later("Street") },
+  { from: { ...SECRET_FOOT, z: SECRET.z0 + 0.95, turn: Math.PI }, to: away(HATCH), down: false, label: later("Back to the basement"), flat: true, yaw: HATCH_VIEW },
 ];
+/** Through the secret door. Not one of those: it only opens for who knows about it. */
+const SNEAK: Way = { from: HATCH, to: SECRET_FOOT, down: false, label: "", flat: true };
 const isBelow = ({ x, z }: Spot2) => areaAt(x, z) === "basement";
 const isOld = ({ z }: Spot2) => z < -30;
+/** The rooms down there that are never seen together, and up here. */
+const levelOf = (at: Spot2): "up" | "basement" | "street" | "secret" => (!isBelow(at) ? "up" : isOld(at) ? "street" : at.z > 30 ? "secret" : "basement");
 
 /** The hole of a flight, so that nobody falls in. */
 const holeOf = ({ x, z, turn, wide, long }: Flight): Solid => {
@@ -101,7 +108,7 @@ function cut(root: T.Object3D, { x0, x1, z0, z1 }: Solid) {
   });
 }
 
-type Rooms = { basement: Part[]; street: Part[]; tunnel: typeof import("./tunnel") };
+type Rooms = { basement: Part[]; street: Part[]; secret: Part[]; tunnel: typeof import("./tunnel") };
 type Part = Pick<ReturnType<typeof createBasement>, "group" | "hides" | "paints"> & Partial<Pick<ReturnType<typeof createBasement>, "lamps" | "tick" | "boom">>;
 
 /** Call while the world is being built. `people` are never hidden with the rest, `risen` sets the light again when you are back up. */
@@ -143,13 +150,13 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
   /** Loads the rooms down there, once. */
   function load() {
     loading ??= (async () => {
-      const [basement, tunnel, { loadProps, propNames }] = await Promise.all([import("./basement"), import("./tunnel"), import("./props")]);
+      const [basement, tunnel, secret, { loadProps, propNames }] = await Promise.all([import("./basement"), import("./tunnel"), import("./secret"), import("./props")]);
       const zones = ["basement", "rails"];
       await loadProps(zones);
       if (zones.some((zone) => !propNames(zone).length)) throw new Error("no connection"); // or it stays empty until you reload
       if (gone) throw new Error("left");
-      const made = { basement: [basement.createBasement(stage, font), tunnel.createBasementPlatform(font)], street: [tunnel.createOldStation(stage, font)], tunnel };
-      for (const part of [...made.basement, ...made.street]) {
+      const made = { basement: [basement.createBasement(stage, font), tunnel.createBasementPlatform(font)], street: [tunnel.createOldStation(stage, font)], secret: [secret.createSecret(calm)], tunnel };
+      for (const part of [...made.basement, ...made.street, ...made.secret]) {
         part.group.visible = false;
         own.add(part.group);
         room.add(part.group);
@@ -166,11 +173,17 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
   }
   stage.onDispose(() => warm?.dispose());
 
+  const roomsAt = (at: Spot2): Part[] => {
+    const level = levelOf(at);
+    return level === "up" ? [] : (rooms?.[level] ?? []);
+  };
+  let level = levelOf({ x: 0, z: 0 }); // the one that is shown
   const reach = building.lamps.map(({ light: { distance, decay } }) => ({ distance, decay })); // the ride changes them
   /** Puts away the world up there and lights the one down here, or the other way round. */
   function show(at: Spot2) {
     const was = below;
     below = isBelow(at);
+    level = levelOf(at);
     if (below && !was) {
       for (const thing of room.children) {
         if (own.has(thing) || !thing.visible) continue;
@@ -183,7 +196,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       stage.renderer.shadowMap.autoUpdate = false;
       room.background = fog().color;
     }
-    for (const [part, shown] of (rooms ? [...rooms.basement.map((p) => [p, below && !isOld(at)] as const), ...rooms.street.map((p) => [p, below && isOld(at)] as const)] : [])) part.group.visible = shown && !ride;
+    for (const level of ["basement", "street", "secret"] as const) for (const part of rooms?.[level] ?? []) part.group.visible = levelOf(at) === level && !ride;
     for (const [i, { light }] of building.lamps.entries()) Object.assign(light, reach[i], below && { intensity: 0 });
     if (below) {
       fog().color.set(ride ? "#050405" : "#120d0c");
@@ -191,7 +204,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       stage.renderer.toneMappingExposure = ride ? 1.4 : 1.9;
       room.environment = glow!;
       room.environmentIntensity = ride ? 0.1 : 0.45;
-      for (const { paints, lamps } of isOld(at) ? rooms!.street : rooms!.basement) {
+      for (const { paints, lamps } of roomsAt(at)) {
         for (const paint of paints) {
           if (!envs.has(paint)) envs.set(paint, [paint.envMap, paint.envMapIntensity]);
           Object.assign(paint, { envMap: glow, envMapIntensity: 0.45 });
@@ -246,21 +259,21 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
     },
     /** What keeps the camera out of the stairs, in the basement. */
     get boom() {
-      return below && !ride ? rooms?.basement[0].boom : undefined;
+      return !ride && level !== "up" ? rooms?.[level][0].boom : undefined;
     },
     get ride() {
       return ride;
     },
     /** The top or the foot of the stairs that lead from where you are to the other level. */
-    way: (you: Spot2) => WAYS[isBelow(you) ? (isOld(you) ? 3 : 1) : 0],
+    way: (you: Spot2) => WAYS[{ up: 0, basement: 1, street: 3, secret: 4 }[levelOf(you)]],
     /** Whether you have to take the stairs to get from one spot to another. */
-    apart: (a: Spot2, b: Spot2) => isBelow(a) !== isBelow(b) || (isBelow(a) && isOld(a) !== isOld(b)),
+    apart: (a: Spot2, b: Spot2) => levelOf(a) !== levelOf(b),
     /** The stairs you are at. */
     near(you: Spot2, act: (way: Way) => void): Near | undefined {
       const way = WAYS.find(({ from }) => Math.hypot(from.x - you.x, from.z - you.z) < 1.3);
       if (!way) return (shown = undefined);
       const { x, z } = ahead(way.from, 0.6);
-      if (shown?.label !== way.label) shown = { label: way.label, at: [x, way.down ? 0.5 : 2.05, z], act: () => act(way) };
+      if (shown?.label !== way.label) shown = { label: way.label, at: [x, way.down ? 0.5 : way.flat ? 1.2 : 2.05, z], act: () => act(way) };
       return shown;
     },
     /** The stairs you walk onto now, if any. */
@@ -269,6 +282,10 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
     enter(way: Way) {
       crossing ??= { way, gone: 0, busy: false };
       void load().catch(() => {});
+    },
+    /** Takes you through the secret door. */
+    sneak(): void {
+      this.enter(SNEAK);
     },
     /** Takes you right there in the dark, without the stairs. */
     hop(you: Walker["at"], to: Place) {
@@ -291,7 +308,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
         at.x += (line.x - at.x) * k;
         at.z += (line.z - at.z) * k;
         at.turn = way.from.turn;
-        at.y = Math.max(0, far - 0.35) * STEEP * (way.down ? -1 : 1);
+        at.y = way.flat ? 0 : Math.max(0, far - 0.35) * STEEP * (way.down ? -1 : 1);
         person.pose(crossing.hop ? "Stand" : "Walk", PACE);
         person.group.position.set(at.x, at.y, at.z);
         person.group.rotation.set(0, at.turn, 0);
@@ -307,7 +324,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
             const place = to === way.from && !crossing?.hop ? { ...away(to), ...ahead(to, -0.5) } : to;
             Object.assign(at, { x: place.x, z: place.z, turn: place.turn, y: 0 });
             walker.sit(place);
-            stage.yaw = place.turn - Math.PI;
+            stage.yaw = (to === way.to ? way.yaw : undefined) ?? place.turn - Math.PI;
             show(at);
             setTimeout(() => {
               crossing = undefined;
@@ -356,7 +373,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
     tick(seconds: number, delta: number, people: Spot2[]) {
       if (ride) return ride.draw();
       const [you] = people;
-      for (const { hides, tick } of (isOld(you) ? rooms?.street : rooms?.basement) ?? []) {
+      for (const { hides, tick } of roomsAt(you)) {
         cutaway(hides, you);
         tick?.(calm ? 0 : seconds, delta);
       }

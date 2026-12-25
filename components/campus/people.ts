@@ -10,6 +10,8 @@ export const FEET = ["sneakers", "hightops", "boots"] as const;
 export const HATS = ["none", "cap", "beanie", "bucket", "kippah", "headphones", "crown", "burger", "cone", "duck", "propeller", "frog", "bluehead", "raccoon", "loaf", "tv", "lights", "plunger"] as const;
 export const GLASSES = ["none", "round", "square", "sun", "pixel", "heart", "googly"] as const;
 export const EXTRAS = ["none", "backpack", "scarf", "cape", "chain", "wings", "ring", "sax", "chocolate", "croissant", "bigburger"] as const;
+/** The cat from the secret tunnel, see pet.ts: you can only choose one once you have found it. */
+export const PETS = ["none", "ginger", "tuxedo", "snow"] as const;
 export const FACES = ["plain", "freckles", "rosy", "plaster", "moustache", "whiskers"] as const;
 /** The jokes. The lockers show them first, and the newest before the others. */
 export const MEMES: readonly unknown[] = ["bluehead", "raccoon", "loaf", "tv", "lights", "plunger", "googly", "sax", "chocolate", "croissant", "bigburger", "aura", "chic", "monday", "dog", "shark", "mfc", "sixseven", "yalla", "error", "penguin", "cat", "stonks", "michael", "blot", "burger", "cone", "duck", "propeller", "frog", "pixel", "heart", "chain", "wings", "ring", "moustache", "whiskers"];
@@ -41,6 +43,7 @@ export type Look = {
   glasses: Of<typeof GLASSES>;
   extra: Of<typeof EXTRAS>;
   extraColor: string;
+  pet: Of<typeof PETS>;
   tall: Of<typeof SIZES>;
   wide: Of<typeof SIZES>;
 };
@@ -53,7 +56,7 @@ export const CLOTHES = ["#efb13c", "#e2654f", "#b8344a", "#ef8fa3", "#6a55a8", "
 
 const BASE: Look = {
   skin: "#e3a77f", eyes: "#5b3622", face: "plain", hair: "#4b2a20", style: "short", wear: "hoodie", top: "#efb13c", print: "plain", second: "#f3ead8", legs: "jeans", pants: "#33405f",
-  feet: "sneakers", shoes: "#e2654f", hat: "none", hatColor: "#e2654f", glasses: "none", extra: "none", extraColor: "#2f7f86", tall: 1, wide: 1,
+  feet: "sneakers", shoes: "#e2654f", hat: "none", hatColor: "#e2654f", glasses: "none", extra: "none", extraColor: "#2f7f86", pet: "none", tall: 1, wide: 1,
 };
 
 /** What you can start from. */
@@ -87,7 +90,7 @@ export const FRIENDS: { name: string; look: Look }[] = [
 export const RIVAL = 1;
 
 const COLOR = /^#[0-9a-f]{6}$/;
-const LISTS: Partial<Record<keyof Look, readonly unknown[]>> = { style: STYLES, wear: WEARS, print: PRINTS, legs: LEGS, feet: FEET, hat: HATS, glasses: GLASSES, extra: EXTRAS, face: FACES, tall: SIZES, wide: SIZES };
+const LISTS: Partial<Record<keyof Look, readonly unknown[]>> = { style: STYLES, wear: WEARS, print: PRINTS, legs: LEGS, feet: FEET, hat: HATS, glasses: GLASSES, extra: EXTRAS, face: FACES, pet: PETS, tall: SIZES, wide: SIZES };
 
 /** A look from somebody else or from last time: what isn't one of the choices becomes the first outfit's. */
 export function readLook(from: unknown): Look {

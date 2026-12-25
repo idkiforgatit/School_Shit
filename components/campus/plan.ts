@@ -118,6 +118,13 @@ export const ARCH = { z: 0, wide: 4.6, high: 2.5 };
 /** Where you stand when you have come down its stairs. */
 export const FOOT: Place = { x: 302.6, z: 1.4, turn: Math.PI, pose: "Stand" };
 
+/** In front of the secret door in the side of those stairs, facing it, and the tunnel behind it (secret.ts). */
+export const HATCH: Place = { x: 303.9, z: 4.36, turn: -Math.PI / 2, pose: "Stand" };
+export const SECRET: Solid = { x0: 300, x1: 303.3, z0: 60, z1: 73.5 };
+
+/** From where the camera sees that door, past the cooler. */
+export const HATCH_VIEW = Math.PI / 2 + 0.6;
+
 /** The railway: three tracks along z, and you ride towards -z. `x` is the middle track, `y` the top of the rails; the platform is on the left. */
 export const RAILS = { x: 319.5, gap: 2.2, y: -0.62 };
 /** What you can walk on beside the tracks, at the basement and at the old station. */

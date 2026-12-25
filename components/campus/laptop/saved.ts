@@ -10,7 +10,9 @@ export const SETTINGS = "settings";
 /** How far you are with learning, and the test you are in, see ../use-learned.ts. */
 export const LEARNED = "learned";
 export const TEST = "test";
-const KEPT = [ME, SETTINGS, LEARNED, TEST];
+/** Whether you have found the secret cat, see ../secret.ts. */
+export const FOUND = "found";
+const KEPT = [ME, SETTINGS, LEARNED, TEST, FOUND];
 const known = new Map<string, unknown>(); // also keeps work alive while the laptop is on, if the browser won't save
 const listeners = new Set<() => void>();
 const refused = new Set<string>(); // what it won't save now
