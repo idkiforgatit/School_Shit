@@ -2,7 +2,7 @@
 import * as T from "three";
 import { BOARD, BOARD_VIEW, createBoard } from "./board/board";
 import { add, COLOR, drawn, footprint, group, merge, type Place, stool, type Vec3 } from "./kit";
-import { ARCADE, CLASS_X, COOK, FUSES, HALL, HOCKEY, HOUSE, LAUNCH, PLATFORMS, RAMP, SCREEN, SEATS, TABLES } from "./plan";
+import { ARCADE, CLASS_X, COOK, FUSES, HALL, HOCKEY, HOUSE, LAUNCH, OLD_TV, PLATFORMS, RAMP, SCREEN, SEATS, TABLES } from "./plan";
 import { prop } from "./props";
 import { later, t } from "./say";
 import type { Stage, View } from "./stage";
@@ -42,6 +42,23 @@ const laptopAt = (seat: Place): Thing => {
   };
 };
 
+/** Watching TV from a place. `screen` is the one you see there. */
+const watch = (screen: typeof SCREEN, place: Place, at: Vec3): Thing => {
+  const { x, y, z, wide, high, turn } = screen;
+  const [dx, dz] = [Math.abs(Math.cos(turn)) * (wide / 2) + 0.05, Math.abs(Math.sin(turn)) * (wide / 2) + 0.05];
+  return {
+    kind: "tv", label: later("Watch TV"), place, at,
+    hit: [[x - dx, y - high / 2, z - dz], [x + dx, y + high / 2, z + dz]],
+    view: { x, y, z, width: wide + 0.14, height: high + 0.14, pitch: 0, yaw: turn, ease: 5 },
+    many: true,
+  };
+};
+const facing = (screen: typeof SCREEN, far: number): Place => ({ x: screen.x + Math.sin(screen.turn) * far, z: screen.z + Math.cos(screen.turn) * far, turn: screen.turn + Math.PI, pose: "Stand" });
+/** What you can do once you sit there: the soft seats round both TVs. */
+export const SOFAS: Thing[] = [...SEATS.lounge.map((seat) => [SCREEN, seat] as const), ...SEATS.basement.filter(({ x }) => x < OLD_TV.x).map((seat) => [OLD_TV, seat] as const)]
+  .filter(([, { pose }]) => pose !== "Desk")
+  .map(([screen, seat]) => watch(screen, seat, [seat.x, 1.5, seat.z]));
+
 export const THINGS: Thing[] = [
   {
     kind: "board",
@@ -59,15 +76,7 @@ export const THINGS: Thing[] = [
     hit: [[PIANO.x, 0, PIANO.z - 0.75], [PIANO.x + 0.68, 1.3, PIANO.z + 0.75]],
     view: { x: PIANO.x + 0.5, y: 0.95, z: PIANO.z, width: 2.1, height: 1.5, pitch: 0.42, yaw: YAW + 0.5, ease: 6 },
   },
-  {
-    kind: "tv",
-    label: later("Watch TV"),
-    place: { x: SCREEN.x + 2.7, z: SCREEN.z, turn: -YAW, pose: "Stand" },
-    at: [SCREEN.x + 0.1, SCREEN.y, SCREEN.z],
-    hit: [[HOUSE.x0, SCREEN.y - SCREEN.high / 2, SCREEN.z - SCREEN.wide / 2], [SCREEN.x + 0.05, SCREEN.y + SCREEN.high / 2, SCREEN.z + SCREEN.wide / 2]],
-    view: { x: SCREEN.x, y: SCREEN.y, z: SCREEN.z, width: SCREEN.wide + 0.14, height: SCREEN.high + 0.14, pitch: 0, yaw: YAW, ease: 5 },
-    many: true,
-  },
+  watch(SCREEN, facing(SCREEN, 2.7), [SCREEN.x + 0.1, SCREEN.y, SCREEN.z]),
   {
     kind: "kitchen",
     label: later("Cook"),
@@ -102,6 +111,7 @@ export const THINGS: Thing[] = [
     view: { x: FUSES.x, y: 1.2, z: FUSES.z, width: 2.2, height: 2.4, pitch: 0.12, yaw: -YAW + 0.7, ease: 4 },
   },
   // In the basement and at the other end of its railway
+  watch(OLD_TV, facing(OLD_TV, 1.35), [OLD_TV.x, 0.95, OLD_TV.z]),
   ...Object.values(PLATFORMS).map(({ x1: edge, z0, z1 }, i): Thing => {
     const z = (z0 + z1) / 2 + 0.6;
     return {

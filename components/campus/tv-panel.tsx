@@ -46,7 +46,7 @@ export function TvPanel({ world }: { world: RefObject<World | null> }) {
     () =>
       world.current?.onLabels(() => {
         if (!glass.current || !world.current) return;
-        const [a, b] = tv.corners.map((corner) => world.current!.project(corner));
+        const [a, b] = tv.corners().map((corner) => world.current!.project(corner));
         Object.assign(glass.current.style, { left: `${a.x}px`, top: `${a.y}px`, width: `${b.x - a.x}px`, height: `${b.y - a.y}px` });
       }),
     [world, tv],

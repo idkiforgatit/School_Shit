@@ -56,7 +56,11 @@ export const PICNIC = [{ x: 1.7, z: -18.4 }, { x: 5.9, z: -17.4 }];
 export const SWINGS = [{ x: -11, z: -19.6 }, { x: -9.4, z: -19.6 }];
 
 /** The big TV over the sideboard, on the wall to the west: the middle of its picture. */
-export const SCREEN = { x: HOUSE.x0 + 0.075, y: 1.27, z: -0.74, wide: 1.6, high: 0.9 };
+export const SCREEN = { x: HOUSE.x0 + 0.075, y: 1.27, z: -0.74, wide: 1.6, high: 0.9, turn: Math.PI / 2 };
+/** The old one in the basement, which shows the same. */
+export const OLD_TV = { x: 304.5, y: 0.45, z: -4.3, wide: 0.55, high: 0.31, turn: -0.72 };
+/** The small sofa across the room from the big TV. */
+export const SETTEE = { x: 0.12, z: -1.2, turn: -1.52, size: 1.12 };
 /** Where you stand to cook, between the bar and the stove. */
 export const COOK: Place = { x: 6.5, z: 0.05, turn: Math.PI / 2, pose: "Stand" };
 
@@ -143,6 +147,11 @@ export const SEATS: { lounge: Place[]; class: Place[]; yard: Place[]; basement: 
     den(0.44, -2.86, -0.1, "Sofa"), den(-1.9, -0.85, 0.85, "Beanbag"),
     at(TABLES[0], 0.68, -0.9), at(TABLES[0], -0.68, 0.9), at(TABLES[0], 0.68, 0.9),
     ...[-0.68, 0.68].flatMap((x) => [at(TABLES[1], x, -0.9), at(TABLES[1], x, 0.9)]),
+    ...[-0.32, 0.32].map((x): Place => ({
+      x: SETTEE.x + Math.cos(SETTEE.turn) * x + Math.sin(SETTEE.turn) * 0.11,
+      z: SETTEE.z - Math.sin(SETTEE.turn) * x + Math.cos(SETTEE.turn) * 0.11,
+      turn: SETTEE.turn, pose: "Sofa",
+    })),
   ],
   class: [desk(-1, 0), desk(1, 0), desk(-1, 1), desk(0, 1), desk(0, 0), desk(1, 1)],
   yard: [

@@ -3,7 +3,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { add, ball, block, box, footprint, group, merge, rod, seeded, stringLights, type Vec3 } from "./kit";
-import { ARCADE, ARCH, BASEMENT, DRUM, FOOT, HOCKEY, LOW, SEATS, STAIRS } from "./plan";
+import { ARCADE, ARCH, BASEMENT, DRUM, FOOT, HOCKEY, LOW, OLD_TV, SEATS, STAIRS } from "./plan";
 import { prop } from "./props";
 import { sign } from "./shell";
 import type { Stage } from "./stage";
@@ -11,6 +11,7 @@ import { rug } from "./soft";
 import { surfaced } from "./surface";
 import type { Solid } from "./walk";
 import { t } from "./say";
+import { createCameraBoom, volume } from "./camera";
 import { file } from "./file";
 
 /** A wall or ceiling that hides while it is between the camera and you, like in building.ts. */
@@ -312,27 +313,25 @@ export function createBasement(stage: Stage, font: string) {
       return [x, TALL - 0.24 * (((x - a) / (b - a)) * 2 - 1) ** 2, from + (till - from) * v];
     });
   };
-  const patch = group(root, [0, 0, 0]); // over the stairs, while they are hidden
   let vaulted = 0;
   for (let bay = 0; bay < edges.length - 1; bay++)
     if (bay === 3) vaulted += vault(above, bay, z0 - OVER, hole.z0) + vault(above, bay, z1, z1 + OVER) + vault(above, bay, hole.z0, z1, hole.x1);
     else vaulted += vault(above, bay, z0 - OVER, z1 + OVER);
-  vault(patch, 3, hole.z0, z1);
   for (const x of [x0 - OVER / 2, x0, ...beams]) {
     const long = z1 - z0 + 2 * OVER;
     box(above, [0.15, 0.022, long], RUSTY, [x, LOW + 0.011, 0], 0.006);
     block(above, [0.026, 0.26, long], RUSTY, [x, LOW + 0.14, 0]);
   }
-  // The well of the stairs, with the light of the lounge at its top
+  // The well of the stairs, with the light of the lounge at its top. It goes with the ceiling, or it would stand in the way of who looks in from above
   const FRAME = "wood #5a3d2c";
-  box(stairs, [2.36, 0.26, 0.12], FRAME, [303.1, LOW + 0.14, hole.z0], 0.014);
-  box(stairs, [0.1, 0.3, z1 - hole.z0], FRAME, [hole.x1, LOW + 0.14, (hole.z0 + z1) / 2], 0.014);
-  const well = (x: number, z: number, turn: number, long: number) => add(stairs, new T.PlaneGeometry(long, 0.95), "wall #cbbd9f", [x, LOW + 0.72, z]).rotation.set(0, turn, 0);
+  box(above, [2.36, 0.26, 0.12], FRAME, [303.1, LOW + 0.14, hole.z0], 0.014);
+  box(above, [0.1, 0.3, z1 - hole.z0], FRAME, [hole.x1, LOW + 0.14, (hole.z0 + z1) / 2], 0.014);
+  const well = (x: number, z: number, turn: number, long: number) => add(above, new T.PlaneGeometry(long, 0.95), "wall #cbbd9f", [x, LOW + 0.72, z]).rotation.set(0, turn, 0);
   well(hole.x0, (hole.z0 + z1) / 2, Math.PI / 2, z1 - hole.z0);
   well(hole.x1, (hole.z0 + z1) / 2, -Math.PI / 2, z1 - hole.z0);
   well(FOOT.x, z1, Math.PI, 1.28);
   well(FOOT.x, hole.z0, 0, 1.28);
-  add(stairs, new T.PlaneGeometry(1.28, z1 - hole.z0).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: "#c98f55" }), [FOOT.x, LOW + 1.19, (hole.z0 + z1) / 2]);
+  add(above, new T.PlaneGeometry(1.28, z1 - hole.z0).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: "#c98f55" }), [FOOT.x, LOW + 1.19, (hole.z0 + z1) / 2]);
   for (const [x, z] of [[304.3, 1.95], [309.1, 1.95]]) {
     const post = group(root, [x, 0, z]);
     rod(post, 0.075, LOW - 0.12, "gloss #3b4f48", [0, LOW / 2, 0], 0.062);
@@ -406,6 +405,7 @@ export function createBasement(stage: Stage, font: string) {
     const face = group(on, [304.75 - MIDDLE, 0, 0.62], -0.72);
     show(face, `tv-${i as 0 | 1}`, bulged(0.575, 0.46, 0.012), [-0.14, 0.45, 0.2135], lit);
   }
+  group(north, [OLD_TV.x - MIDDLE, OLD_TV.y, OLD_TV.z - z0], OLD_TV.turn).name = "old-tv"; // for what is on, see tv.ts
   prop(things, "basement/console", [303.92, 0.02, -3.62], -0.9);
   const lead = (points: Vec3[], color = "#262226") => add(things, new T.TubeGeometry(new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p))), points.length * 6, 0.006, 5), `rubber ${color}`, [0, 0, 0]);
   lead([[303.9, 0.05, -3.55], [303.7, 0.025, -3.2], [303.95, 0.025, -2.7], [303.45, 0.025, -2.45], [303.2, 0.04, -2.25]]);
@@ -636,8 +636,6 @@ export function createBasement(stage: Stage, font: string) {
       c.multiplyScalar((1 - 0.5 * near(beam, 0.16)) * Math.max(0, 1 - beyond / OVER));
     });
   shadeVault(merge(above, paint), vaulted);
-  const patched = merge(patch, paint);
-  shadeVault(patched, patched.geometry.attributes.position.count);
   merge(stairs, paint);
   for (const post of root.children.filter((c) => c.name === "post")) merge(post, paint);
   merge(things, paint);
@@ -658,7 +656,6 @@ export function createBasement(stage: Stage, font: string) {
     { whole: west, axis: "x", plane: x0, box: space([x0 - 0.3, x0 + 0.1], [-1, TALL], [z0, z1]) },
     { whole: east, axis: "x", plane: EAST, box: space([EAST - 0.1, x1 + 0.1], [-1, TALL], [z0, z1]) },
     { whole: above, axis: "y", plane: LOW - 0.05, box: space([x0, x1], [LOW - 0.05, TALL], [z0, z1]) },
-    { whole: stairs, axis: "z", plane: z1, box: space([FOOT.x - 0.65, FOOT.x + 0.65], [0, LOW], [first, z1]) },
     ...root.children.filter((c) => c.name === "post").map((whole): Hide => ({ whole, axis: "y", plane: NEVER, box: space([whole.position.x - 0.12, whole.position.x + 0.12], [0, LOW], [whole.position.z - 0.12, whole.position.z + 0.12]) })),
   ];
 
@@ -667,9 +664,10 @@ export function createBasement(stage: Stage, font: string) {
     solids,
     hides,
     lamps,
+    /** Keeps the camera on your side of the stairs: they are at your back when you come down. */
+    boom: createCameraBoom(Array.from({ length: steps }, (_, i) => volume({ x0: FOOT.x - 0.6, x1: FOOT.x + 0.6, z0: first + i * tread, z1 }, 0, (i + 1) * rise))),
     paints: [paint, ink],
     tick(seconds: number, _delta: number) {
-      patch.visible = above.visible && !stairs.visible;
       string.visible = Math.abs(stage.camera.position.z - 1.95) > 1.5; // or a bulb hangs in front of your nose
       for (const [i, on] of picture.entries()) on.visible = i === Math.floor(seconds * 1.6) % 2;
       if (!stage.calm) bulbs.color.set("#ffd9a0").multiplyScalar(0.97 + 0.03 * Math.sin(seconds * 3.1));

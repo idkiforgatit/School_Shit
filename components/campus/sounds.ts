@@ -173,36 +173,8 @@ export const sounds = {
     beep(230, 90, 0.3 * loud, 0.08);
     noise(1700, 0.24 * loud, 0.04);
   },
-  drops(loud: number) {
-    for (let i = 0; i < 16; i++) beep(500 + Math.random() * 700, 900 + Math.random() * 900, 0.03 * loud, 0.05, i * 0.075 + Math.random() * 0.04);
-  },
-  squeak(loud: number) {
-    beep(900, 1600, 0.11 * loud, 0.08);
-    beep(1500, 850, 0.11 * loud, 0.12, 0.11);
-  },
-  /** Somebody left a whoopee cushion. */
-  toot(loud: number) {
-    beep(124, 74, 0.26 * loud, 0.5, 0, 0, true);
-    beep(131, 62, 0.2 * loud, 0.42, 0.05, 0, true);
-  },
-  cuckoo(loud: number) {
-    for (const wait of [0.5, 1.4]) {
-      beep(740, 735, 0.16 * loud, 0.3, wait);
-      beep(588, 584, 0.16 * loud, 0.45, wait + 0.33);
-    }
-  },
   jingle(loud: number) {
     for (const [i, pitch] of [523, 659, 784, 1047].entries()) beep(pitch, pitch, 0.07 * loud, 0.16, i * 0.09);
-  },
-  /** Small wheels on boards, there and back. */
-  roll(loud: number) {
-    beep(96, 60, 0.14 * loud, 1.5, 0, 0, true);
-    beep(60, 98, 0.1 * loud, 1.5, 1.4, 0, true);
-  },
-  /** Curtain rings on a rod. */
-  slide(loud: number) {
-    for (let i = 0; i < 9; i++) beep(2100 + (i % 3) * 260, 1900, 0.018 * loud, 0.04, i * 0.055);
-    noise(1500, 0.16 * loud, 0.45, 0.6);
   },
 
   /* The kitchen (kitchen.ts, burger.ts). `loud` as above. */

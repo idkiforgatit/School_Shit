@@ -102,7 +102,7 @@ function cut(root: T.Object3D, { x0, x1, z0, z1 }: Solid) {
 }
 
 type Rooms = { basement: Part[]; street: Part[]; tunnel: typeof import("./tunnel") };
-type Part = Pick<ReturnType<typeof createBasement>, "group" | "hides" | "paints"> & Partial<Pick<ReturnType<typeof createBasement>, "lamps" | "tick">>;
+type Part = Pick<ReturnType<typeof createBasement>, "group" | "hides" | "paints"> & Partial<Pick<ReturnType<typeof createBasement>, "lamps" | "tick" | "boom">>;
 
 /** Call while the world is being built. `people` are never hidden with the rest, `risen` sets the light again when you are back up. */
 export function createUnder(stage: Stage, building: ReturnType<typeof createBuilding>, host: HTMLElement, font: string, people: T.Object3D[], risen: () => void) {
@@ -243,6 +243,10 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
     /** On the stairs. */
     get crossing() {
       return Boolean(crossing);
+    },
+    /** What keeps the camera out of the stairs, in the basement. */
+    get boom() {
+      return below && !ride ? rooms?.basement[0].boom : undefined;
     },
     get ride() {
       return ride;

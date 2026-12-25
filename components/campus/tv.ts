@@ -2,7 +2,7 @@
 import * as T from "three";
 import { box, group, merge, rod, type Vec3 } from "./kit";
 import { quietNow } from "./piano-sound";
-import { DEN, SCREEN } from "./plan";
+import { areaAt, DEN, OLD_TV, SCREEN } from "./plan";
 import { createQuiz, rightAnswer, type Topic, TOPICS } from "./questions";
 import { later, spoken, t } from "./say";
 import { TV } from "./shared";
@@ -86,6 +86,13 @@ export function createTv(room: Room) {
   glass.position.z = 0.0725;
   set.add(glass);
   stage.onDispose(() => picture.dispose());
+  // The old one in the basement shows it too, with black above and below. While it is off somebody's game is on
+  const old = new T.Group();
+  old.add(new T.Mesh(new T.PlaneGeometry(0.575, 0.46), new T.MeshBasicMaterial({ color: "#08080a" })), new T.Mesh(new T.PlaneGeometry(OLD_TV.wide, OLD_TV.high), glass.material));
+  old.children[0].position.z = 0.014;
+  old.children[1].position.z = 0.016;
+  /** The one in the room you are in. */
+  const near = () => (areaAt(you.at.x, you.at.z) === "basement" ? OLD_TV : SCREEN);
 
   const REMOTE: Vec3 = [DEN.x - 0.13, 0.405, DEN.z - 0.63];
   const remote = group(room.things, REMOTE, 1.2);
@@ -277,7 +284,7 @@ export function createTv(room: Room) {
   let line = ""; // what is being said
   let voice: { who: Who; till: number; next: number } | undefined;
   const PITCH: Record<Who, number> = { michael: 430, blot: 150, blue: 210, duck: 560 };
-  const loudness = () => volume * (watching ? 1 : 0.4 * Math.max(0, 1 - Math.hypot(you.at.x - SCREEN.x, you.at.z - SCREEN.z) / 6));
+  const loudness = () => volume * (watching ? 1 : 0.4 * Math.max(0, 1 - Math.hypot(you.at.x - near().x, you.at.z - near().z) / 6));
   const silence = () => {
     voice = undefined;
     if (line) globalThis.speechSynthesis?.cancel();
@@ -311,10 +318,14 @@ export function createTv(room: Room) {
 
   let drawnAt = 0;
   let minute = 0;
+  const pokes = [{ label: later("Take the remote"), at: REMOTE, reach: 1.3, act: () => room.use("tv") }];
   const toy: Toy = {
-    pokes: () => [{ label: later("Take the remote"), at: REMOTE, reach: you.seat ? 2.2 : 1.3, sitting: true, act: () => room.use("tv") }],
+    pokes: () => pokes,
     tick(seconds) {
-      if (!room.things.visible) return silence();
+      if (near() === OLD_TV) {
+        if (!old.parent) stage.room.getObjectByName("old-tv")?.add(old); // the basement is only loaded when somebody goes there
+        old.visible = on.app !== "off";
+      } else if (!room.things.visible) return silence();
       talk(seconds);
       if (on.app === "home" && minute !== new Date().getMinutes()) dirty = true;
       if (!dirty && !(PROGRAMMES[on.app] && !on.held && seconds - drawnAt > 1 / 12)) return;
@@ -348,7 +359,11 @@ export function createTv(room: Room) {
       else put({ item: LINK });
     },
     /** The corners of the picture in the room. */
-    corners: [[SCREEN.x, SCREEN.y + SCREEN.high / 2, SCREEN.z + SCREEN.wide / 2], [SCREEN.x, SCREEN.y - SCREEN.high / 2, SCREEN.z - SCREEN.wide / 2]] as [Vec3, Vec3],
+    corners(): [Vec3, Vec3] {
+      const { x, y, z, wide, high, turn } = near();
+      const [dx, dz] = [(Math.cos(turn) * wide) / 2, (-Math.sin(turn) * wide) / 2];
+      return [[x - dx, y + high / 2, z - dz], [x + dx, y - high / 2, z + dz]];
+    },
     /** You stand in front of it with the remote: then it is as loud as it goes. */
     watch: (yes: boolean) => void (watching = yes),
     /** From 0 to 1. Only you hear the difference. */

@@ -5,7 +5,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { furnishKitchen } from "./kitchen";
 import { add, ball, block, box, footprint, group, laptop, merge, mug, plant, rod, seeded, type Vec3 } from "./kit";
-import { DEN, SEATS, TABLES, TEACHER } from "./plan";
+import { DEN, SEATS, SETTEE, TABLES, TEACHER } from "./plan";
 import { prop } from "./props";
 import type { Paints, Sides } from "./shell";
 import type { Solid } from "./walk";
@@ -86,9 +86,9 @@ function makeSheet() {
 }
 export type Sheet = ReturnType<typeof makeSheet>;
 
-/** Plants that stand on the floor or, `up` metres high, on a stool. You can water the thirsty ones. */
-export const PLANTS: [x: number, z: number, size: number, up: number, thirsty: boolean][] = [
-  [-6.95, 4.85, 1.5, 0, true], [-6.35, 5.05, 0.8, 0, false], [6.95, 4.95, 1.35, 0, false], [-0.4, 5.0, 1.2, 0, true], [0.3, 5.12, 0.62, 0.42, true], [-5.02, -4.95, 0.72, 0, true],
+/** Plants that stand on the floor or, `up` metres high, on a stool. */
+const PLANTS: [x: number, z: number, size: number, up: number][] = [
+  [-6.95, 4.85, 1.5, 0], [-6.35, 5.05, 0.8, 0], [6.95, 4.95, 1.35, 0], [-0.4, 5.0, 1.2, 0], [0.3, 5.12, 0.62, 0.42], [-5.02, -4.95, 0.72, 0],
 ];
 /** Which of SEATS.lounge are beanbags. */
 export const BEANBAGS = [1, 4];
@@ -151,7 +151,7 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
   solids.push({ x0: lamp.position.x - 0.12, x1: lamp.position.x + 0.12, z0: lamp.position.z - 0.12, z1: lamp.position.z + 0.12 });
 
   // The settee closes the circle round the table; somebody left a jumper over its back
-  const settee = group(things, [0.12, 0, -1.32], -2.06, 1.12);
+  const settee = group(things, [SETTEE.x, 0, SETTEE.z], SETTEE.turn, SETTEE.size);
   put(settee, [["lounge/settee", 0, 0, 0], ["lounge/jumper", 0.122, 0.091, -0.302, 0, 1, "#8a4a50"]]);
   solid(settee);
 
@@ -256,8 +256,8 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
   /* ---------- flags and plants ---------- */
   bunting(right, -5.3, 5.3, 3.42);
   box(rugs, [1.25, 0.024, 0.62], "carpet #6b5a47", [3.1, 0.004, -5.05], 0.008);
-  for (const [x, z, size, up, thirsty] of PLANTS) {
-    if (!thirsty) plant(things, [x, up, z], size);
+  for (const [x, z, size, up] of PLANTS) {
+    plant(things, [x, up, z], size);
     if (up) {
       rod(things, 0.15, 0.025, OAK, [x, up - 0.013, z]);
       for (const a of [0, 2.1, 4.2]) rod(things, 0.011, up, WALNUT, [x + Math.cos(a) * 0.1, up / 2 - 0.01, z + Math.sin(a) * 0.1], 0.013);

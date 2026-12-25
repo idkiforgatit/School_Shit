@@ -3,7 +3,7 @@ import type { Place, Vec3 } from "./kit";
 import { SWINGS } from "./plan";
 import { later } from "./say";
 import type { Stage } from "./stage";
-import { type Thing, THINGS } from "./things";
+import { SOFAS, type Thing, THINGS } from "./things";
 import type { Poke } from "./toys";
 import type { Solid } from "./walk";
 import { beside, RUN, SWING_BAR, WALK, type Walker } from "./walker";
@@ -54,6 +54,7 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
   };
 
   const things: Seat[] = THINGS.map((thing) => ({ ...thing, thing }));
+  const sofas: Seat[] = SOFAS.map((thing) => ({ ...thing, thing }));
   const used = new Set(THINGS.map((thing) => thing.place));
   const chairs: Seat[] = seats
     .filter((s) => !used.has(s))
@@ -91,7 +92,7 @@ export function createPlayer(stage: Stage, walker: Walker, seats: Place[], solid
         const far = Math.hypot(poke.at[0] - x, poke.at[2] - z) / (poke.reach ?? 1.3);
         if (far < least) [least, best] = [far, poke];
       }
-      if (seat) return things.find(({ place }) => place === seat) ?? best;
+      if (seat) return [...things, ...sofas].find(({ place }) => place === seat) ?? best;
       for (const { near, foot } of all) {
         const far = Math.min(
           Math.hypot(foot.x - x, foot.z - z),

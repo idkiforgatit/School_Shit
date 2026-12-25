@@ -1,15 +1,14 @@
-// Everything else in the school that reacts when you touch it: lamps, the cat, records, books, plants.
+// What else you can do in the lounge: the lights, music, the cat, something to read and the small games. The rest only stands there.
 // Everybody sees the same: each thing has a number in shared.ts, and how it looks follows from how long ago somebody touched it.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MICHAEL } from "./calls";
 import { CAPITALS } from "./facts";
-import { leafPaints } from "./foliage";
 import * as hebrew from "./he/facts";
-import { add, angleTo, ball, block, box, group, merge, plant, rod, stringLights, type Vec3 } from "./kit";
+import { add, angleTo, ball, block, box, group, merge, rod, stringLights, type Vec3 } from "./kit";
 import { asks, ballAt, END, hitter, move as go, pack, points, score, squareAt, STROKE, TABLE, toss, unpack } from "./lounge-games";
-import { BEANBAGS, BRASS, CREAM, dart, GREEN, HOOK, IRON, lying, OAK, OCHRE, openSheet, PLANTS, RUST, WALNUT } from "./lounge-furniture";
-import { DEN, HOLES, HOUSE, SEATS, TABLES } from "./plan";
+import { BEANBAGS, BRASS, CREAM, dart, GREEN, HOOK, IRON, lying, OAK, OCHRE, openSheet, RUST, WALNUT } from "./lounge-furniture";
+import { DEN, HOLES, HOUSE, SEATS, SETTEE, TABLES } from "./plan";
 import { prop } from "./props";
 import { createQuiz, rightAnswer, type Topic, TOPICS } from "./questions";
 import { recordPlayer, RECORDS, strum } from "./records";
@@ -20,29 +19,13 @@ import { sounds } from "./sounds";
 import type { Poke, Room, Toy } from "./toys";
 
 /** The number of each thing in shared.ts. */
-const LAMP = 50, DESK = 51, BULBS = 53, SWITCH = 54, RECORD = 55, CAT = 56, BOOK = 57, GLOBE = 58, PLANT = 59, GUITAR = 63, DARTS = 64, TENNIS = 65, GAME = 66, BOARD = 67,
-  CONSOLE = 68, PILLOW = 69, MAP = 71, CURTAINS = 72, COATS = 73, NOTICES = 74, BAG = 75, PIZZA = 77, CHAIR = 78, CLOCK = 79, SHOES = 80;
+const BULBS = 53, SWITCH = 54, RECORD = 55, CAT = 56, BOOK = 57, GLOBE = 58, GUITAR = 63, DARTS = 64, TENNIS = 65, GAME = 66, PILLOW = 69;
 
-const POCKETS = [
-  later("A bus ticket from three winters ago"), later("Half a biscuit. Still crunchy"), later("A key that fits nothing"), later("A note: “Meet me at the cat”"),
-  later("Eleven pencils and no sharpener"), later("A very small paper plane"),
-];
-const NOTICE = [
-  later("Lost: one left sock. It may be in a backpack"), later("The cat gets up after six pats. Science!"), later("Chess club: nobody came. Checkmate"), later("Wanted: somebody to serve at table tennis"),
-  later("Three darts, and the last one goes to whoever knows the answer"), later("Free to a good home: homework, slightly wrong"), later("Whoever watered the plants: thank you. Whoever drowned them: talk to us"),
-];
-const PLACES = [
-  later("Mount Homework: nobody has come back yet"), later("The Bay of Snacks: always go west"), later("The Great Nap Sea: calm all year round"), later("Here be hamsters. One of them teaches"), later("X marks the spot. Somebody was faster"),
-];
-const FINDS: [name: string, words: string, scale?: number][][] = [
-  [["pokes/duck", later("A rubber duck. Tell it your homework, it helps")], ["school/skull", later("Biology has been looking for this")], ["pokes/sock", later("The left sock! Nobody knows since when")]],
-  [["school/football", later("How did that fit in there?")], ["school/apple", later("Lunch, from last term")], ["school/cup", later("World champion in finding excuses"), 0.8]],
-];
 const COLORS = [["#b8402f", later("Red")], ["#2b679c", later("Blue")], ["#d59d2b", later("Yellow")], ["#ece3cf", later("White")]] as const;
 const NONE: number[] = [];
 
-/** Which way the camera faces to see that wall. */
-const [SOUTH, EAST] = [Math.PI, -Math.PI / 2];
+/** Which way the camera faces to see the wall with the darts. */
+const SOUTH = Math.PI;
 
 /** What is still moving `s` seconds after a push, from -1 to 1. */
 const swing = (s: number, fast = 9, calm = 2) => (s < 7 ? Math.sin(s * fast) * Math.exp(-s * calm) : 0);
@@ -59,7 +42,7 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
   const moves: ((seconds: number) => void)[] = [];
   const list: Poke[] = [];
 
-  /** Something that moves on its own. What it stands on comes first. */
+  /** Something that moves on its own, or hangs where nothing else does. What it stands on comes first. */
   function part(to: T.Object3D, at: Vec3 = [0, 0, 0], turn = 0) {
     const one = group(to, at, turn);
     parts.push(one);
@@ -109,31 +92,20 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
   }
 
   /* ---------- lamps ---------- */
-  /** Whether it is on: what counts is what was touched last, the lamp itself or the switch at the door. */
-  function on(key: number) {
-    const own = shared.get(key);
-    const all = shared.get(SWITCH);
-    return (own && (!all || own.at >= all.at) ? own : all)?.n[0] ?? 1;
-  }
   const bright = [1, 1, 1];
   const dim = (i: number, to: number) => {
     if (bright[i] !== to) room.dim(i, (bright[i] = to));
   };
   /** The same shade twice, one that shines and one that doesn't. */
-  function lamp(key: number, holder: T.Object3D, shade: () => T.BufferGeometry, y: number, at: Vec3, sitting: boolean) {
+  function lamp(holder: T.Object3D, shade: () => T.BufferGeometry, y: number) {
     const [shines, dark] = [lit, ink].map((paint) => {
       const one = part(holder);
       show(one, "shade", shade(), [0, y, 0], paint);
       return one;
     });
-    const label = offer(later("Turn the lamp off"), at, () => shared.set(key, [on(key) ? 0 : 1]), 0.9, sitting);
-    watch(key, at, (_, near) => sounds.click(near), (s) => {
-      dark.visible = !(shines.visible = Boolean(on(key)));
-      holder.rotation.x = swing(s, 14, 5) * 0.03;
-      label(shines.visible ? later("Turn the lamp off") : later("Turn the lamp on"));
-    });
+    moves.push(() => void (dark.visible = !(shines.visible = state(SWITCH)[0] !== 0)));
   }
-  lamp(LAMP, group(things, [DEN.x - 1.42, 0, DEN.z - 3.05]), () => new T.CylinderGeometry(0.17, 0.23, 0.3, 28, 1, true), 1.66, [DEN.x - 1.42, 1.15, DEN.z - 2.95], false);
+  lamp(group(things, [DEN.x - 1.42, 0, DEN.z - 3.05]), () => new T.CylinderGeometry(0.17, 0.23, 0.3, 28, 1, true), 1.66);
   for (const [i, table] of TABLES.entries()) {
     const stand = part(things, [table.x - 0.12, 0.74, table.z + (i ? 0.18 : 0.08)], i ? 2.6 : -0.5);
     rod(stand, 0.075, 0.02, IRON, [0, 0.01, 0], 0.07);
@@ -143,7 +115,7 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
     hood.rotation.z = 0.5;
     const round = (line: number[][]) => new T.LatheGeometry(line.map(([r, h]) => new T.Vector2(r, h)), 20);
     add(hood, round([[0.078, -0.075], [0.08, -0.075], [0.066, -0.03], [0.03, 0.005], [0.022, 0.035], [0, 0.037]]), `gloss ${GREEN}`, [0, 0, 0]);
-    lamp(DESK + i, hood, () => round([[0, 0], [0.028, 0], [0.063, -0.032], [0.077, -0.075]]), 0, [table.x - 0.1, 1.5, table.z + 0.1], true);
+    lamp(hood, () => round([[0, 0], [0.028, 0], [0.063, -0.032], [0.077, -0.075]]), 0);
   }
 
   // The string lights: warm, in colours, or off. Each bulb looks up its colour in a small table that is moved along
@@ -163,10 +135,15 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
   box(plug, [0.085, 0.085, 0.016], "gloss #e4dccb", [0, 0, 0.008], 0.005);
   box(plug, [0.045, 0.05, 0.034], "rubber #2b282c", [0, -0.004, 0.032], 0.008);
   add(plug, new T.TubeGeometry(new T.CatmullRomCurve3([[0, 0, 0.045], [0.02, 0.08, 0.05], [0.012, 0.5, 0.012], [0.014, 1.5, 0.012], [0, 2.28, 0.08]].map(([x, y, z]) => new T.Vector3(x, y, z))), 24, 0.004, 5), "rubber #2b282c", [0, 0, 0]);
+  /** The switch at the door goes for them too: what counts is what was touched last. */
+  const glow = () => {
+    const [own, all] = [shared.get(BULBS), shared.get(SWITCH)];
+    return (own && (!all || own.at >= all.at) ? own : all)?.n[0] ?? 1;
+  };
   const plugAt: Vec3 = [HOUSE.x0 + 0.2, 1.3, 2.72];
-  const bulbs = offer(later("Party lights"), plugAt, () => shared.set(BULBS, [[1, 2, 0][on(BULBS)]]));
+  const bulbs = offer(later("Party lights"), plugAt, () => shared.set(BULBS, [[1, 2, 0][glow()]]));
   watch(BULBS, plugAt, (_, near) => sounds.click(near), (_s, _n, seconds) => {
-    const how = on(BULBS);
+    const how = glow();
     table.offset.set(how === 2 ? (Math.floor(seconds * 1.6) % 4) / 4 : 0, how / 3);
     bulbs(how === 1 ? later("Party lights") : how ? later("Turn the string lights off") : later("Turn the string lights on"));
   });
@@ -183,10 +160,10 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
     rocker.rotation.x = all ? -0.18 : 0.18;
     dead.visible = !all;
     master(all ? later("All lights off") : later("All lights on"));
-    dim(0, on(LAMP) ? 1 : 0); // it stands in its shade, which any light makes glow
+    dim(0, all ? 1 : 0); // it stands in its shade, which any light makes glow
     // It never gets so dark that you can't find the switch again
     dim(1, all ? 1 : 0.14);
-    dim(2, (all ? 0.76 : 0.1) + (on(DESK) + on(DESK + 1)) * 0.12);
+    dim(2, all ? 1 : 0.1);
   });
 
   /* ---------- music ---------- */
@@ -307,73 +284,6 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
   }, (s, [n = 0]) => void (globe.rotation.y = n * 2.1 - (s < 6 ? 14 * Math.exp(-s * 1.1) - 14 * Math.exp(-6.6) : 0)));
 
   const over = ([x, y, z]: Vec3): Vec3 => [x, y + 1.15, z]; // the button is under what hangs on a wall, the words above it
-  /** Things that swing a little and have something to say. */
-  function reads(key: number, label: string, at: Vec3, words: string[], sound: (near: number) => void, move: (s: number, n: number) => void, reach = 1, face?: number) {
-    offer(label, at, () => count(key), reach, false, face);
-    watch(key, at, ([n], near) => {
-      sound(near);
-      say(t(words[(n - 1 + words.length) % words.length]), face ? over(at) : at);
-    }, (s, [n = 0]) => move(s, n));
-  }
-  const map = part(walls.south, [-3.6, 2.42, 0]);
-  framed(map, "map", 0.95, [0, -0.4], WALNUT);
-  reads(MAP, later("Look at the map"), [3.6, 1.4, HOUSE.z1 - 0.2], PLACES, sounds.rustle, (s, n) => void (map.rotation.z = (n % 3 === 1 ? 0.045 : 0) + swing(s, 6, 1.1) * 0.09), 1.1, SOUTH);
-  const cork = part(walls.east, [4.95, 2.2, 0]);
-  framed(cork, "cork", 0.88, [0, -0.28], OAK);
-  reads(NOTICES, later("Read the notices"), [HOUSE.x0 + 14.75, 1.35, 5.0], NOTICE, sounds.rustle, (s) => void (cork.rotation.z = swing(s, 8, 2) * 0.035), 1, EAST);
-  const coats = ([["coat", "#4e5a55", 1], ["jacket", "#b08038", 1], ["coat", "#7c3d36", [0.92, 0.84, 1]]] as const).map(([name, tint, size], i) => {
-    const one = part(walls.east, [HOOK.x + i * 0.44, HOOK.y, 0.07]);
-    prop(one, `lounge/${name}`, [0, -0.02, 0], 0, size as number | Vec3, tint);
-    return one;
-  });
-  reads(COATS, later("Look in the pockets"), [HOUSE.x0 + 14.75, 1.1, HOOK.x], POCKETS, sounds.rustle, (s) => {
-    for (const [i, one] of coats.entries()) one.rotation.set(-Math.abs(swing(s - i * 0.08, 7, 1.6)) * 0.05, 0, s > i * 0.08 ? swing(s - i * 0.08, 7, 1.6) * 0.13 : 0);
-  }, 1, EAST);
-  const shoes = part(things, [1.95, 0.012, 1.12], 0.7);
-  prop(shoes, "school/shoes", [0, 0, 0]);
-  reads(SHOES, later("Smell the shoes"), [1.95, 0.35, 1.12], [later("Cheese. Definitely cheese")], sounds.squeak, (s) => {
-    shoes.position.y = 0.012 + hop(s, 0.3) * 0.12 + hop(s - 0.3, 0.2) * 0.04;
-    shoes.rotation.z = swing(s, 20, 4) * 0.12;
-  }, 0.8);
-
-  /* ---------- plants, and one can for all of them ---------- */
-  const can = part(things);
-  prop(can, "pokes/watering-can", [0, 0, 0]);
-  const drops = part(things);
-  for (let i = 0; i < 6; i++) ball(drops, 0.009, "glass #a9d3e2", [Math.sin(i * 2.4) * 0.035, -i * 0.045, Math.cos(i * 2.4) * 0.035], [1, 1.7, 1]);
-  const REST = [[-6.25, 4.42], [-0.92, 4.86], [0.72, 4.82], [-4.6, -4.75]]; // where it stands next to each of them
-  const thirsty = PLANTS.filter((one) => one[4]);
-  for (const [i, [x, z, size, up]] of thirsty.entries()) {
-    const pot = part(things, [x, up, z], x * 7 + z);
-    plant(pot, [0, 0, 0], size);
-    const leaves = part(things, [x, up + 0.235 * size, z], x * 7 + z);
-    const green: T.Object3D[] = [];
-    pot.traverse((node) => void (node instanceof T.Mesh && node.material === leafPaints().inside && green.push(node)));
-    for (const one of green) leaves.attach(one);
-    const at: Vec3 = [x + Math.sign(REST[i][0] - x) * 0.1, up + size * 0.62 + 0.62, z];
-    offer(later("Water the plant"), at, () => shared.set(PLANT + i, [Math.min(5, (state(PLANT + i)[0] ?? 0) + 1), Number(state(PLANT + i)[0] === 5)]), 1.1);
-    watch(PLANT + i, at, ([, full], near) => {
-      sounds.drops(near);
-      if (full) say(t("That's enough water"), at);
-    }, (s, [grown = 0, full = 0]) => {
-      const now = grown - (full ? 0 : 1 - smoothstep(s, 1.1, 2.2));
-      const size = 1 + Math.max(0, now) * 0.075;
-      leaves.scale.set(size, size + swing(s - 1.1 > 0 ? s - 1.1 : 0, 11, 3) * 0.04, size);
-    });
-  }
-  moves.push(() => {
-    let i = 0;
-    for (let k = 1; k < thirsty.length; k++) if (since(PLANT + k) < since(PLANT + i)) i = k;
-    const [x, z, size, up] = thirsty[i];
-    const s = since(PLANT + i);
-    const [rx, rz] = REST[i];
-    const yaw = Math.atan2(x - rx, z - rz);
-    const over = away(s, 0, 0.45, 2, 2.5);
-    can.position.set(lerp(rx, x - Math.sin(yaw) * 0.3, over), over * (up + size * 0.62 + 0.24), lerp(rz, z - Math.cos(yaw) * 0.3, over));
-    can.rotation.set(away(s, 0.4, 0.7, 1.7, 2) * 0.8, yaw, 0, "YXZ");
-    drops.visible = s > 0.65 && s < 1.9;
-    if (drops.visible) drops.position.set(x - Math.sin(yaw) * 0.08, up + size * 0.62 + 0.2 - ((s * 9) % 1) * 0.045, z - Math.cos(yaw) * 0.08);
-  });
 
   /* ---------- games ---------- */
   const target = group(walls.south, [0, 1.73, 0.064]);
@@ -537,20 +447,6 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
     die.rotation.set(face[0] + rolls * 9, 0.5 * (1 - rolls), face[1] + rolls * 7);
   });
 
-  /* ---------- what flies, rolls and falls out ---------- */
-  const board = part(things, [0.62, 0, 1.52], 0.35);
-  prop(board, "lounge/skateboard", [0, 0, 0]);
-  const boardAt: Vec3 = [0.62, 0.45, 1.52];
-  offer(later("Push the skateboard"), boardAt, () => count(BOARD), 0.9);
-  watch(BOARD, boardAt, (_, near) => {
-    sounds.roll(near);
-    setTimeout(() => sounds.clack(near * 2), 3000);
-  }, (s) => {
-    const far = s < 3.1 ? Math.sin((s / 3.1) * Math.PI) ** 0.8 * 2.2 : 0;
-    board.position.set(0.62 - Math.cos(0.35) * far, 0, 1.52 + Math.sin(0.35) * far);
-    board.rotation.x = s > 3.1 ? swing(s - 3.1, 18, 5) * 0.12 : hop(s, 3.1) * 0.02 * Math.sin(s * 30);
-  });
-
   /** A cushion that you throw at whoever is near. It lies there for a moment and goes home by itself. */
   function pillow(key: number, one: T.Object3D) {
     const [home, still] = [one.position.clone(), one.quaternion.clone()];
@@ -590,7 +486,7 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
       one.quaternion.premultiply(tumble.setFromAxisAngle(axis, (u + down * 0.25) * Math.PI * 2 * (1 - back)));
     });
   }
-  const settee = group(things, [0.12, 0, -1.32], -2.06, 1.12);
+  const settee = group(things, [SETTEE.x, 0, SETTEE.z], SETTEE.turn, SETTEE.size);
   const yellow = part(settee, [-0.36, 0.39, 0.04]);
   yellow.rotation.set(-0.4, 0.25, 0, "YXZ");
   prop(yellow, "lounge/cushion", [0, 0, 0], 0, 0.76, OCHRE);
@@ -600,76 +496,30 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
   lying(red, [0, 0, 0], 0, "#8c4a3c");
   pillow(PILLOW + 1, red);
 
-  for (const [i, [x, z, turn, scale, tint]] of ([[0.14, 3.3, 1.9, 1, "#8a4a38"], [6.45, 2.62, -0.7, 0.95, "#4b5f58"]] as const).entries()) {
-    const bag = part(things, [x, 0, z], turn);
-    prop(bag, "lounge/backpack", [0, 0, 0], 0, scale, tint);
-    const finds = FINDS[i].map(([name, , size]) => {
-      const one = part(things);
-      prop(one, name, [0, 0, 0], 0, size);
-      return one;
-    });
-    const falls = i ? turn : turn + Math.PI; // not under the table
-    const at: Vec3 = [x, 0.75, z];
-    offer(later("Look in the backpack"), at, () => since(BAG + i) > 1.2 && count(BAG + i), 0.9);
-    watch(BAG + i, at, ([n], near) => {
-      const k = (n - 1) % finds.length;
-      sounds.rustle(near);
-      setTimeout(() => {
-        (i === 0 && k === 0 ? sounds.squeak : sounds.thunk)(near);
-        say(t(FINDS[i][k][1]), at);
-      }, 650);
-    }, (s, [n = 0]) => {
-      bag.scale.set(1 + swing(s, 14, 4) * 0.05, 1 - swing(s, 14, 4) * 0.09, 1 + swing(s, 14, 4) * 0.05);
-      for (const [k, one] of finds.entries()) {
-        one.visible = n > 0 && k === (n - 1) % finds.length && s > 0.15 && s < 6;
-        if (!one.visible) continue;
-        const out = away(s, 0.15, 0.7, 5.4, 6);
-        one.position.set(x + Math.sin(falls) * 0.42 * out, lerp(0.35, 0, out) + hop(out, 1) * 0.5 + hop(s - 0.7, 0.3) * 0.07, z + Math.cos(falls) * 0.42 * out);
-        one.rotation.set((1 - out) * 5, falls + swing(s - 0.7 > 0 ? s - 0.7 : 0, 10, 3) * 0.5, 0);
-        one.scale.setScalar(lerp(0.4, 1, out));
-      }
-    });
-  }
-
-  /* ---------- open and shut ---------- */
-  const carton = group(group(things, [DEN.x, 0, DEN.z - 1]), [-0.03, 0.397, 0.02], 0.3);
-  const lid = part(carton, [0, 0, 0]);
+  /* ---------- what only stands there ---------- */
+  framed(part(walls.south, [-3.6, 2.42, 0]), "map", 0.95, [0, -0.4], WALNUT);
+  framed(part(walls.east, [4.95, 2.2, 0]), "cork", 0.88, [0, -0.28], OAK);
+  for (const [i, [name, tint, size]] of ([["coat", "#4e5a55", 1], ["jacket", "#b08038", 1], ["coat", "#7c3d36", [0.92, 0.84, 1]]] as [string, string, number | Vec3][]).entries())
+    prop(part(walls.east, [HOOK.x + i * 0.44, HOOK.y, 0.07]), `lounge/${name}`, [0, -0.02, 0], 0, size, tint);
+  const still = part(things);
+  prop(still, "school/shoes", [1.95, 0.012, 1.12], 0.7);
+  prop(still, "pokes/watering-can", [-6.25, 0, 4.42], -1);
+  prop(still, "lounge/skateboard", [0.62, 0, 1.52], 0.35);
+  prop(still, "lounge/backpack", [0.14, 0, 3.3], 1.9, 1, "#8a4a38");
+  prop(still, "lounge/backpack", [6.45, 0, 2.62], -0.7, 0.95, "#4b5f58");
+  prop(group(still, [-6.55, 0.47, -3.72], 1.15), "lounge/cushion", [0, 0.035, -0.18], 0, [0.8, 0.76, 0.9], RUST).rotation.x = Math.PI / 2;
+  // The lid of the pizza box
+  const lid = group(group(still, [DEN.x, 0, DEN.z - 1]), [-0.03, 0.402, 0.02], 0.3);
+  lid.rotation.z = 0.02;
   box(lid, [0.38, 0.005, 0.38], "card #b99a6b", [0.192, 0, 0], 0);
   for (const s of [-1, 1]) box(lid, [0.37, 0.022, 0.004], "card #b99a6b", [0.192, 0.012, s * 0.186], 0);
   box(lid, [0.004, 0.022, 0.37], "card #b99a6b", [0.38, 0.012, 0], 0);
-  const pizzaAt: Vec3 = [DEN.x - 0.05, 0.75, DEN.z - 1.12];
-  const cover = offer(later("Close the pizza box"), pizzaAt, () => shared.set(PIZZA, [state(PIZZA)[0] ? 0 : 1]), 0.9);
-  watch(PIZZA, pizzaAt, (_, near) => sounds.rustle(near), (s, [shut = 0]) => {
-    const k = shut ? smoothstep(s, 0, 0.5) : 1 - smoothstep(s, 0, 0.5);
-    lid.rotation.z = lerp(0.02, Math.PI, k);
-    lid.position.y = lerp(0.005, 0.032, k);
-    cover(shut ? later("Open the pizza box") : later("Close the pizza box"));
-  });
+  for (const [wall, x, { width, high }] of [[walls.north, HOLES.north[0].x, HOLES.north[0]], [walls.west, -HOLES.west[0].x, HOLES.west[0]]] as const) curtains(part(wall), x, width, high);
+  const pad = part(walls.west, [0.62, 0.013, 1.45], 0.5);
+  box(pad, [0.15, 0.026, 0.075], "gloss #55524d", [0, 0, 0], 0.012);
+  for (const s of [-1, 1]) rod(pad, 0.011, 0.014, "rubber #2a282b", [s * 0.03, 0.018, 0.012]);
 
-  const drapes = ([[walls.north, HOLES.north[0].x, HOLES.north[0]], [walls.west, -HOLES.west[0].x, HOLES.west[0]]] as const).flatMap(([wall, x, { width, high }]) => curtains(part(wall), x, width, high, part));
-  const drapesAt: Vec3 = [HOUSE.x0 + 0.3, 1.5, HOLES.west[0].x + 0.2];
-  const pull = offer(later("Close the curtains"), drapesAt, () => shared.set(CURTAINS, [state(CURTAINS)[0] ? 0 : 1]), 1.1);
-  watch(CURTAINS, drapesAt, (_, near) => sounds.slide(near), (s, [shut = 0]) => {
-    const k = shut ? smoothstep(s, 0, 0.9) : 1 - smoothstep(s, 0, 0.9);
-    for (const [tied, loose] of drapes) {
-      tied.visible = k === 0;
-      loose.visible = k > 0;
-      loose.scale.x = lerp(0.24, 1, k);
-    }
-    pull(shut ? later("Open the curtains") : later("Close the curtains"));
-  });
-
-  /* ---------- and the rest ---------- */
-  const whoopee = part(things, [-6.55, 0.47, -3.72], 1.15);
-  prop(whoopee, "lounge/cushion", [0, 0.035, -0.18], 0, [0.8, 0.76, 0.9], RUST).rotation.x = Math.PI / 2;
-  const chairAt: Vec3 = [-6.5, 1, -3.68];
-  offer(later("Sit on the cushion"), chairAt, () => count(CHAIR), 0.9);
-  watch(CHAIR, chairAt, (_, near) => sounds.toot(near), (s) => {
-    const flat = hop(s, 0.75) + swing(s - 0.75 > 0 ? s - 0.75 : 0, 16, 5) * -0.3;
-    whoopee.scale.set(1 + flat * 0.1, 1 - flat * 0.6, 1 + flat * 0.1);
-    whoopee.rotation.z = hop(s, 0.75) * 0.05 * Math.sin(s * 50);
-  });
-
+  // The clock, which is right
   const face = part(walls.south, [3.7, 2.66, 0]);
   rod(face, 0.2, 0.045, WALNUT, [0, 0, 0.0225], 0.19).rotation.x = Math.PI / 2;
   rod(face, 0.168, 0.006, "paper #f0e8d6", [0, 0, 0.046]).rotation.x = Math.PI / 2;
@@ -681,40 +531,15 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
     if (i) rod(one, 0.012, 0.006, BRASS, [0, 0, 0.002]).rotation.x = Math.PI / 2;
     return one;
   });
-  const clockAt: Vec3 = [-3.7, 2.2, HOUSE.z1 - 0.4];
-  offer(later("What time is it?"), clockAt, () => count(CLOCK), 1, false, SOUTH);
-  let [minutes, looked] = [0, -99];
-  watch(CLOCK, clockAt, (_, near) => {
-    sounds.cuckoo(near);
-    const time = ltr(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
-    say(t`${time}. Time flies!`, clockAt);
-  }, (s, _, seconds) => {
-    if (Math.abs(seconds - looked) > 5) {
-      const date = new Date();
-      [minutes, looked] = [date.getHours() * 60 + date.getMinutes(), seconds];
-    }
-    const at = minutes + (smoothstep(s, 0, 2.2) % 1) * 720; // twelve hours in two seconds
-    hands[0].rotation.z = -((at / 720) % 1) * Math.PI * 2;
-    hands[1].rotation.z = -((at / 60) % 1) * Math.PI * 2;
-    face.rotation.z = swing(s, 9, 2) * 0.04;
+  let looked = -99;
+  moves.push((seconds) => {
+    if (Math.abs(seconds - looked) < 5) return;
+    looked = seconds;
+    const date = new Date();
+    const minutes = date.getHours() * 60 + date.getMinutes();
+    hands[0].rotation.z = (-minutes / 720) * Math.PI * 2;
+    hands[1].rotation.z = (-minutes / 60) * Math.PI * 2;
   });
-
-  const pad = part(walls.west, [0.62, 0.013, 1.45], 0.5);
-  box(pad, [0.15, 0.026, 0.075], "gloss #55524d", [0, 0, 0], 0.012);
-  for (const s of [-1, 1]) rod(pad, 0.011, 0.014, "rubber #2a282b", [s * 0.03, 0.018, 0.012]);
-  const eye = part(walls.west, [0.22, 0.04, 0.8215]);
-  show(eye, "shade", new T.CircleGeometry(0.009, 10), [0, 0, 0], lit);
-  const consoleAt: Vec3 = [HOUSE.x0 + 0.75, 0.4, -0.25];
-  offer(later("Start the console"), consoleAt, () => count(CONSOLE), 0.8);
-  watch(CONSOLE, consoleAt, ([n], near) => {
-    sounds.jingle(near);
-    const done = ltr(`${(n * 7) % 100}%`);
-    say(t`Installing an update: ${done}`, consoleAt);
-  }, (s) => {
-    eye.visible = s < 4 && s % 0.4 < 0.24;
-    pad.position.y = 0.013 + hop(s - 0.4, 0.25) * 0.05 + hop(s - 0.8, 0.25) * 0.05;
-  });
-
   // The beanbags give way when somebody sits down
   const bags = ["#2f5a5c", "#8f5c3c"].map((tint, i) => {
     const seat = SEATS.lounge[BEANBAGS[i]];
@@ -757,27 +582,22 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
   };
 }
 
-/**
- * Curtains at both sides of a window. Each is there twice: tied back, and loose with its outer edge at x = 0, so that it is
- * drawn together by making it narrower, as pleats do.
- */
-function curtains(rail: T.Object3D, x: number, width: number, high: number, part: (to: T.Object3D, at?: Vec3) => T.Object3D) {
+/** Curtains at both sides of a window, tied back. */
+function curtains(rail: T.Object3D, x: number, width: number, high: number) {
   const top = high + 0.1;
   rod(rail, 0.014, width + 0.92, IRON, [x, top, 0.13]).rotation.z = Math.PI / 2;
-  return [-1, 1].map((s) => {
+  for (const s of [-1, 1]) {
     ball(rail, 0.03, IRON, [x + s * (width / 2 + 0.47), top, 0.13]);
-    const [tied, loose] = [0, 1].map(() => part(rail, [x + s * (width / 2 + 0.42), 0, 0.13]));
+    const tied = group(rail, [x + s * (width / 2 + 0.42), 0, 0.13]);
     const tie = 0.64;
     // How wide it is: gathered at the tie, and it falls open again below
     const span = (v: number) => (v < tie ? lerp(0.52, 0.17, smoothstep(v, 0.12, tie)) : lerp(0.17, 0.32, smoothstep(v, tie, 1)));
     const pleat = (u: number, deep: number) => Math.sin(u * 16 * Math.PI) * deep + Math.sin(u * 21.6 + 1.3) * 0.014;
     cloth(tied, "fabric #4c6650", [32, 10], [1.3, high], (u, v) => [-s * u * span(v), top - 0.02 - v * (top - 0.04), pleat(u, 0.026 + 0.022 * Math.min(1, span(v) / 0.4))]);
-    cloth(loose, "fabric #4c6650", [48, 3], [1.3 * (width / 2 + 0.42), high], (u, v) => [-s * u * (width / 2 + 0.43), top - 0.02 - v * (top - 0.04), pleat(u, 0.036)]);
     const band = add(tied, new T.TorusGeometry(0.095, 0.014, 6, 20), "fabric #b98a3a", [-s * 0.085, top - tie * (top - 0.04) - 0.02, -0.005]);
     band.rotation.x = Math.PI / 2 - 0.25;
     band.scale.set(1, 0.62, 1.8);
-    return [tied, loose] as const;
-  });
+  }
 }
 
 /**
