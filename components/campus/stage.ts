@@ -120,8 +120,9 @@ export function createStage(host: HTMLElement) {
     drag.moved ||= Math.hypot(dx, dy) > 6;
     if (!drag.moved || wanted.pitch !== undefined) return;
     looked = performance.now();
-    yaw = drag.yaw - dx * 0.007;
-    pitch = T.MathUtils.clamp(drag.pitch + dy * 0.005, LOW, HIGH);
+    const fast = Number(document.documentElement.dataset.look ?? 1); // settings.tsx
+    yaw = drag.yaw - dx * 0.007 * fast;
+    pitch = T.MathUtils.clamp(drag.pitch + dy * 0.005 * fast, LOW, HIGH);
   };
   canvas.onpointerup = (e) => {
     if (drag?.id !== e.pointerId) return;

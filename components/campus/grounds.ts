@@ -395,7 +395,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   stand("log-bench", -9.3, -14.3, 0.2);
   for (const [x, z, size] of [[-8.3, -11.7, 1], [-9.7, -11, 0.85]]) stand("stump", x, z, random() * 6, size);
   stand("boulders", -12.1, -15.6, 1.8, 0.8);
-  for (const [x, z] of [[-11.2, -15.2], [-12.3, -14.2], [16.9, -14.2], [-7.9, -9.6], [14.4, -9.2]]) put("stone-a", x, z, random() * 6, 1.2 + random());
+  for (const [x, z] of [[-11.2, -15.2], [-12.3, -14.2], [16.9, -14.2], [-7.9, -9.6], [14.4, -9.2]]) stand("stone-a", x, z, random() * 6, 1.2 + random());
 
   // Tables to study at, under string lights
   for (const [i, { x, z }] of PICNIC.entries()) {
@@ -434,9 +434,9 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   stand("cold-frame", 25.7, -11, -Math.PI / 2 + 0.03);
   stand("compost", 25.9, -13.4, 0.04);
   stand("wheelbarrow", 23.7, -13.2, 0.7);
-  put("watering-can", 22.95, -11.5, 2.4);
-  put("bucket", 24.1, -10.1, 0.6);
-  for (const [x, z, size] of [[23.95, -6.5, 1], [23.5, -6.3, 0.8], [24.6, -6.35, 0.65]]) put("pot", x, z, random() * 6, size);
+  stand("watering-can", 22.95, -11.5, 2.4);
+  stand("bucket", 24.1, -10.1, 0.6);
+  for (const [x, z, size] of [[23.95, -6.5, 1], [23.5, -6.3, 0.8], [24.6, -6.35, 0.65]]) stand("pot", x, z, random() * 6, size);
   strew(["grass", "daisies"], 14, 20, -14.1, 9, 0.7, 0.45);
 
   court(flat, random);
@@ -454,10 +454,11 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
   }
   stand("log-bench", 20.95, -18.6, Math.PI / 2 + 0.05);
   put("tyre", 20.9, -23.6, 0.3, 1).rotation.x = -0.25;
+  solids.push({ x0: 20.6, x1: 21.2, z0: -23.85, z1: -23.5 }, { x0: 10.3, x1: 20.2, z0: -25.1, z1: -24.88 }); // and the fence behind the hoop
 
   // The frame of the swings, and two that sway a little until somebody sits on one
   put("swing-frame", (SWINGS[0].x + SWINGS[1].x) / 2, SWINGS[0].z);
-  for (const x of [-11.95, -8.45]) for (const s of [-1, 1]) solids.push({ x0: x - 0.1, x1: x + 0.1, z0: SWINGS[0].z + s * 0.93 - 0.1, z1: SWINGS[0].z + s * 0.93 + 0.1 });
+  for (const x of [-11.95, -8.45]) solids.push({ x0: x - 0.1, x1: x + 0.1, z0: SWINGS[0].z - 1.03, z1: SWINGS[0].z + 1.03 });
   const swings = SWINGS.map((at) => {
     const swing = group(room, [at.x, 2.5, at.z]);
     prop(swing, "yard/swing", [0, 0, 0]);
@@ -677,7 +678,7 @@ function takeOff(put: (name: string, x: number, z: number, turn?: number, scale?
   for (const [px, pz, turn] of [[-3.1, 0.6, 0.6], [-2.6, -2.4, 2.4], [0.8, -3.2, 4], [1.6, 2.4, 1.2]]) put("paper-plane", x + px, z + pz, turn, 1.2, 0.03);
   const [mast, blows] = [{ x: x + 1.95, z: z - 1.72 }, 2.9];
   put("windsock", mast.x + 0.625 * 1.25 * Math.cos(blows), mast.z - 0.625 * 1.25 * Math.sin(blows), blows, 1.25);
-  solids.push({ x0: x - 2.02, x1: x + 2.02, z0: z - 1.8, z1: GATE_Z + 0.08 }, { x0: x + 2, x1: bench.x + 0.78, z0: bench.z - 1.02, z1: bench.z + 1.3 });
+  solids.push({ x0: x - 2.02, x1: x + 2.02, z0: z - 1.8, z1: GATE_Z + 0.08 }, { x0: x + 2, x1: bench.x + 1.1, z0: bench.z - 1.02, z1: bench.z + 1.3 });
 
   // Bulbs over the board and along the ramp, like on a runway, and flags on lines to the poles of the tables
   const v = (px: number, py: number, pz: number) => new T.Vector3(px, py, pz);

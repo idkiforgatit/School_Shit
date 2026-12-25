@@ -223,7 +223,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
           ) : sheet === "menu" ? (
             <Menu world={world} area={area} together={together} voice={voice} onVoice={talk} onSettings={() => setOpen("settings")} onRooms={onExit} onDone={close} />
           ) : sheet ? (
-            <SettingsSheet world={world} onDone={close} />
+            <SettingsSheet world={world} talking={voice.status !== "left"} onDone={close} />
           ) : (
             <Controls world={world} lesson={inLesson} heaped={heaped}>
               <Quick

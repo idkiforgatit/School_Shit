@@ -48,6 +48,7 @@ export function furnishClass(room: T.Object3D, wall: Sides, solids: Solid[], pai
     ["bag", -4.5, 1.1, 0.12, 0.05, 1, BAGS[0]],
     ["boots", -4.15, 0, 0.2, 0.3, 1, "#a5854a"], ["shoes", -4.9, 0, 0.22, -0.2],
   ]);
+  solids.push({ x0: HALL.x1, x1: HALL.x1 + 0.24, z0: 3.95, z1: 5.45 }); // the coats too, or you walk through them
   solid(...hang(wall.left, [["low-shelf", -1.09, 0, 0.2, 0, [0.88, 1, 1]], ["trays", 1.5, 0, 0.25, 0, [0.95, 1, 0.8]]]));
   plant(wall.left, [-1.62, 0.8, 0.2], 0.42);
 
@@ -88,7 +89,8 @@ export function furnishClass(room: T.Object3D, wall: Sides, solids: Solid[], pai
     const pushed = [0, 0, 0, 0.05, 0.12, 0.16][i];
     solid(...put(things, [["chair", x + pushed * 0.4, 0, z + 0.06 + pushed, Math.PI + [0.04, -0.05, 0.03, 0.09, -0.16, 0.22][i]]]));
     // Bags hang on chairs, stand by desks, or lie about
-    put(things, [i % 2 ? ["bag", x + 0.76, 0, z - 0.42, [0.5, -0.6, 2.6][i >> 1], 1, BAGS[i]] : ["bag", x - 0.02, 0.36, z + 0.36, 0.05, 0.92, BAGS[i]]]);
+    const [bag] = put(things, [i % 2 ? ["bag", x + 0.76, 0, z - 0.42, [0.5, -0.6, 2.6][i >> 1], 1, BAGS[i]] : ["bag", x - 0.02, 0.36, z + 0.36, 0.05, 0.92, BAGS[i]]]);
+    if (i % 2) solid(bag);
   }
 
   /* ---------- in front: Michael and his desk ---------- */
@@ -105,7 +107,8 @@ export function furnishClass(room: T.Object3D, wall: Sides, solids: Solid[], pai
   const [bin] = put(things, [["bin", 2.45, 0, -5.05, 0.6]]);
   solid(bin);
   bin.removeFromParent();
-  put(things, [["tv", 4.82, 1.16, -2.52, -1.25], ["crumpled", 2.1, 0, -4.75], ["crumpled", 2.62, 0, -4.62, 2, 0.8], ["paper-plane", -3.6, 0, 2.2, 2.2], ["football", 1.35, 0, 5.05, 2], ["sports-bag", -4.95, 0, -4.05, 1.2, 1, "#46606a"]]);
+  put(things, [["tv", 4.82, 1.16, -2.52, -1.25], ["crumpled", 2.1, 0, -4.75], ["crumpled", 2.62, 0, -4.62, 2, 0.8], ["paper-plane", -3.6, 0, 2.2, 2.2], ["football", 1.35, 0, 5.05, 2]]);
+  solid(...put(things, [["sports-bag", -4.95, 0, -4.05, 1.2, 1, "#46606a"]]));
 
   /* ---------- at the back: a table for projects, and a corner to read in ---------- */
   const table = group(things, [-0.55, 0, 4.1], 0.05);
@@ -229,7 +232,7 @@ export function furnishHall(room: T.Object3D, wall: Sides, solids: Solid[], pain
 
   /* ---------- and along this one from the yard to the street ---------- */
   hang(wall.right, [
-    ["hooks", -4.35, 1.6, 0], ["coat", -5.19, 1.67, 0.1, 0.1, 1, "#4c5f73"], ["coat", -4.91, 1.67, 0.11, -0.1, 1, "#a5854a"], ["coat", -4.35, 1.67, 0.1, 0.06, [1, 1.12, 1], "#5b4038"], ["bag", -4.07, 1.14, 0.12, 0.1, 1, BAGS[1]], ["scarf", -3.79, 1.65, 0.09, 0.1], ["coat", -3.51, 1.67, 0.1, 0.08, 0.96, "#6f3f42"],
+    ["hooks", -4.35, 1.6, 0], ["coat", -5.23, 1.67, 0.1, 0.03, 1, "#4c5f73"], ["coat", -4.83, 1.67, 0.11, -0.03, 1, "#a5854a"], ["coat", -4.35, 1.67, 0.1, 0.06, [1, 1.12, 1], "#5b4038"], ["bag", -4.07, 1.14, 0.12, 0.1, 1, BAGS[1]], ["scarf", -3.79, 1.65, 0.09, 0.1], ["coat", -3.51, 1.67, 0.1, 0.08, 0.96, "#6f3f42"],
     ["boots", -5.05, 0, 0.2, 0.2, 1, "#54685c"], ["boots", -4.6, 0, 0.19, -0.15, 0.95, "#a5854a"], ["shoes", -4.12, 0, 0.2, 0.3], ["boots", -3.62, 0, 0.21, 0.1, 0.9, "#6f3f42"],
     ["fountain", -2.65, 0.89, 0.066],
     ["noticeboard", -0.6, 1.78, 0],
@@ -239,6 +242,7 @@ export function furnishHall(room: T.Object3D, wall: Sides, solids: Solid[], pain
     ["lost-sign", 4.72, 1.32, 0], ["scarf", 4.86, 0.5, 0.33, 1.2, [1, 0.5, 1]], ["cell", 4.7, 2.15, 0],
   ]);
   solid(...hang(wall.right, [["cloak-bench", -0.6, 0, 0.2], ["box", 4.72, 0, 0.27, Math.PI / 2, 1.2]]), ...put(things, [["wet-floor", 0.88, 0, -2.75, -1.2]], false));
+  solids.push({ x0: HALL.x1 - INNER - 0.24, x1: HALL.x1 - INNER, z0: -5.4, z1: -3.3 }); // the coats
   for (const [side, x] of [[wall.back, HALL.x], [wall.front, -HALL.x]] as const) hang(side, [["sign-exit", x, 2.53, -0.05]]);
 
   for (const [z, w, d] of [[4.85, 1.7, 0.95], [-4.95, 1.5, 0.75]] as const) {

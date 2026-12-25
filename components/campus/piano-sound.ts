@@ -1,22 +1,46 @@
 // The sound of the piano, made on the spot: no recordings to download.
 
 let out: { audio: AudioContext; to: GainNode; dry: AudioNode; wave: PeriodicWave; all: GainNode } | undefined;
-let quiet = false;
+let volume = 1;
 
-/** Turns every sound of the game off, or on again. Not the voices of your friends, or the laptop. */
-export function hush(on: boolean) {
-  quiet = on;
-  if (out) out.all.gain.value = Number(!on);
+/** How loud all of the game is, 0 to 1. Not the voices of your friends, or the laptop. */
+export function setVolume(to: number) {
+  volume = to;
+  out?.all.gain.setTargetAtTime(to, out.audio.currentTime, 0.02);
 }
 
-export const quietNow = () => quiet;
+export const volumeNow = () => volume;
+
+/* Which speaker, for everything that makes sound: the game, voices and the laptop */
+type Line = AudioContext & { setSinkId?: (id: string) => Promise<void> }; // newer than its types here
+const lines = new Set<Line>();
+let chosen = "";
+
+/** Plays on the speaker with this id, "" being the one of the device. Again without an id when there may be other speakers: one that is unplugged is left, and found back. */
+export async function playOn(id = chosen) {
+  chosen = id;
+  const there = id && (await navigator.mediaDevices?.enumerateDevices().catch(() => []))?.some((device) => device.kind === "audiooutput" && device.deviceId === id);
+  if (chosen !== id) return;
+  for (const line of lines) {
+    if (line.state === "closed") lines.delete(line);
+    else line.setSinkId?.(there ? id : "").catch(() => {});
+  }
+}
+
+/** Makes it play on the speaker you chose. */
+export function onSpeaker(line: AudioContext) {
+  if (!lines.size) navigator.mediaDevices?.addEventListener("devicechange", () => void playOn());
+  lines.add(line);
+  if (chosen) void playOn();
+  return line;
+}
 
 /** Where every sound of the game goes: `to`, which also has the echo of where you are (createAtmosphere), or `dry` past that. */
 export function speaker() {
   if (out) return out;
-  const audio = new AudioContext({ latencyHint: "interactive" });
+  const audio = onSpeaker(new AudioContext({ latencyHint: "interactive" }));
   const limiter = new DynamicsCompressorNode(audio, { threshold: -14, ratio: 8 }); // so chords don't crackle
-  const all = new GainNode(audio, { gain: Number(!quiet) });
+  const all = new GainNode(audio, { gain: volume });
   limiter.connect(all).connect(audio.destination);
   const to = new GainNode(audio);
   to.connect(limiter);

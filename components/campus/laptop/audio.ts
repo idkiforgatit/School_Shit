@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { onSpeaker } from "../piano-sound";
 
 /** Sounds to study by, made on the spot, so there is nothing to download. */
 
@@ -13,7 +14,7 @@ const tell = () => listeners.forEach((listener) => listener());
 
 /** A browser only lets a page make sound after a tap, so this waits for one. */
 function audio() {
-  context ??= new AudioContext();
+  context ??= onSpeaker(new AudioContext());
   out ??= new DynamicsCompressorNode(context, { threshold: -12 });
   out.connect(context.destination);
   void context.resume();

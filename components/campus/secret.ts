@@ -2,7 +2,7 @@
 import * as T from "three";
 import { sheet, tone } from "./basement";
 import { createCameraBoom, volume } from "./camera";
-import { add, angleTo, ball, box, group, merge, type Paint, seeded, stringLights, type Vec3 } from "./kit";
+import { add, angleTo, ball, box, footprint, group, merge, type Paint, seeded, stringLights, type Vec3 } from "./kit";
 import { buildCat } from "./pet";
 import { FOOT, HATCH, HATCH_VIEW, SECRET } from "./plan";
 import { prop } from "./props";
@@ -92,25 +92,25 @@ export function createSecret(calm: boolean) {
   for (const y of [0.35, 1.4]) box(things, [0.8, 0.09, 0.025], "planks #5a3d2c", [X, y, z0 + 0.09], 0.004);
 
   const solids: Solid[] = [];
-  /** Something that stands there, and how far round its middle you can't walk. */
-  const stand = (name: string, x: number, z: number, turn: number, r: number, y = 0, size = 1, tint?: string) => {
-    prop(things, name, [x, y, z], turn, size, tint);
-    if (r) solids.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r });
+  /** Something that stands there, and how far round its middle you can't walk, or all of it. */
+  const stand = (name: string, x: number, z: number, turn: number, r: number | true, y = 0, size = 1, tint?: string) => {
+    const { x0: a, x1: b, z0: c, z1: d } = footprint(prop(things, name, [x, y, z], turn, size, tint));
+    if (r) solids.push(r === true ? { x0: a, x1: b, z0: c, z1: d } : { x0: x - r, x1: x + r, z0: z - r, z1: z + r });
   };
   stand("rails/barrel", x0 + 0.42, z0 + 3.1, 0.4, 0.3);
-  stand("rails/crate", x1 - 0.42, z0 + 4.6, 0.2, 0.28);
+  stand("rails/crate", x1 - 0.42, z0 + 4.6, 0.2, true);
   stand("rails/crate-low", x1 - 0.45, z0 + 4.6, 0.7, 0, 0.46, 0.8);
   stand("basement/lantern", x1 - 0.42, z0 + 4.55, 0, 0, 0.74, 0.8);
-  stand("rails/rocks", x0 + 0.3, z0 + 6.3, 1.2, 0.3, -0.06, 0.55);
+  stand("rails/rocks", x0 + 0.3, z0 + 6.3, 1.2, true, -0.06, 0.55);
   stand("rails/bucket", x0 + 0.38, z0 + 7.7, 0.5, 0.17);
   // Its den, at the end
   rug(things, 1.28, "fabric #8e3b46", [X, 0.022, z1 - 1.55]);
   rug(things, 1.08, "fabric #d9a441", [X, 0.026, z1 - 1.55]);
   rug(things, 0.94, "fabric #2f5d62", [X, 0.03, z1 - 1.55]);
-  stand("rails/crate", THRONE.x, THRONE.z, 0.06, 0.32);
+  stand("rails/crate", THRONE.x, THRONE.z, 0.06, true);
   prop(things, "lounge/cushion", [THRONE.x, 0.52, THRONE.z - 0.2], 0, [0.86, 0.9, 0.9], "#e2654f").rotation.x = Math.PI / 2;
   stand("lounge/beanbag", x0 + 0.62, z1 - 0.95, 2.2, 0.36, 0, 0.8, "#7fa7a0");
-  stand("basement/crate", x1 - 0.42, z1 - 0.6, 0.3, 0.26);
+  stand("basement/crate", x1 - 0.42, z1 - 0.6, 0.3, true);
   stand("lounge/book-pile", x1 - 0.42, z1 - 0.6, 0.8, 0, 0.26);
   stand("basement/lantern", x1 - 0.5, z1 - 1.35, 0.4, 0.12);
   // Wool to chase

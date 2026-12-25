@@ -92,6 +92,7 @@
   --color-foreground-icon-primary: var(--ink);
   --color-foreground-icon-secondary: #474042;
   --color-border-button-default: #8d8582;
+  --color-border-checkbox-default: #8d8582;
   --color-border-button-hover: var(--ink);
   --color-separator-border: #cfccc0;
   --color-border-focus-ring: var(--blue);

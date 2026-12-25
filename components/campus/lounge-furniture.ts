@@ -5,7 +5,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { furnishKitchen } from "./kitchen";
 import { add, ball, block, box, footprint, group, laptop, merge, mug, plant, rod, seeded, type Vec3 } from "./kit";
-import { DEN, SEATS, SETTEE, TABLES, TEACHER } from "./plan";
+import { DEN, HALL, SEATS, SETTEE, TABLES, TEACHER } from "./plan";
 import { prop } from "./props";
 import type { Paints, Sides } from "./shell";
 import type { Solid } from "./walk";
@@ -165,6 +165,7 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
   const bag = group(things, [0.86, 0.012, 0.02], 0.9);
   prop(bag, "lounge/backpack", [0, 0.14, -0.2], 0, 0.95, "#4b5f58").rotation.x = Math.PI / 2; // on its back
   put(bag, [["lounge/notebook-open", 0.03, 0.01, 0.44, 0.4, 0.85]]);
+  solid(bag);
 
   // A chair to read in, between the shelves and the window
   const [chair, pile] = put(things, [["lounge/armchair", -6.55, 0, -3.72, 1.15], ["lounge/book-pile", -6.62, 0, -3.12, 0.5]]);
@@ -243,6 +244,8 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
     if (i === 3) put(hook, [["lounge/backpack", 0, -0.5, 0.17, 0, 0.9, "#566a78"]]);
   }
   put(right, [["lounge/skateboard", -4.1, 0.0, 0.2, 0.08]]);
+  solids.push({ x0: HALL.x0 - 0.24, x1: HALL.x0, z0: -5.35, z1: -3.6 }); // the coats too, or you walk through them
+  for (const [x, z] of [[0.12, 3.3], [6.45, 2.62]]) solids.push({ x0: x - 0.16, x1: x + 0.16, z0: z - 0.16, z1: z + 0.16 }); // bags on the floor, see pokes.ts
 
   /* ---------- Michael's corner ---------- */
   const { x: tx, z: tz } = TEACHER.lounge;
@@ -262,7 +265,8 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
       rod(things, 0.15, 0.025, OAK, [x, up - 0.013, z]);
       for (const a of [0, 2.1, 4.2]) rod(things, 0.011, up, WALNUT, [x + Math.cos(a) * 0.1, up / 2 - 0.01, z + Math.sin(a) * 0.1], 0.013);
     }
-    solids.push({ x0: x - 0.18, x1: x + 0.18, z0: z - 0.18, z1: z + 0.18 });
+    const r = Math.max(0.18, size * 0.2); // you brush past its outer leaves
+    solids.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r });
   }
   for (const [x, size] of [[5.1, 0.42], [6.3, 0.5], [-1.2, 0.36]]) plant(back, [x, 0.57, 0.03], size);
 

@@ -1,7 +1,7 @@
 // The big TV in the lounge. Everybody in the room sees the same on it (shared.ts), and whoever has the remote (tv-panel.tsx) changes it for all.
 import * as T from "three";
 import { box, group, merge, rod, type Vec3 } from "./kit";
-import { quietNow } from "./piano-sound";
+import { volumeNow } from "./piano-sound";
 import { areaAt, DEN, OLD_TV, SCREEN } from "./plan";
 import { createQuiz, rightAnswer, type Topic, TOPICS } from "./questions";
 import { later, spoken, t } from "./say";
@@ -284,7 +284,7 @@ export function createTv(room: Room) {
   let line = ""; // what is being said
   let voice: { who: Who; till: number; next: number } | undefined;
   const PITCH: Record<Who, number> = { michael: 430, blot: 150, blue: 210, duck: 560 };
-  const loudness = () => volume * (watching ? 1 : 0.4 * Math.max(0, 1 - Math.hypot(you.at.x - near().x, you.at.z - near().z) / 6));
+  const loudness = () => volume * (watching ? 1 : 0.2 * Math.max(0, 1 - Math.hypot(you.at.x - near().x, you.at.z - near().z) / 5));
   const silence = () => {
     voice = undefined;
     if (line) globalThis.speechSynthesis?.cancel();
@@ -303,15 +303,15 @@ export function createTv(room: Room) {
       if (!(watching && now.into < 0.5 && (said.who === "blue" || said.who === "duck") && aloud(said.who, t(said.say)))) voice = { who: said.who, till: seconds + now.seconds * 0.78 - now.into, next: 0 };
     }
     if (voice && seconds < voice.till && seconds > voice.next) {
-      voice.next = seconds + 0.1 + Math.random() * 0.06;
-      sounds.babble(PITCH[voice.who] * (0.85 + Math.random() * 0.4), loudness());
+      voice.next = seconds + 0.15 + Math.random() * 0.1;
+      sounds.babble(PITCH[voice.who] * (0.93 + Math.random() * 0.2), loudness());
     }
   }
   /** The voice of the device reads it, if there is one that works without sending the text away. */
   function aloud(who: Who, text: string) {
     const all = globalThis.speechSynthesis?.getVoices().filter((v) => v.localService && v.lang.startsWith(spoken())) ?? [];
-    if (!all.length || quietNow() || !navigator.userActivation?.hasBeenActive) return false;
-    speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text.replace(/[\u2066-\u2069]/g, "")), { voice: all[0], lang: all[0].lang, pitch: who === "duck" ? 1.7 : 0.8, rate: 1.12, volume: loudness() }));
+    if (!all.length || !volumeNow() || !navigator.userActivation?.hasBeenActive) return false;
+    speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text.replace(/[\u2066-\u2069]/g, "")), { voice: all[0], lang: all[0].lang, pitch: who === "duck" ? 1.7 : 0.8, rate: 1.12, volume: loudness() * volumeNow() }));
     return true;
   }
   stage.onDispose(silence);

@@ -43,10 +43,10 @@ const RECIPES = {
     s.cracks(1800, 5200, 0.35, 0.07, 9, { at, long: 0.005 });
     s.air(s.from(1500, 2100), 0.2, 0.05, { at, q: 0.6, attack: 0.008 });
   }],
-  grass: [0.3, 0.26, 5, (s) => {
+  grass: [0.3, 0.22, 5, (s) => {
     s.air([300, 180], 0.7, 0.07, { kind: "low", attack: 0.006 });
-    s.cracks(2200, 7500, 0.5, 0.15, 34, { long: 0.008, q: 1.1 });
-    s.air([2600, 4200, 2400], 0.3, 0.2, { swell: true, q: 0.6 });
+    s.cracks(1300, 4200, 0.5, 0.15, 30, { long: 0.008, q: 1.1 });
+    s.air([1500, 2400, 1400], 0.3, 0.2, { swell: true, q: 0.6 });
   }],
   earth: [0.28, 0.3, 5, (s) => {
     s.ring([[s.from(70, 84), 1, 0.07]]);
@@ -157,8 +157,8 @@ const RECIPES = {
     s.air([5200, 8000], 0.16, 0.7, { at: 0.36, kind: "high", q: 0.6 }); // a cymbal
   }],
   ding: [1.7, 0.5, 1, (s) => {
-    bell(s, 1976, 0, 1, 1.6);
-    s.air(4200, 0.3, 0.008);
+    bell(s, 1175, 0, 1, 1.6);
+    s.air(2600, 0.3, 0.008);
   }],
 
   /* The hunt */
@@ -187,10 +187,10 @@ const RECIPES = {
     for (const off of [1, 1.06]) s.voice([pitch * off, pitch * 1.25 * off, pitch * 0.72 * off], [[260, 520, 300], [680, 1150, 720], [1900, 2300, 1800]], 0.8, 1.25, { swell: true, rough: 1.1, breath: 0.4, q: 4, flutter: [s.from(19, 26), 0.55] });
     s.tone([48, 40], 0.7, 1.2, { swell: true });
   }],
-  screech: [1.7, 0.7, 2, (s) => {
-    s.voice([620, 1180, 900, 340], [[900, 1500, 1200, 700], [2300, 3100, 2600, 1700], [3900, 4400, 3700, 2800]], 1, 1.6, { attack: 0.015, rough: 0.9, breath: 0.5, q: 5, flutter: [47, 0.45] });
+  screech: [1.7, 0.5, 2, (s) => {
+    s.voice([480, 860, 660, 270], [[800, 1300, 1000, 600], [1700, 2300, 1900, 1300], [2700, 3100, 2700, 2100]], 1, 1.6, { attack: 0.015, rough: 0.9, breath: 0.5, q: 5, flutter: [47, 0.45] });
     s.voice([310, 560, 420, 160], [[700, 1100, 600], [1700, 2200, 1500]], 0.6, 1.5, { attack: 0.03, rough: 1, q: 4 });
-    s.air([5200, 2600], 0.25, 0.7, { q: 0.7 }); // it hisses where it burns
+    s.air([3200, 1700], 0.2, 0.7, { q: 0.7 }); // it hisses where it burns
   }],
   clang: [1, 0.75, 4, (s) => {
     s.ring(SHEET.map(([pitch, loud, seconds]) => [pitch * s.from(0.94, 1.06), loud * s.from(0.6, 1.2), seconds * s.from(0.8, 1.4)] as const));
@@ -206,7 +206,7 @@ const RECIPES = {
     s.cracks(2500, 7000, 0.35, 0.4, 12, { at: 0.02, fade: true }); // sparks
   }],
   lampOn: [0.9, 0.35, 2, (s) => {
-    for (const at of [0, 0.09, 0.24]) s.ring([[2900, 0.5, 0.04], [4700, 0.35, 0.03]], at ? 0.7 : 1, { at });
+    for (const at of [0, 0.09, 0.24]) s.ring([[1500, 0.5, 0.04], [2600, 0.3, 0.03]], at ? 0.7 : 1, { at });
     s.voice([100, 100], [[700, 600], [1900, 1700]], 0.35, 0.6, { at: 0.25, attack: 0.03, q: 2 });
   }],
 
@@ -277,9 +277,9 @@ const RECIPES = {
     s.cracks(700, 4200, 0.35, 0.9, 30, { at: 0.12, long: 0.014, fade: true });
   }],
   whistle: [1.4, 0.35, 1, (s) => {
-    s.tone([1480, 2180, 2300, 2320], 0.7, 1.2, { swell: true, flutter: [23, 0.35] });
-    s.tone([2960, 4360, 4600, 4640], 0.14, 1.2, { swell: true, flutter: [23, 0.35] });
-    s.air([2600, 4200, 4600], 0.4, 1.25, { swell: true, q: 1.4 });
+    s.tone([740, 1090, 1150, 1160], 0.7, 1.2, { swell: true, flutter: [23, 0.35] });
+    s.tone([1480, 2180, 2300, 2320], 0.14, 1.2, { swell: true, flutter: [23, 0.35] });
+    s.air([1700, 2600, 2900], 0.4, 1.25, { swell: true, q: 1.4 });
   }],
   clunk: [0.7, 0.65, 2, (s) => {
     s.tone([170, 90], 1, 0.1, { attack: 0.002 });
@@ -287,35 +287,34 @@ const RECIPES = {
     s.ring([[640, 0.4, 0.12], [1190, 0.3, 0.09], [2300, 0.18, 0.05]], 0.8, { at: 0.13 });
     s.ring([[640, 0.4, 0.08], [1190, 0.3, 0.06]], 0.4, { at: 0.22 });
   }],
-  fizz: [1.1, 0.35, 2, (s) => {
+  fizz: [1.1, 0.25, 2, (s) => {
     s.air(2200, 0.5, 0.014); // psst
-    s.air([3400, 6500], 0.8, 0.9, { kind: "high", attack: 0.01, q: 0.7 });
-    s.cracks(4200, 9500, 0.5, 0.9, 70, { fade: true, long: 0.004 });
+    s.air([2600, 4200], 0.8, 0.9, { attack: 0.01, q: 0.6 });
+    s.cracks(2600, 6000, 0.5, 0.9, 70, { fade: true, long: 0.004 });
   }],
-  alarm: [0.8, 0.3, 1, (s) => {
-    for (const at of [0, 0.24, 0.48]) s.ring([[3050, 1, 0.9], [6100, 0.2, 0.9]], 1, { at, attack: 0.004 });
+  alarm: [0.8, 0.26, 1, (s) => {
+    for (const at of [0, 0.3]) s.ring([[1245, 1, 0.45], [2490, 0.2, 0.3]], 1, { at, attack: 0.008 });
   }],
   /** One syllable of somebody on TV, at 160 Hz. */
-  babble: [0.13, 0.22, 6, (s, i) => s.voice([172, 160, 146], [[[300, 420], [700, 640], [480, 560], [320, 300], [620, 400], [420, 680]][i], [[2200, 1900], [1200, 1300], [1800, 1100], [850, 1500], [1050, 2000], [900, 1250]][i], [2600]], 1, 0.11, { attack: 0.012, breath: 0.08 })],
+  babble: [0.13, 0.17, 6, (s, i) => s.voice([172, 160, 146], [[[300, 420], [700, 640], [480, 560], [320, 300], [620, 400], [420, 680]][i], [[2200, 1900], [1200, 1300], [1800, 1100], [850, 1500], [1050, 2000], [900, 1250]][i], [2600]], 1, 0.11, { attack: 0.012, breath: 0.08 })],
 
   /* What lives there by itself */
   bird: [1.5, 0.12, 6, (s, i) => {
     if (i < 3) for (let n = 0, at = 0; n < 4 + i * 2; n++, at += s.from(0.09, 0.2)) {
-      const pitch = s.from(2900, 4300);
+      const pitch = s.from(1900, 2700);
       s.tone([pitch, pitch * s.from(1.1, 1.35), pitch * s.from(0.8, 1.05)], s.from(0.5, 1), s.from(0.05, 0.12), { at, swell: true });
     }
-    else if (i < 5) for (let n = 0; n < 2 + (i - 3); n++) s.tone(n % 2 ? [3300, 3200] : [4150, 4050], 1, 0.2, { at: n * 0.24, swell: true }); // a tit
-    else for (let n = 0; n < 9; n++) s.tone([3700, 5100, 3900], 0.4 + n * 0.06, 0.04, { at: n * 0.055, swell: true });
+    else if (i < 5) for (let n = 0; n < 2 + (i - 3); n++) s.tone(n % 2 ? [2050, 2000] : [2600, 2540], 1, 0.2, { at: n * 0.24, swell: true }); // a tit
+    else for (let n = 0; n < 9; n++) s.tone([2300, 3000, 2400], 0.4 + n * 0.06, 0.04, { at: n * 0.055, swell: true });
   }],
-  cricket: [0.9, 0.06, 2, (s) => {
-    for (const from of [0, 0.42]) for (let n = 0; n < 4; n++) s.tone(s.from(4350, 4420), 1, 0.03, { at: from + n * 0.045, swell: true });
+  cricket: [0.9, 0.04, 2, (s) => {
+    for (const from of [0, 0.42]) for (let n = 0; n < 4; n++) s.tone(s.from(3150, 3200), 1, 0.03, { at: from + n * 0.045, swell: true });
   }],
   drip: [0.25, 0.22, 4, (s) => {
     const pitch = s.from(700, 1250);
     s.air(4200, 0.15, 0.004);
     s.tone([pitch, pitch * 1.25, pitch * 1.9], 1, 0.07, { at: 0.012, attack: 0.004 });
   }],
-  clock: [0.09, 0.05, 2, (s, i) => s.ring([[i ? 1900 : 2300, 1, 0.02], [4100, 0.5, 0.01]], 1, { attack: 0.0005 })],
   pipe: [0.8, 0.07, 3, (s) => {
     for (let n = 0; n < 3; n++) s.ring([[s.from(300, 340), 1, 0.3], [s.from(840, 900), 0.4, 0.18], [1700, 0.15, 0.1]], 1 - n * 0.28, { at: n * s.from(0.1, 0.18) });
   }],
@@ -409,7 +408,7 @@ export const sounds = {
   },
   wrong: () => play("wrong", 1, { vary: 0 }),
   /** One syllable of somebody on TV. */
-  babble: (pitch: number, loud: number) => play("babble", loud, { rate: Math.max(0.6, Math.min(2, pitch / 160)) }),
+  babble: (pitch: number, loud: number) => play("babble", loud, { rate: Math.max(0.6, Math.min(1.7, pitch / 160)) }),
 
   /* The hunt. `loud`, 0 to 1, is how near Blot is, and `pan` which side it is on. */
   heart: near("heart"),
@@ -433,7 +432,7 @@ export const sounds = {
           for (let at = 0; at < 3; at += 0.25) s.air(s.from(120, 190), 0.8, 0.5, { at, q: 1.4, swell: true });
           for (let at = 0; at < 3; at += 0.25) s.air(s.from(380, 520), 0.35, 0.5, { at, q: 2, swell: true });
         });
-        const rails = loop(0.3, (s) => {
+        const rails = loop(0.14, (s) => {
           for (let at = 0; at < 3; at += 0.25) for (const pitch of [1240, 1870, 2660]) s.air(pitch * s.from(0.99, 1.01), 0.5, 0.5, { at, q: 26, swell: true });
         });
         on = { sources: [wheels, rails], tone: new BiquadFilterNode(audio, { type: "lowpass" }), volume: new GainNode(audio, { gain: 0 }), iron: new GainNode(audio, { gain: 0 }) };
@@ -505,29 +504,40 @@ type Air = {
   life: [day: Name[], night: Name[], from: number, till: number];
 };
 const PLACES = {
-  yard: { room: [0.5, 0.5, 0.05], air: [620, 0.075, 0.65], hum: 0, life: [["bird"], ["cricket"], 1.2, 6] },
-  lounge: { room: [0.45, 0.35, 0.16], air: [260, 0.03, 0.15], hum: 0.1, life: [["bird", "settle", "settle"], ["settle", "cricket"], 9, 22] },
-  hall: { room: [1.2, 0.3, 0.34], air: [320, 0.032, 0.2], hum: 0.12, life: [["settle", "pipe"], ["settle", "pipe"], 10, 24] },
-  class: { room: [0.65, 0.3, 0.24], air: [280, 0.026, 0.15], hum: 0.1, life: [["clock"], ["clock"], 1, 1] },
-  basement: { room: [0.8, 0.45, 0.26], air: [170, 0.05, 0.1], hum: 0.22, life: [["pipe", "drip", "settle"], ["pipe", "drip", "settle"], 6, 16] },
-  rails: { room: [2.4, 0.5, 0.5], air: [230, 0.075, 0.5], hum: 0.25, life: [["drip", "drip", "pipe"], ["drip", "drip", "pipe"], 2.5, 8] },
-  secret: { room: [1.3, 0.55, 0.42], air: [190, 0.055, 0.4], hum: 0.06, life: [["drip"], ["drip"], 3, 9] },
+  yard: { room: [0.5, 0.5, 0.05], air: [620, 0.075, 0.65], hum: 0, life: [["bird"], ["cricket"], 5, 16] },
+  lounge: { room: [0.45, 0.35, 0.16], air: [260, 0.03, 0.15], hum: 0, life: [["bird", "settle", "settle"], ["settle", "cricket"], 14, 34] },
+  hall: { room: [1.2, 0.3, 0.34], air: [320, 0.032, 0.2], hum: 0, life: [["settle", "pipe"], ["settle", "pipe"], 14, 34] },
+  class: { room: [0.65, 0.3, 0.24], air: [280, 0.026, 0.15], hum: 0, life: [["bird", "settle"], ["settle", "pipe"], 16, 40] },
+  basement: { room: [0.8, 0.45, 0.26], air: [170, 0.05, 0.1], hum: 0.08, life: [["pipe", "drip", "settle"], ["pipe", "drip", "settle"], 10, 26] },
+  rails: { room: [2.4, 0.5, 0.5], air: [230, 0.075, 0.5], hum: 0.1, life: [["drip", "drip", "pipe"], ["drip", "drip", "pipe"], 5, 14] },
+  secret: { room: [1.3, 0.55, 0.42], air: [190, 0.055, 0.4], hum: 0, life: [["drip"], ["drip"], 5, 14] },
 } satisfies Record<string, Air>;
 export type Setting = keyof typeof PLACES;
+/** The least seconds between two things that sound by themselves. */
+export const REST = Math.min(...Object.values(PLACES).map((place) => place.life[2]));
+
+let nature = true;
+/** The wind, the birds and the pipes, on or off: see settings.tsx. */
+export function setNature(on: boolean) {
+  nature = on;
+  dispatchEvent(new Event("nature"));
+}
 
 /** The sound of the place itself. Call `tick` every frame with where you are. */
 export function createAtmosphere() {
   let on: { air: GainNode; gust: GainNode; tone: BiquadFilterNode; hum: GainNode; all: GainNode; stop: () => void } | undefined;
   const rooms = new Map<Setting, { into: GainNode; much: GainNode }>();
   let place: Setting | undefined;
-  let [next, gust, ticks] = [3, 0, 0];
-  // No wind while you look at another page
-  const hide = () => void on?.all.gain.setTargetAtTime(Number(!document.hidden), speaker().audio.currentTime, 0.1);
+  let [next, gust] = [3, 0];
+  // No wind while you look at another page, or when you turned it off
+  const loud = () => Number(!document.hidden && nature);
+  const hide = () => void on?.all.gain.setTargetAtTime(loud(), speaker().audio.currentTime, 0.1);
+  addEventListener("nature", hide);
   document.addEventListener("visibilitychange", hide);
 
   function start() {
     const { audio, dry } = speaker();
-    const [air, gust, hum, all] = [0, 1, 0, 1].map((gain) => new GainNode(audio, { gain }));
+    const [air, gust, hum, all] = [0, 1, 0, loud()].map((gain) => new GainNode(audio, { gain }));
     const tone = new BiquadFilterNode(audio, { type: "lowpass", frequency: 300, Q: 0.4 });
     const hiss = new AudioBufferSourceNode(audio, { buffer: buffer(audio, looped(bake(6, 1, 3, (s) => s.air(500, 1, 6, { kind: "low", q: 0.5, attack: 0.01, flutter: [0.33, 0.2] })))), loop: true });
     const lamps = new AudioBufferSourceNode(audio, { buffer: buffer(audio, bake(1, 0.1, 4, (s) => [100, 200, 300, 500].forEach((pitch, i) => s.tone(pitch, 1 / (i + 1) ** 1.3, 1e6)))), loop: true });
@@ -560,23 +570,23 @@ export function createAtmosphere() {
         on.air.gain.setTargetAtTime(air[1] * 1.5, now, 0.5);
         on.tone.frequency.setTargetAtTime(air[0], now, 0.5);
         on.hum.gain.setTargetAtTime(hum, now, 0.5);
-        next = Math.min(next, life[3]);
       }
       if ((gust -= delta) < 0) {
         gust = 1.5 + Math.random() * 3;
         on.gust.gain.setTargetAtTime(1 - air[2] * Math.random(), now, 1.1);
       }
-      if ((next -= delta) < 0) {
+      if (nature && (next -= delta) < 0) {
         const [day, dark, from, till] = life;
         next = from + Math.random() * (till - from);
         const names = night ? dark : day;
         const name = names[Math.floor(Math.random() * names.length)];
         // Birds that you hear indoors are outside
-        play(name, name === "clock" ? 0.5 + (ticks++ % 2) * 0.12 : (where !== "yard" && (name === "bird" || name === "cricket") ? 0.3 : 0.45 + Math.random() * 0.55), { pan: name === "clock" ? -0.3 : Math.random() * 1.6 - 0.8, vary: name === "clock" ? 0 : 0.08 });
+        play(name, where !== "yard" && (name === "bird" || name === "cricket") ? 0.3 : 0.45 + Math.random() * 0.55, { pan: Math.random() * 1.6 - 0.8, vary: 0.08 });
       }
     },
     dispose() {
       document.removeEventListener("visibilitychange", hide);
+      removeEventListener("nature", hide);
       on?.stop();
       for (const { into, much } of rooms.values()) {
         speaker().to.disconnect(into);

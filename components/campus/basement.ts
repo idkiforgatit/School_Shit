@@ -590,6 +590,7 @@ export function createBasement(stage: Stage, font: string) {
     rod(west, 0.008, 0.07, "metal #9a9488", [x, 1.78, 0.055]).rotation.x = Math.PI / 2;
     prop(west, name, [x, 1.76 + y, z], 0, size, tint);
   }
+  solids.push({ x0, x1: x0 + 0.24, z0: 1.65, z1: 2.9 }); // or you walk through the coats
   // Flags over the sofa of pallets
   const cord = (u: number) => new T.Vector3(MIDDLE - 306 - u * 3.9, 2.5 - 0.3 * (1 - (((u * 2) % 1) * 2 - 1) ** 2), 0.05);
   add(south, new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => cord(i / 24))), 48, 0.005, 4), "fabric #d8ccb0", [0, 0, 0]);

@@ -20,7 +20,7 @@ const PACE: Partial<Record<Pose, number>> = GAITS;
 /** How high they sit: short and tall people sit on the same chair. */
 const SEAT: Partial<Record<Pose, number>> = { Sofa: 0.44, Beanbag: 0.25, Desk: 0.46, Cart: 0.47 };
 /** Where what is on their back is squashed. */
-const LEANS: ReadonlySet<Pose> = new Set<Pose>(["Sofa", "Beanbag", "Sleep", "PileBack"]);
+const LEANS: ReadonlySet<Pose> = new Set<Pose>(["Sofa", "Beanbag", "Desk", "Cart", "Sleep", "PileBack"]);
 /** Air from the front, in metres a second, where the picture moves and they don't. */
 const WIND: Partial<Record<Pose, number>> = { Cart: 4.5 };
 const TALL = [0.94, 1, 1.055];
