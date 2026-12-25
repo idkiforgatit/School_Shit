@@ -5,6 +5,7 @@ import { add, block, box, drawn, footprint, group, merge, rod, seeded, stringLig
 import { DOOR_TREES, FENCE_Z, HALL, HOLES, type Hole, HOUSE, LAUNCH, OUTER, PICNIC, RAMP, STREET, SWINGS, TALL, TREE, WORLD } from "./plan";
 import { prop } from "./props";
 import type { Paints } from "./shell";
+import { pieceOf } from "./still";
 import { finishOf, surfaced } from "./surface";
 import { buildTown, GRASS } from "./town";
 import type { Solid, Spot2 } from "./walk";
@@ -154,8 +155,9 @@ function slices(mesh: T.Mesh): Slice[] {
     mesh.computeBoundingBox();
     return [{ box: mesh.boundingBox!, end: Infinity }];
   }
-  const { position } = mesh.geometry.attributes;
-  const corners = mesh.geometry.index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i);
+  const { index, attributes: { position } } = mesh.geometry;
+  const { from = 0, all = 0 } = pieceOf(mesh) ?? {};
+  const corners = all ? index!.array.slice(from, from + all) : (index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i));
   const found = Array.from({ length: 24 }, () => ({ box: new T.Box3(), corners: [] as number[] }));
   const at = new T.Vector3();
   for (let i = 0; i < corners.length; i += 3) {
@@ -166,8 +168,13 @@ function slices(mesh: T.Mesh): Slice[] {
       slice.box.expandByPoint(at.fromBufferAttribute(position, corners[k]));
     }
   }
-  mesh.geometry.setIndex(found.flatMap((slice) => slice.corners));
-  let end = 0;
+  const sorted = found.flatMap((slice) => slice.corners);
+  if (all) {
+    (index as T.BufferAttribute).set(sorted, from);
+    index!.addUpdateRange(from, all); // light.ts has drawn it before
+    index!.needsUpdate = true;
+  } else mesh.geometry.setIndex(sorted);
+  let end = from;
   return found.filter((slice) => slice.corners.length).map(({ box, corners }) => ({ box, end: (end += corners.length) }));
 }
 
@@ -177,8 +184,9 @@ function cutOut(all: T.Object3D[], box: T.Box3) {
   const parts = all.flatMap((mesh) => {
     if (!(mesh instanceof T.Mesh) || !mesh.geometry.index) return [];
     const { index, attributes: { position } } = mesh.geometry as T.BufferGeometry & { index: T.BufferAttribute };
+    const { from = 0, all = index.count } = pieceOf(mesh) ?? {};
     const found: number[] = [];
-    for (let i = 0; i < index.count; i += 3)
+    for (let i = from; i < from + all; i += 3)
       if ([i, i + 1, i + 2].some((k) => box.containsPoint(at.fromBufferAttribute(position, index.getX(k))))) found.push(i, i + 1, i + 2);
     return found.length ? [{ index, found, corners: found.map((i) => index.getX(i)) }] : [];
   });
@@ -260,8 +268,11 @@ function onlySeen(all: T.Mesh[]) {
       const first = parts.findIndex(seen);
       mesh.visible = first >= 0;
       if (first < 0) continue;
-      const start = first && parts[first - 1].end;
-      mesh.geometry.setDrawRange(start, parts.findLast(seen)!.end - start);
+      const piece = pieceOf(mesh);
+      const start = first ? parts[first - 1].end : (piece?.from ?? 0);
+      const count = parts.findLast(seen)!.end - start;
+      if (piece) Object.assign(piece, { start, count });
+      else mesh.geometry.setDrawRange(start, count);
     }
   };
 }
@@ -463,6 +474,7 @@ export function buildGrounds(room: T.Object3D, paints: Paints, solids: Solid[], 
     const swing = group(room, [at.x, 2.5, at.z]);
     prop(swing, "yard/swing", [0, 0, 0]);
     merge(swing, paints.outside);
+    swing.userData.moves = true;
     solids.push({ x0: at.x - 0.28, x1: at.x + 0.28, z0: at.z - 0.13, z1: at.z + 0.13 });
     return { swing, at, sway: 0 };
   });

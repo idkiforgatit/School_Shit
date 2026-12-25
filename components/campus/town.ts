@@ -673,6 +673,7 @@ export function buildTown(room: T.Object3D, paints: Paints, { flat, front, lampP
   const under = new T.PlaneGeometry(5.6, 2.7).rotateX(-Math.PI / 2);
   const cars = ([["suv", COATS[4], 8, 1.45, 0], ["hatch", COATS[5], -7, -1.45, 260]] as const).map(([kind, coat, speed, across, start]) => {
     const car = group(room, [0, 0, 0]);
+    car.userData.moves = true;
     painted(prop(car, `town/${kind}`, [0, 0.03, 0]), { gloss: coat });
     const body = merge(car, paints.outside);
     body.castShadow = false;

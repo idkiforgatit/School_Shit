@@ -27,6 +27,7 @@ import { createPlayer, type Near } from "./player";
 import type { Question } from "./questions";
 import { createAtmosphere, type Ground, type Setting, sounds } from "./sounds";
 import { createStage, type View } from "./stage";
+import { standStill } from "./still";
 import { loadSurfaces } from "./surface";
 import { BACK, BASEMENT, examSpot, FENCE_Z, FOOT, HALL, HOLES, HOUSE, SECOND, STAIRS, WORLD } from "./plan";
 import { createKitchen } from "./kitchen";
@@ -84,6 +85,8 @@ export async function loadWorld() {
     room.add(...groups);
     const under = createUnder(stage, building, host, font, groups, clock);
     below = () => under.below;
+    for (const person of groups) person.userData.moves = true;
+    standStill(room);
 
     const body = {
       group: me.group,

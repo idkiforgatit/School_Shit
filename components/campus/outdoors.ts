@@ -43,6 +43,7 @@ const FAR = 300;
 export function createSky(stage: Stage, paints: Paints) {
   const { room, calm, camera } = stage;
   const all = group(room, [0, 0, 0]); // follows the camera, so nobody gets nearer to the sky
+  all.userData.moves = true;
   const flat = (more: T.MeshBasicMaterialParameters) => new T.MeshBasicMaterial({ fog: false, toneMapped: false, depthWrite: false, ...more });
 
   const look = {
@@ -111,6 +112,7 @@ export function createSky(stage: Stage, paints: Paints) {
   all.add(stars);
   // A few birds high over the yard, by day. All in one piece: they circle by turning it and flap by squashing it.
   const birds = group(room, [7, 42, -50]);
+  birds.userData.moves = true;
   for (let i = 0; i < 6; i++) {
     const bird = group(birds, [24 + (i % 3) * 2.6, (i % 2) * 1.4, i * 2.4], 0.1 * i, 0.34 + random() * 0.1);
     for (const s of [-1, 1]) {

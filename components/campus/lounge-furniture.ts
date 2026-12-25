@@ -272,6 +272,7 @@ export function furnishLounge(room: T.Object3D, wall: Sides, solids: Solid[], pa
 
   const cat = group(room, [DEN.x + 0.25, 0, DEN.z + 0.65], 0.5);
   cat.name = "cat"; // for pokes.ts
+  cat.userData.moves = true;
   lying(things, [DEN.x + 0.25, 0, DEN.z + 0.65], 0.5, "#6d5560", [1.4, 1.35, 1.3]);
   prop(cat, "lounge/cat", [0, 0.085, 0]);
   solids.push({ x0: cat.position.x - 0.3, x1: cat.position.x + 0.3, z0: cat.position.z - 0.3, z1: cat.position.z + 0.3 });

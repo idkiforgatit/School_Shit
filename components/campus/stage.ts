@@ -3,6 +3,7 @@ import * as T from "three";
 import { NEAR } from "./camera";
 import { angleTo, disposeTree, type Point, type Vec3 } from "./kit";
 import { bakeContact, createFinish } from "./light";
+import { drawTogether } from "./still";
 import { disposeSurfaces } from "./surface";
 
 /**
@@ -52,6 +53,7 @@ export function createStage(host: HTMLElement) {
   renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(b.material.depthWrite) - Number(a.material.depthWrite) || (phone || finish?.simple ? a.material.id - b.material.id : 0) || a.z - b.z || a.id - b.id);
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = T.CustomToneMapping;
+  drawTogether(renderer);
 
   const room = new T.Scene();
   const pmrem = new T.PMREMGenerator(renderer);

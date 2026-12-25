@@ -13,6 +13,7 @@ import type { Question } from "./questions";
 import { later } from "./say";
 import { sounds } from "./sounds";
 import type { Stage, View } from "./stage";
+import { pieceOf } from "./still";
 import { type Solid, walk } from "./walk";
 import type { Walker } from "./walker";
 
@@ -105,7 +106,7 @@ export function createHaunt(
   const screens = new Map<T.MeshBasicMaterial, T.Color>();
   room.traverse((node) => {
     if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshBasicMaterial) || node.material.toneMapped || !node.material.depthWrite) return;
-    const { x, z } = node.getWorldPosition(new T.Vector3());
+    const { x, z } = pieceOf(node)?.at ?? node.getWorldPosition(new T.Vector3());
     if ((x || z) && x > HOUSE.x0 && x < HOUSE.x1 && z > HOUSE.z0 && z < HOUSE.z1 && !all.getObjectById(node.id)) screens.set(node.material, node.material.color.clone());
   });
   for (const { color } of screens.keys()) color.multiplyScalar(0.07);

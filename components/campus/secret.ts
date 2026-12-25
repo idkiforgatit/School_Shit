@@ -42,6 +42,7 @@ export function createHatch(root: T.Object3D, paint: T.Material) {
   light.name = "hatch-light";
   const door = group(root, [x - 0.012, 0, b]);
   door.name = "hatch";
+  door.userData.moves = true;
   const wide = (b - a - 0.012) / 5;
   for (let i = 0; i < 5; i++) box(door, [0.026, high - 0.02, wide - 0.005], `planks ${["#6d4f3a", "#664935", "#735440"][i % 3]}`, [0, high / 2, -0.006 - wide * (i + 0.5)], 0.004);
   for (const y of [0.3, 1.38]) box(door, [0.02, 0.09, wide * 5 - 0.06], "planks #5a3d2c", [-0.022, y, -0.4], 0.004);

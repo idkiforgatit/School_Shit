@@ -230,6 +230,7 @@ export function bakeContact(renderer: T.WebGLRenderer, room: T.Scene, scale: num
     twin.matrixAutoUpdate = false;
     twin.matrix.copy(node.matrixWorld);
     twin.frustumCulled = false;
+    twin.userData = node.userData; // which piece of the list it is, see still.ts
     copy.add(twin);
   });
   const clear = renderer.getClearColor(new T.Color());

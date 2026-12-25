@@ -559,6 +559,7 @@ export function buildRoof(to: T.Object3D, shade: T.Object3D, paints: Paints) {
   const ink = matte("#26221f", { roughness: 0.4 });
   const [small, big] = [0.2, 0.32].map((far) => {
     const hand = group(clock, [0, 0, 0.055]);
+    hand.userData.moves = true;
     box(hand, [0.03, far + 0.06, 0.012], ink, [0, far / 2 - 0.03, 0], 0.004).castShadow = false;
     return hand;
   });

@@ -1,0 +1,103 @@
+// What never moves. All of it shares one long list of corners and stands in the world itself, so the graphics chip
+// draws one piece after the other without changing anything in between, and nobody works out every frame where it is.
+import * as T from "three";
+
+/** Which part of the shared list a mesh has: `from` and `all`, of which `start` and `count` are drawn. `at` is where it stood. */
+export type Piece = { from: number; all: number; start: number; count: number; at: T.Vector3 };
+export const pieceOf = (node: T.Object3D) => node.userData.piece as Piece | undefined;
+
+type Whole = T.Mesh<T.BufferGeometry, T.Material>;
+
+/** Draws a piece right after another one of the same material with a single call: everything it needs is still set. */
+export function drawTogether(renderer: T.WebGLRenderer) {
+  const gl = renderer.getContext();
+  const { render, renderBufferDirect } = renderer;
+  let last: { camera: T.Camera; material: T.Material; side: T.Side; geometry: T.BufferGeometry; lit: boolean } | undefined;
+  renderer.render = (scene, camera) => {
+    last = undefined;
+    render.call(renderer, scene, camera);
+    last = undefined;
+  };
+  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+    const piece = pieceOf(object);
+    if (piece) {
+      if (last && last.camera === camera && last.material === material && last.side === material.side && last.geometry === geometry && last.lit === object.receiveShadow) return gl.drawElements(gl.TRIANGLES, piece.count, gl.UNSIGNED_INT, piece.start * 4);
+      geometry.setDrawRange(piece.start, piece.count);
+    }
+    renderBufferDirect.call(renderer, camera, scene, geometry, material, object, group);
+    last = piece && { camera, material, side: material.side, geometry, lit: object.receiveShadow };
+  };
+}
+
+/** For a group that stands still: only what it holds may have moved. */
+function onlyInside(this: T.Object3D, force?: boolean) {
+  for (const child of this.children) child.updateMatrixWorld(force);
+}
+
+/** Joins what stands still in a finished `world`: all but what has `userData.moves` and what is below that. Do it before any of it is drawn. */
+export function standStill(world: T.Object3D) {
+  const kinds = new Map<string, Whole[]>(); // by the attributes they have
+  const visit = (node: T.Object3D) => {
+    if (node.userData.moves) return;
+    for (const child of node.children) visit(child);
+    if (node.type === "Mesh" && !(node as T.InstancedMesh).isInstancedMesh && !node.children.length) {
+      const { geometry, material } = node as Whole;
+      const { attributes } = geometry;
+      if (!attributes.position?.count || Array.isArray(material) || Object.keys(geometry.morphAttributes).length) return;
+      const kind = Object.keys(attributes).sort().map((name) => `${name} ${attributes[name].itemSize} ${attributes[name].array.constructor.name} ${attributes[name].normalized}`).join();
+      kinds.set(kind, [...(kinds.get(kind) ?? []), node as Whole]);
+    } else if (node.type === "Group" || node.type === "Scene") {
+      node.updateMatrixWorld = onlyInside;
+      // Groups whose parts were all joined into another mesh. They still know their parent, for where they are, and come back if they get something
+      const empty = node.children.filter((child) => child.type === "Group" && !child.children.length && !child.name && !child.userData.moves);
+      for (const child of empty)
+        child.add = (...things) => {
+          node.children.push(child);
+          child.add = T.Object3D.prototype.add;
+          return child.add(...things);
+        };
+      if (empty.length) node.children = node.children.filter((child) => !empty.includes(child));
+    }
+  };
+  world.updateWorldMatrix(true, true);
+  visit(world);
+  for (const all of kinds.values()) if (all.length > 1) join(all);
+}
+
+const same = new T.Matrix4();
+function join(all: Whole[]) {
+  const [first] = all;
+  const counts = all.map(({ geometry }) => geometry.attributes.position.count);
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const shared = new T.BufferGeometry();
+  const index = new Uint32Array(all.reduce((sum, { geometry }, i) => sum + (geometry.index?.count ?? counts[i]), 0));
+  for (const [name, { array, itemSize, normalized }] of Object.entries(first.geometry.attributes as Record<string, T.BufferAttribute>))
+    shared.setAttribute(name, new T.BufferAttribute(new (array.constructor as Float32ArrayConstructor)(total * itemSize), itemSize, normalized));
+  let [corner, at] = [0, 0];
+  const [turned, v] = [new T.Matrix3(), new T.Vector3()];
+  for (const [n, mesh] of all.entries()) {
+    const { geometry, matrixWorld } = mesh;
+    for (const [name, { array, itemSize }] of Object.entries(geometry.attributes as Record<string, T.BufferAttribute>)) (shared.attributes[name].array as Float32Array).set(array, corner * itemSize);
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    if (!matrixWorld.equals(same)) {
+      const { position, normal } = shared.attributes;
+      turned.getNormalMatrix(matrixWorld);
+      for (let i = corner; i < corner + counts[n]; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(matrixWorld);
+        position.setXYZ(i, v.x, v.y, v.z);
+        if (!normal) continue;
+        v.fromBufferAttribute(normal, i).applyNormalMatrix(turned);
+        normal.setXYZ(i, v.x, v.y, v.z);
+      }
+    }
+    const long = geometry.index?.count ?? counts[n];
+    for (let i = 0; i < long; i++) index[at + i] = corner + (geometry.index ? geometry.index.getX(i) : i);
+    if (matrixWorld.determinant() < 0) for (let i = at; i < at + long; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]]; // a mirror turns them inside out
+    mesh.userData.piece = { from: at, all: long, start: at, count: long, at: new T.Vector3().setFromMatrixPosition(matrixWorld) } satisfies Piece;
+    Object.assign(mesh, { geometry: shared, boundingSphere: geometry.boundingSphere!.clone().applyMatrix4(matrixWorld), matrixAutoUpdate: false, matrixWorldAutoUpdate: false, updateMatrixWorld: () => {} });
+    mesh.matrixWorld.identity();
+    corner += counts[n];
+    at += long;
+  }
+  shared.setIndex(new T.BufferAttribute(index, 1));
+}

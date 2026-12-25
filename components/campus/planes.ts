@@ -53,6 +53,7 @@ function gone(t: number, long: number) {
 
 export function createPlanes({ room, calm }: Stage) {
   const all = new T.Group();
+  all.userData.moves = true;
   room.add(all);
   // A material of their own in the light of the place you are in, because they glow a little at night
   const light = new T.MeshStandardMaterial();
