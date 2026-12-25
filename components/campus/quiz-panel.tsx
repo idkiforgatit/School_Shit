@@ -23,28 +23,31 @@ const check = (v: unknown) =>
 
 /** What a game asks, how hard, and how good the other side is, from 0 to 1. Kept for next time under `name`. The class you picked goes for all games. */
 export function useQuiz(name: string, skill: number) {
-  const { study, classes, place, choose } = useClasses();
+  const { study, classes, place, made, subject, choose } = useClasses();
   const [decks, changeDecks] = useDecks();
-  const [saved, save] = useSaved(name, { topic: TOPICS[0].id, level: 2, skill }, check);
-  const topics = useMemo(() => [...TOPICS, ...decks.flatMap((d) => cardTopic(d.id, d.name || t("New deck"), d.cards) ?? [])], [decks]);
-  const topic = study?.topic ?? topics.find((t) => t.id === saved.topic) ?? topics[0];
+  const [saved, save] = useSaved(name, { topic: "", level: 2, skill }, check);
+  const cards = useMemo(() => decks.flatMap((d) => cardTopic(d.id, d.name || t("New deck"), d.cards) ?? []), [decks]);
+  const ready = classes.filter((c) => c.materials.some((m) => m.state === "ready"));
+  const quick = subject ? [subject.topic, ...subject.parts] : made && ready.length ? [] : TOPICS; // a room is about one thing
+  const topic = study?.topic ?? [...quick, ...cards].find((t) => t.id === saved.topic) ?? quick[0] ?? TOPICS[0];
   const kept = useRef<{ id: string; quiz: ReturnType<typeof createQuiz> }>(null); // so what you missed still comes back when you play again
   return {
-    topics,
+    quick,
+    cards,
     topic: topic.id,
     /** What that is called. */
     about: study ? (place?.name ?? topic.name) : topic.name,
     /** The ones there is something to ask about, and the one you are in. */
-    classes: classes.filter((c) => c.materials.some((m) => m.state === "ready")),
+    classes: ready,
     inClass: study && place?.id,
     pickClass: (id: string) => choose({ id }),
     /** Questions in parts that Claude made for this class. */
     riddles: study?.riddles ?? [],
     skill: saved.skill,
     /** Whether it asks cards made on the laptop. */
-    cards: decks.some((d) => d.id === topic.id),
+    onCards: decks.some((d) => d.id === topic.id),
     choose(id: string) {
-      choose({});
+      choose({ id: "" });
       save((was) => ({ ...was, topic: id }));
     },
     /** Questions for one game. `hear` gets your first try at each: only that one counts. */
@@ -157,8 +160,8 @@ function Topics({ quiz, onDone }: { quiz: Quiz; onDone: () => void }) {
     <>
       <h2 className="shout shout-md">{t("Ask me about")}</h2>
       {list(t("Your classes"), quiz.classes, quiz.inClass ?? "", quiz.pickClass)}
-      {list(t("Or something quick"), quiz.topics.slice(0, TOPICS.length))}
-      {list(t("Your cards"), quiz.topics.slice(TOPICS.length))}
+      {list(t("Or something quick"), quiz.quick)}
+      {list(t("Your cards"), quiz.cards)}
     </>
   );
 }

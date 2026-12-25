@@ -129,7 +129,7 @@ const he: Record<string, string> = {
   "Good evening. I am a duck, and this is the news.": "ערב טוב. אני ברווז, ואלה החדשות.",
   "Our top story comes straight from your lessons.": "הידיעה הראשית שלנו מגיעה ישר מהשיעורים שלכם.",
   "Everybody who knew that may now look smug.": "מי שידע את זה רשאי עכשיו להיראות מרוצה מעצמו.",
-  "From the kitchen: a burger is growing. Experts say: wow.": "מהמטבח: המבורגר אחד גדל וגדל. המומחים אומרים: וואו.",
+  "From the kitchen: a burger is in the oven. Experts say: wow.": "מהמטבח: יש המבורגר בתנור. המומחים אומרים: וואו.",
   "And now science, with me, a duck.": "ועכשיו מדע, איתי, ברווז.",
   "Underground, a train was late because of a monster. The monster was on time.": "ברכבת התחתית היה איחור בגלל מפלצת. המפלצת הגיעה בזמן.",
   "The weather: homework from the west, clearing up by Friday.": "מזג האוויר: שיעורי בית ממערב, מתבהר עד יום שישי.",

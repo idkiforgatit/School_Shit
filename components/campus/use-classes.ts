@@ -6,11 +6,12 @@ import { isRecord, useSaved } from "./laptop/saved";
 import type { Beat } from "./lesson";
 import type { Riddle } from "./boss";
 import type { Course } from "./learn";
-import type { Topic } from "./questions";
+import { type Subject, subjectOf, type Topic } from "./questions";
+import { inviteFromHash, rooms } from "./rooms";
 import { later, t } from "./say";
 import { type Class, classCourse, type Classes, type Content, type Material, MOST, studyTopic } from "./study";
 
-/** A class, or only one material of it. Nothing is a bit of everything. */
+/** A class, or only one material of it. Without `id` it is what the room is about, and an empty one is nothing. */
 export type Chosen = { id?: string; material?: string };
 /** What you learn now, ready to play. */
 export type Study = { topic: Topic; course: Course; riddles: Riddle[]; lessons: { title: string; beats: Beat[] }[] };
@@ -29,17 +30,21 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-const call = (query = "", init?: RequestInit) =>
-  fetch(`/api/classes${query}`, { ...init, headers: { "x-study-room": new URLSearchParams(location.hash.slice(1)).get("voice") ?? "" } }); // lobby.tsx has put it there
+const here = () => inviteFromHash(location.hash) ?? ""; // lobby.tsx has put it there
+const subjects = new Map<string, Subject>(rooms.map((room) => [room.id, subjectOf(room)]));
+
+const call = (query = "", init?: RequestInit, room = here()) => fetch(`/api/classes${query}`, { ...init, headers: { "x-study-room": room } });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** Looks what there is. While something is being made it looks again by itself. */
 export async function refreshClasses() {
   clearTimeout(timer);
+  const room = here();
   const answer = await call().catch(() => undefined);
   if (!answer?.ok) return;
-  const { on, classes }: Classes = await answer.json();
-  change({ on, classes, known: true });
+  const { on, topic, classes }: Classes = await answer.json();
+  if (room !== here()) return;
+  change({ on, topic, classes, known: true });
   clearTimeout(timer);
   if (classes.some((c) => c.materials.some((m) => m.state === "making"))) timer = setTimeout(refreshClasses, 2500);
 }
@@ -75,17 +80,21 @@ async function load(id: string) {
   return true;
 }
 
-const check = (v: unknown): Chosen | undefined => (isRecord(v) && typeof v.id === "string" ? { id: v.id, material: typeof v.material === "string" ? v.material : undefined } : undefined);
+type Saved = Chosen & { room?: string };
+const text = (v: unknown) => (typeof v === "string" ? v : undefined);
+const check = (v: unknown): Saved | undefined => (isRecord(v) ? { id: text(v.id), material: text(v.material), room: text(v.room) } : undefined);
 
 export function useClasses() {
-  const { on, classes, known, contents } = useSyncExternalStore(subscribe, () => store, () => NONE);
-  const [chosen, save] = useSaved<Chosen>("class", {}, check);
-  const place = classes.find((c) => c.id === chosen.id);
+  const { on, topic, classes, known, contents } = useSyncExternalStore(subscribe, () => store, () => NONE);
+  const [saved, save] = useSaved<Saved>("class", {}, check);
+  const room = here();
+  const chosen: Chosen = saved.room === room ? saved : {}; // in another room you learn something else
+  const place = classes.find((c) => c.id === chosen.id) ?? (topic && chosen.id === undefined ? classes[0] : undefined);
   const only = place?.materials.find((m) => m.id === chosen.material);
   const wanted = (only ? [only] : (place?.materials ?? [])).filter(isReady);
 
   const study = place && made(only ? { ...place, name: only.title } : place, wanted);
-  return { on, known, classes, place, only, study, choose: (to: Chosen) => save(() => to), /** Still to be fetched. */ missing: wanted.filter((m) => !contents.has(m.id)).map((m) => m.id).join() };
+  return { on, known, classes, place, only, study, /** What somebody made this room for. */ made: topic, /** What we made it for. */ subject: subjects.get(room), choose: (to: Chosen) => save(() => ({ ...to, room })), /** Still to be fetched. */ missing: wanted.filter((m) => !contents.has(m.id)).map((m) => m.id).join() };
 }
 
 /** Keeps the store filled for the room you are in. Use it once. */
@@ -140,16 +149,18 @@ const TROUBLE: Record<number, string> = {
   507: `There's no room for more. A room has ${MOST.classes} classes with ${MOST.materials} materials each: delete an old one.`,
 };
 
-/** Sends material to a class. Gives the class and the material, or what went wrong in words. */
-export async function addMaterial(name: string, files: File[], text: string): Promise<{ class: string; material: string } | string> {
+/** Sends material to a class. With `room` it makes that room, for this topic. Gives the class and the material, or what went wrong in words. */
+export async function addMaterial(name: string, files: File[], text: string, room?: string): Promise<{ class: string; material: string } | string> {
   const form = new FormData();
+  if (room) form.set("topic", "yes");
   form.set("name", name);
   form.set("text", text);
   for (const file of files) form.append("file", await smaller(file));
-  const answer = await call("", { method: "POST", body: form }).catch(() => undefined);
+  const answer = await call("", { method: "POST", body: form }, room).catch(() => undefined);
+  if (room && answer?.status === 507) return t("There are enough topics for now. Join one of them, or delete an old one's material first.");
   if (!answer?.ok) return (answer && TROUBLE[answer.status] && t(TROUBLE[answer.status])) || t("That didn't get through. Check your connection and try again.");
   const made = await answer.json();
-  await refreshClasses();
+  if (!room) await refreshClasses();
   return made;
 }
 

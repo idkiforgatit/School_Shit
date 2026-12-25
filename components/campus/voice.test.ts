@@ -9,7 +9,7 @@ registerHooks({ resolve: (name: string, context: unknown, next: (name: string, c
 const { createRooms, IN_VOICE } = await import("./meet.ts" as string);
 const { loudness } = await import("./near.ts" as string);
 
-type Part = { port: { postMessage: (data: { packet: Uint8Array; talking: boolean }) => void; onmessage: (event: { data: Uint8Array }) => void }; process: (input: Float32Array[][], output: Float32Array[][]) => boolean };
+type Part = { port: { postMessage?: (data: { talking: boolean }) => void; onmessage: (event: { data: unknown }) => void }; process: (input: Float32Array[][], output: Float32Array[][]) => boolean };
 /** The sound thread of a browser with this many samples a second. */
 function thread(sampleRate: number) {
   const parts: Record<string, new () => Part> = {};
@@ -23,7 +23,8 @@ function say(rate: number, seconds: number, sound: (t: number) => number) {
   const mouth = new (thread(rate).mouth)();
   const packets: { packet: Uint8Array; talking: boolean; at: number }[] = [];
   let at = 0;
-  mouth.port.postMessage = (data) => void packets.push({ ...data, at: at / rate });
+  mouth.port.postMessage = ({ talking }) => void (talking || (packets.at(-1)!.talking = false));
+  mouth.port.onmessage({ data: { out: { postMessage: (packet: Uint8Array) => void packets.push({ packet, talking: true, at: at / rate }) } } });
   for (; at < seconds * rate; at += 128) mouth.process([[Float32Array.from({ length: 128 }, (_, i) => sound((at + i) / rate))]], []);
   return packets;
 }
@@ -64,9 +65,9 @@ test("a voice comes out as it went in, whatever the sound cards", () => {
 
 test("silence isn't sent, and a word isn't cut off", () => {
   const packets = say(48000, 3, (t) => 0.001 * Math.sin(t * 9000) + (t > 1 && t < 1.5 ? 0.2 * Math.sin(2 * Math.PI * 300 * t) : 0));
-  assert.ok(packets.length > 25 && packets.length < 55, `${packets.length} packets`);
+  assert.ok(packets.length > 50 && packets.length < 110, `${packets.length} packets`);
   assert.ok(packets[0].at < 1.03 && packets.at(-1)!.talking === false);
-  assert.ok(packets.every(({ packet }) => packet.length === 243));
+  assert.ok(packets.every(({ packet }) => packet.length === 123));
 });
 
 test("a line that stutters makes it later but not broken, and a long hold-up is caught up", () => {
@@ -79,6 +80,11 @@ test("a line that stutters makes it later but not broken, and a long hold-up is 
   const stuck = listen(48000, 6, packets, (i) => (packets[i].at > 2 && packets[i].at < 3 ? 3.02 - packets[i].at : 0.02));
   // The end comes when it is said, not a second later
   assert.ok(stuck.slice(48000 * 3.3, 48000 * 5.9).some((v) => Math.abs(v) > 0.2));
+  // On a good line it comes down to a few hundredths of a second
+  const louder = say(48000, 7, (t) => (t < 6 ? 0.1 : 0.4) * Math.sin(2 * Math.PI * 500 * t));
+  const late = listen(48000, 7, louder, (i) => 0.02 + ((i * 7919) % 8) / 1000).findIndex((v) => Math.abs(v) > 0.2) / 48000 - 6;
+  if (process.env.SHOW) console.log("later by", Math.round(late * 1000), "ms on a line of 20 to 28 ms");
+  assert.ok(late < 0.065, `${late} s late`);
   const after = say(48000, 1, () => 0);
   assert.equal(after.length, 0);
 });

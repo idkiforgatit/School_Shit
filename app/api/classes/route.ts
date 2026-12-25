@@ -1,43 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile as read, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { after } from "next/server";
 import { ROOM } from "@/components/campus/meet";
-import { type Class, type Classes, type Content, countOf, line, type Material, MOST } from "@/components/campus/study";
+import { type Classes, countOf, line, MOST } from "@/components/campus/study";
+import { addTopic, all, type Kept, open, save, topicOf, topics } from "./kept";
 import { failed, type Piece, readFile, study } from "./teacher";
 
-// The classes of a room, in one file each. Only what Claude made is kept, never the material itself.
-// ponytail: files on the disk of this one server, and all of a room in memory. Use a database on several servers.
-type Kept = Omit<Material, "count"> & { content?: Content };
-type Room = (Omit<Class, "materials"> & { materials: Kept[] })[];
-const kept = globalThis as { recessClasses?: { rooms: Map<string, Promise<Room>>; busy: Set<string>; day: string; today: number; writing: Promise<unknown> } };
-const all = (kept.recessClasses ??= { rooms: new Map(), busy: new Set(), day: "", today: 0, writing: Promise.resolve() });
 const A_DAY = 40; // materials for everybody together: whoever has the link spends the money of who has the key
-
-const FOLDER = process.env.RECESS_DATA || path.join(/* turbopackIgnore: true */ process.cwd(), "data");
-const fileOf = (id: string) => path.join(/* turbopackIgnore: true */ FOLDER, `${id}.json`);
-
-function open(id: string): Promise<Room> {
-  let room = all.rooms.get(id);
-  if (!room) {
-    room = read(fileOf(id), "utf8").then((text) => JSON.parse(text) as Room, (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return [];
-      all.rooms.delete(id); // try again next time, and never write over what is there
-      throw error;
-    });
-    all.rooms.set(id, room);
-  }
-  return room;
-}
-
-function save(id: string, room: Room) {
-  const text = JSON.stringify(room.map((c) => ({ ...c, materials: c.materials.filter((m) => m.state === "ready") })).filter((c) => c.materials.length));
-  return (all.writing = all.writing.then(async () => {
-    await mkdir(FOLDER, { recursive: true });
-    await writeFile(`${fileOf(id)}.new`, text);
-    await rename(`${fileOf(id)}.new`, fileOf(id));
-  }).catch((error) => console.error("Classes not saved:", (error as Error).message)));
-}
 
 const no = (status: number) => new Response(null, { status });
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -61,7 +29,7 @@ export async function GET(request: Request) {
     return content ? reply(content) : no(404);
   }
   const classes = room.map((c) => ({ ...c, materials: c.materials.map(({ id, title, state, failure, made, content }) => ({ id, title, state, failure, made, count: content ? countOf(content) : 0 })) }));
-  return reply({ on: hasKey(), classes } satisfies Classes);
+  return reply({ on: hasKey(), topic: await topicOf(id), classes } satisfies Classes);
 }
 
 /** The body, or nothing as soon as it is too big: not everybody says how big it will be. */
@@ -76,7 +44,7 @@ async function form(request: Request) {
   return new Response(new Blob(parts as BlobPart[]), { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData().catch(() => null);
 }
 
-/** New material for the class called `name`, which may be a new one: `file`s, and `text`. */
+/** New material for the class called `name`, which may be a new one: `file`s, and `text`. With `topic` the room itself is new, called `name` too, and everybody sees it. */
 export async function POST(request: Request) {
   const id = roomOf(request);
   if (!id) return no(400);
@@ -98,6 +66,9 @@ export async function POST(request: Request) {
   if (!pieces.length) return no(400);
 
   const room = await open(id);
+  const topic = from.has("topic");
+  if (topic && (room.length || (await topicOf(id)))) return no(400);
+  if (topic && (await topics()).length >= MOST.topics) return no(507);
   const today = new Date().toISOString().slice(0, 10);
   if (all.day !== today) Object.assign(all, { day: today, today: 0 });
   if (all.busy.has(id)) return no(409); // one at a time
@@ -114,6 +85,7 @@ export async function POST(request: Request) {
   place.materials = [...place.materials.filter((m) => m.state !== "failed"), material];
   all.busy.add(id);
   all.today++;
+  if (topic) await addTopic(id, name);
   after(async () => {
     const course = await study(pieces, place.name, (made) => (material.made = made)).catch(failed).finally(() => all.busy.delete(id));
     delete material.made;

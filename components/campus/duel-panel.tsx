@@ -58,7 +58,7 @@ export function DuelPanel({ world, faces, together, me }: { world: WorldRef; fac
   return (
     <>
       <Flying world={world} state={state} faces={faces} now={together.now} />
-      <Result world={world} state={state} cards={quiz.cards} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />
+      <Result world={world} state={state} cards={quiz.onCards} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />
     </>
   );
 }

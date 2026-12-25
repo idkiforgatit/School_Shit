@@ -1,7 +1,7 @@
 // Voices, in the browser's sound thread: "mouth" makes small packets of what the microphone hears, "ear" plays those of one friend.
 // 24,000 samples a second in 4 bits each (IMA ADPCM, 96 kbit/s): that works in every browser, also in an iPhone that can't make Opus.
 const RATE = 24000;
-const FRAME = 480; // samples in a packet, 20 ms
+const FRAME = 240; // samples in a packet, 10 ms
 const HEAD = 3; // bytes in front of them: where the decoder has to be, so every packet can be played by itself
 const RING = 32768;
 const STEPS = Array.from({ length: 89 }, (_, i) => Math.min(32767, Math.round(7 * 1.1 ** i)));
@@ -62,7 +62,7 @@ class Tape {
   }
 }
 
-/** Sends { packet, talking }: a packet only while you talk, so silence costs nothing. */
+/** Sends packets to the `out` it gets, only while you talk, so silence costs nothing. The page hears when that starts and stops. */
 class Mouth extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -74,6 +74,7 @@ class Mouth extends AudioWorkletProcessor {
     this.state = { value: 0, index: 0 };
     this.floor = 0.01; // how loud the room is
     this.open = 0; // packets until it closes
+    this.port.onmessage = ({ data }) => void (this.out = data.out);
   }
   process([input]) {
     const sound = input[0];
@@ -88,17 +89,18 @@ class Mouth extends AudioWorkletProcessor {
   full() {
     this.n = 0;
     const loud = Math.sqrt(this.frame.reduce((sum, v) => sum + v * v, 0) / FRAME);
-    this.floor = Math.min(loud + 1e-4, this.floor * 1.003);
+    this.floor = Math.min(loud + 1e-4, this.floor * 1.0015);
     const was = this.open;
-    if (loud > Math.min(0.02, Math.max(0.004, this.floor * 3))) this.open = 20;
+    if (loud > Math.min(0.02, Math.max(0.004, this.floor * 3))) this.open = 40;
     else if (this.open) this.open--;
     if (this.open && !was) this.send(this.before);
     if (was || this.open) this.send(this.frame, !this.open);
+    if (Boolean(was) !== Boolean(this.open)) this.port.postMessage({ talking: Boolean(this.open) });
     [this.frame, this.before] = [this.before, this.frame];
   }
   send(samples, last = false) {
     const packet = encode(samples, this.state, last);
-    this.port.postMessage({ packet, talking: !last }, [packet.buffer]);
+    this.out?.postMessage(packet, [packet.buffer]);
   }
 }
 
@@ -108,11 +110,15 @@ class Ear extends AudioWorkletProcessor {
     super();
     this.step = RATE / sampleRate;
     this.tape = new Tape(this.step);
-    this.wait = 0.045; // seconds to have ready before it starts
+    this.wait = 0.018; // seconds to have ready before it starts
+    this.least = Infinity; // that was ready lately
+    this.since = 0; // seconds that counts
+    this.hurry = 0; // seconds to catch up
     this.on = false;
     this.last = true;
     this.gain = 0;
-    this.port.onmessage = ({ data }) => this.take(new Uint8Array(data));
+    const take = ({ data }) => (data.from ? void (data.from.onmessage = take) : this.take(new Uint8Array(data))); // from the page, or straight from the line
+    this.port.onmessage = take;
   }
   take(packet) {
     if (packet.length !== HEAD + FRAME / 2) return;
@@ -120,18 +126,34 @@ class Ear extends AudioWorkletProcessor {
     this.last = packet[0] > 127;
     for (let i = 0; i < FRAME; i++) this.tape.write(follow(state, i & 1 ? packet[HEAD + (i >> 1)] >> 4 : packet[HEAD + (i >> 1)] & 15) / 32768);
     // Everything that was stuck came at once: go on with the newest
-    if (this.tape.left > (this.wait + 0.25) * RATE) this.tape.at = this.tape.end - this.tape.half - this.wait * RATE;
+    if (this.tape.left > (this.wait + 0.2) * RATE) this.tape.at = this.tape.end - this.tape.half - this.wait * RATE;
   }
   process(_, [[out]]) {
     const ready = this.tape.left / RATE;
+    const block = out.length / sampleRate;
     if (!this.on && ready > (this.last ? 0 : this.wait)) this.on = true;
-    if (this.on && ready <= out.length / sampleRate) {
+    if (this.on && ready <= block) {
       this.on = false;
+      this.hurry = 0;
       if (this.last) this.tape.at = this.tape.end; // they stopped talking
-      else this.wait = Math.min(0.25, this.wait + 0.02);
+      else {
+        this.wait = Math.min(0.25, this.wait + 0.015);
+        [this.least, this.since] = [Infinity, -4]; // careful for a while
+      }
     }
-    if (this.on) this.wait = Math.max(0.03, this.wait - 5e-6);
-    const step = this.step * (ready > this.wait + 0.04 ? 1.03 : 1);
+    if (this.on && !this.last) {
+      // What was never needed in two seconds only makes them later: play a bit faster until most of it is gone
+      if (this.since >= 0) this.least = Math.min(this.least, ready);
+      if ((this.since += block) > 2) {
+        const spare = Math.max(0, this.least - 0.01) * 0.7;
+        this.hurry = Math.max(this.hurry, spare);
+        this.wait = Math.max(0.012, this.wait - spare);
+        [this.least, this.since] = [Infinity, 0];
+      }
+      this.hurry = Math.max(this.hurry, ready - this.wait - 0.05); // held up, and then all at once
+    }
+    const step = this.step * (this.hurry > 0 ? 1.03 : 1);
+    if (this.on) this.hurry -= 0.03 * block;
     for (let i = 0; i < out.length; i++) {
       this.gain += ((this.on ? 1 : 0) - this.gain) * 0.02; // no clicks
       out[i] = this.on ? this.tape.read(step) * this.gain : 0;

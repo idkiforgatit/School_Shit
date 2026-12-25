@@ -89,8 +89,8 @@ export function RidePanel({ world, together, me }: { world: WorldRef; together: 
 
   if (state && !state.over) return <Riding world={world} state={state} together={together} me={me} />;
   if (race && (lobby || (mine && busy))) return <Lobby world={world} call={race} who={race.begun ? ridersOf(race, together) : race.joined} together={together} me={me} />;
-  if (state?.race) return <Raced world={world} state={state} race={state.race} together={together} cards={quiz.cards} other={other} onAgain={other ? join : challenge} />;
-  if (state) return <Result world={world} state={state} cards={quiz.cards} onAgain={() => start(false)} />;
+  if (state?.race) return <Raced world={world} state={state} race={state.race} together={together} cards={quiz.onCards} other={other} onAgain={other ? join : challenge} />;
+  if (state) return <Result world={world} state={state} cards={quiz.onCards} onAgain={() => start(false)} />;
   return <Choose world={world} quiz={quiz} busy={busy} failed={failed} other={other} onRace={other ? join : challenge} onGo={start} />;
 }
 

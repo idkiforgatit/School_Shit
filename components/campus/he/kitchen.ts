@@ -1,4 +1,4 @@
-// The kitchen: kitchen.ts, burger.ts, recipes.ts and kitchen-panel.tsx. The English is what the code says, {0} is what it fills in.
+// The kitchen: kitchen.ts, recipes.ts and kitchen-panel.tsx. The English is what the code says, {0} is what it fills in.
 const he: Record<string, string> = {
   "Cook": "לבשל",
 
@@ -15,6 +15,7 @@ const he: Record<string, string> = {
   "Brownie": "בראוני",
   "Challah": "חלה",
   "Waffle": "וופל",
+  "Burger": "המבורגר",
   "Apple": "תפוח",
   "Watermelon": "אבטיח",
   "Ice pop": "ארטיק",
@@ -25,7 +26,6 @@ const he: Record<string, string> = {
   "Mint tea": "תה נענע",
 
   // Baking
-  "The burger": "ההמבורגר",
   "{0}, {1} of {2}": "{0}, {1} מתוך {2}",
   "Oops, that was salt, not sugar.": "אופס, זה היה מלח ולא סוכר.",
   "Oops, you forgot the yeast. It will be flat.": "אופס, שכחתם את השמרים. זה ייצא שטוח.",
@@ -63,25 +63,5 @@ const he: Record<string, string> = {
   "Boom. Too much popcorn.": "בום. יותר מדי פופקורן.",
   "Make hot cocoa": "להכין שוקו חם",
   "Make mint tea": "להכין תה נענע",
-
-  // The burger
-  "Add the bun": "להוסיף לחמנייה",
-  "Add another bun": "להוסיף עוד לחמנייה",
-  "Add the top bun": "להוסיף את הלחמנייה העליונה",
-  "Add lettuce": "להוסיף חסה",
-  "Add tomato": "להוסיף עגבנייה",
-  "Add the meat": "להוסיף קציצה",
-  "Add more meat": "להוסיף עוד קציצה",
-  "Add cheese": "להוסיף גבינה",
-  "Add more cheese": "להוסיף עוד גבינה",
-  "Add onion rings": "להוסיף טבעות בצל",
-  "Add onion": "להוסיף בצל",
-  "Add ketchup": "להוסיף קטשופ",
-  "Add mayo": "להוסיף מיונז",
-  "Add an egg": "להוסיף ביצה",
-  "Add pickles": "להוסיף מלפפון חמוץ",
-  "Take a bite": "לקחת ביס",
-  "No layer this time. Ask for another question.": "הפעם בלי שכבה. בקשו עוד שאלה.",
-  "It fell over! Start again.": "הוא נפל! מתחילים מחדש.",
 };
 export default he;

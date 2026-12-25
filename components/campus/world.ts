@@ -71,6 +71,7 @@ export async function loadWorld() {
       building.setHour(now.getHours() + now.getMinutes() / 60);
     };
     clock();
+    stage.onRestore(clock);
     const ticking = setInterval(clock, 60_000);
 
     const { solids } = building;
@@ -595,6 +596,7 @@ export async function loadWorld() {
       meet(friends: Friends) {
         net = friends;
         shared.connect(friends);
+        things.board.connect(friends);
       },
       /** What everybody sees the same. */
       shared,

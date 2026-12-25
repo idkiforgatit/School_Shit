@@ -82,6 +82,8 @@ export function useVoice(net: RefObject<Friends | null>, world: RefObject<World 
       change({ blocked: line.blocked, status: friends?.live ? "connected" : performance.now() - since > PATIENCE ? "offline" : "connecting" });
       if (!friends) return;
       friends.onVoice = line.hear;
+      if (friends.guests.length && friends.live) line.link(friends.room, friends.key);
+      else if (!friends.guests.length) line.link();
       line.keep(friends.guests.map((g) => g.id));
       setHushed((was) => (was.every((id) => friends.guests.some((g) => g.id === id)) ? was : was.filter((id) => friends.guests.some((g) => g.id === id))));
       for (const { id, group } of friends.guests) {

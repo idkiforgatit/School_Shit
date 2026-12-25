@@ -34,8 +34,8 @@ export function LearnPanel({ world, voice, unit, say, onDone }: {
   say: (word: Word) => void;
   onDone: () => void;
 }) {
-  const { place, study } = useClasses();
-  const [wanted, go] = useState<View>(unit ? { at: "unit", key: unit, practise: true } : { at: "home" });
+  const { place, study, made } = useClasses();
+  const [wanted, go] = useState<View>(unit ? { at: "unit", key: unit, practise: true } : { at: made ? "course" : "home" });
   const [test, setTest] = useTest();
   const view: View = !place && ["course", "unit", "setup"].includes(wanted.at) ? { at: "home" } : wanted; // somebody deleted it
   useEffect(() => {
@@ -88,7 +88,7 @@ function Home({ frame, go }: { frame: Frame; go: Go }) {
   const [learned] = useLearned();
   const [test] = useTest();
   const due = useDue();
-  const { on, known, classes, choose } = useClasses();
+  const { on, known, classes, made, choose } = useClasses();
   const [michael] = useFaces(HIM);
   const open = (id: string, view: View = { at: "course" }) => {
     choose({ id });
@@ -99,7 +99,7 @@ function Home({ frame, go }: { frame: Frame; go: Go }) {
     return materials.some((m) => m.state === "making") ? t("Being written") : done ? t`${done} done` : materials.some(isReady) ? t("New") : t("Didn't work");
   };
   const running = test && !test.done;
-  const add = <Slab tone={classes.length || running ? "white" : "tomato"} disabled={!on} onClick={() => go({ at: "add", name: "" })}><AddWords /></Slab>;
+  const add = <Slab tone={classes.length || running ? "white" : "tomato"} disabled={!on} onClick={() => go({ at: "add", name: made ?? "" })}><AddWords /></Slab>;
   if (known && !classes.length && !running && !due.mistakes) {
     return (
       <Page frame={frame} title={t("Study")} actions={add}>

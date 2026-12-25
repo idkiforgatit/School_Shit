@@ -248,18 +248,6 @@ const RECIPES = {
     }
   }],
   slurp: [0.7, 0.45, 2, (s) => s.air([700, 1300, 2500, 3300], 1, 0.6, { q: 5, attack: 0.05, swell: true, flutter: [31, 0.85] })],
-  splat: [0.4, 0.6, 3, (s) => {
-    s.tone([170, 62], 0.8, 0.09, { attack: 0.002 });
-    s.air([1300, 420], 1, 0.12, { q: 0.8 });
-    s.air([700, 1200, 500], 0.4, 0.14, { at: 0.03, q: 4, flutter: [36, 0.7] });
-  }],
-  collapse: [1.1, 0.85, 1, (s) => {
-    for (const [i, at] of [0, 0.09, 0.2, 0.28, 0.42, 0.6].entries()) {
-      s.tone([170 - i * 10, 55], 0.8 - i * 0.09, 0.12, { at, attack: 0.002 });
-      s.air([s.from(1100, 1700), 380], 0.9 - i * 0.12, 0.15, { at, q: 0.8 });
-      s.air([600, 1200, 500], 0.3, 0.12, { at: at + 0.03, q: 4, flutter: [33, 0.7] });
-    }
-  }],
   door: [0.45, 0.45, 3, (s) => {
     s.air([500, 1100], 0.35, 0.06, { q: 1.4, attack: 0.02 }); // the rubber lets go
     s.tone([108, 66], 1, 0.13, { at: 0.05, attack: 0.003 });
@@ -467,14 +455,12 @@ export const sounds = {
   thunk: near("thunk"),
   jingle: (loud: number) => play("jingle", loud, { vary: 0 }),
 
-  /* The kitchen (kitchen.ts, burger.ts). `loud` as above. */
+  /* The kitchen (kitchen.ts). `loud` as above. */
   crunch: near("crunch"),
   /** Something soft. */
   munch: near("munch"),
   slurp: near("slurp"),
-  /** A layer on the burger, or all of them on the floor. */
-  splat: (loud: number, all = false) => play(all ? "collapse" : "splat", loud),
-  /** It is about to fall. */
+  /** Old wood. */
   creak: near("creak"),
   tada: (loud: number) => play("tada", loud, { vary: 0 }),
   ding: (loud: number) => play("ding", loud, { vary: 0 }),

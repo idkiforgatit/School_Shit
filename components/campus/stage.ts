@@ -184,6 +184,19 @@ export function createStage(host: HTMLElement) {
 
   const labels = new Set<() => void>();
   const frees: (() => void)[] = [];
+  const fixes: (() => void)[] = [];
+  const baked = new Map<T.WebGLRenderTarget, T.Scene>();
+  const bake = (scene: T.Scene) => pmrem.fromScene(scene, 0.03, 0.1, 100);
+  // A phone that shows another app, or a computer with too much to do, starts its graphics anew. three.js sends it everything again, but not what the chip had drawn itself
+  canvas.addEventListener("webglcontextrestored", () => {
+    for (const [target, scene] of baked) {
+      const again = bake(scene);
+      // Whoever has the old one keeps it: only what it stands for on the chip is new
+      for (const [to, from] of [[target, again], [target.texture, again.texture]]) Object.assign(renderer.properties.get(to) as object, renderer.properties.get(from));
+    }
+    if (unsettle) stage.settle();
+    for (const fix of fixes) fix();
+  });
   let unsettle: (() => void) | undefined;
   let fresh = true; // there are shaders to make before the next picture
   let held = false; // while they are being made
@@ -204,7 +217,14 @@ export function createStage(host: HTMLElement) {
       return light || tired;
     },
     /** Turns a small scene into light for `environment` and `envMap`. Dispose of what you get. */
-    bake: (scene: T.Scene) => pmrem.fromScene(scene, 0.03, 0.1, 100),
+    bake(scene: T.Scene) {
+      const target = bake(scene);
+      baked.set(target, scene);
+      target.addEventListener("dispose", () => void baked.delete(target));
+      return target;
+    },
+    /** Calls `fix` after the graphics of the device have started anew, for what isn't drawn all the time. */
+    onRestore: (fix: () => void) => void fixes.push(fix),
     /** Calls `free` when this stage goes. */
     onDispose: (free: () => void) => void frees.push(free),
     /** When there is something to see. */

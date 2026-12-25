@@ -6,7 +6,9 @@ import type { Fact } from "./facts";
 import type { Question } from "./questions";
 // The app leaves out the ".ts" that Node needs
 registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
-const { cardTopic, createQuiz, isHebrew, keepSums, rightAnswer, TOPICS } = await import("./questions");
+const { cardTopic, createQuiz, isHebrew, keepSums, rightAnswer, subjectOf, TOPICS } = await import("./questions");
+const { rooms } = await import("./rooms");
+const { askingBeats, lesson, START } = await import("./lesson");
 const { speak } = await import("./say");
 const english: Record<string, Fact[]> = { ...(await import("./facts")) };
 const hebrew: Record<string, Fact[]> = { ...(await import("./he/facts")) };
@@ -179,4 +181,18 @@ test("a question you missed comes back two questions later", () => {
 test("a sum in Hebrew stays on one line, and a long one goes on from an =", () => {
   assert.equal(keepSums("מכאן I = V / R."), "מכאן \u2066I\u00a0=\u00a0V\u00a0/\u00a0R\u2069.");
   assert.equal(keepSums("לכן 1/R = 1/5 + 1/20 = 5/20 = 1/4."), "לכן \u20661/R =\u00a01/5\u00a0+\u00a01/20 =\u00a05/20 =\u00a01/4\u2069.");
+});
+
+test("every topic is asked in one room, and Michael can teach what a room is about", () => {
+  assert.deepEqual(rooms.flatMap((room) => TOPICS.filter(({ id }) => room.about.some((start) => id.startsWith(start)))).map((t) => t.id).sort(), TOPICS.map((t) => t.id).sort());
+  for (const room of rooms) {
+    const { topic } = subjectOf(room);
+    const beats = askingBeats(topic);
+    let state = lesson(START, { learn: beats });
+    for (let i = 0; i < 20 && state.beat < beats.length - 1; i++) {
+      const right = beats[state.beat].answers?.find((a) => !a.hint);
+      state = right ? lesson(lesson(state, "hand"), { answer: right.label }) : lesson(state, "next");
+    }
+    assert.equal(state.beat, beats.length - 1, room.name);
+  }
 });

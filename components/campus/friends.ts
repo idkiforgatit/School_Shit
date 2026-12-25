@@ -1,5 +1,6 @@
 // Your end of a room with friends (see meet.ts for the other end). Tells them where you are many times a second, and hears where they are:
 // over an open line, or by asking again and again where a network doesn't let that through.
+import type { Item, News } from "./board/items";
 import { EMOTES } from "./emotes";
 import type { Pose } from "./kit";
 import { type Guest, IN_VOICE, type Profile, type Reply, type Said, type Word } from "./meet";
@@ -30,7 +31,7 @@ function unpack(s: number[]): Moment {
 const QUICK = 90; // ms between two rounds with friends here
 const SLOW = 1200; // and alone
 const DUO = 45; // and in a game for two
-const LINE = { slow: 1200, still: 500, quick: 33, duo: 20, sudden: 16, awake: 45, dead: 4000 }; // the same over an open line, while you stand still, for what nobody could guess, to keep Wi-Fi from dozing, and when it must be broken
+const LINE = { slow: 1200, still: 500, quick: 25, duo: 20, sudden: 16, awake: 45, dead: 4000 }; // the same over an open line, while you stand still, for what nobody could guess, to keep Wi-Fi from dozing, and when it must be broken
 const linePace = (people: number) => Math.max(LINE.quick, people * 4);
 /** The more people there are, the less often each of them asks: all together they never make more than a hundred rounds a second. */
 export const pace = (people: number) => (people < 2 ? SLOW : Math.max(QUICK, people * 10));
@@ -45,7 +46,7 @@ function between(a: Heard["line"][0], b: Heard["line"][0], at: number): Moment {
 }
 const angle = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-export function createFriends(room: string, profile: Profile<Look>, tell: { guests: (guests: Friend[]) => void; said: (said: Said) => void; line: (line: Line) => void }) {
+export function createFriends(room: string, profile: Profile<Look>, tell: { guests: (guests: Friend[]) => void; said: (said: Said) => void; line: (line: Line) => void; board?: (news: News) => void }) {
   const key = crypto.randomUUID();
   const from = `/api/friends?room=${encodeURIComponent(room)}`;
   const heard = new Map<number, Heard>();
@@ -53,6 +54,9 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
   let [you, group, seen, version, line]: [number, number, number, number, Line] = [0, 0, 0, 0, "joining"];
   let news: Profile<Look> | undefined = profile; // what the others don't know yet
   let words: Word[] = [];
+  const draws = new Map<string, Item | undefined>(); // what is new on the whiteboard, and what is gone
+  let sure = new Map<string, { item?: Item; at: number }>(); // what we said of it lately, in case it gets lost
+  let board = 0; // which of it we know
   let ahead: number | undefined; // the server's clock minus ours
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
@@ -69,7 +73,28 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     if (next !== line) tell.line((line = next));
   }
 
-  const hello = (saying: Word[], telling?: Profile<Look>) => ({ key, at: ahead && Math.round(now()), state: pack(friends.mine), seen, version, profile: telling, words: saying.length ? saying : undefined });
+  /** Some of what is new on the whiteboard: not so much at once that voices have to wait. */
+  function ink() {
+    const [now, put, off] = [performance.now(), [] as Item[], [] as string[]];
+    let much = 0;
+    for (const [id, item] of draws) {
+      much += item ? item.points.length * 5 + (item.text?.length ?? 0) * 3 + 120 : 20; // letters, about
+      if (much > 20_000 && put.length + off.length) break;
+      draws.delete(id);
+      sure.delete(id); // the newest goes last
+      sure.set(id, { item, at: now });
+      if (item) put.push(item);
+      else off.push(id);
+    }
+    return put.length || off.length ? { put, off } : undefined;
+  }
+  /** The last things we said may not have come through: once more. */
+  function redo() {
+    for (const [id, { item, at }] of sure) if (performance.now() - at < 9000 && !draws.has(id)) draws.set(id, item);
+    sure = new Map();
+  }
+
+  const hello = (saying: Word[], telling?: Profile<Look>) => ({ key, board, draw: ink(), at: ahead && Math.round(now()), state: pack(friends.mine), seen, version, profile: telling, words: saying.length ? saying : undefined });
 
   /** Opens a line. Until it is there, and when it breaks, we ask. */
   function connect() {
@@ -84,6 +109,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       trying = false;
       retry = performance.now() + Math.min(60_000, 1000 * 2 ** tries++);
       unanswered = ping = undefined;
+      redo();
       news = profile;
       if (was) void round();
     };
@@ -108,7 +134,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       }
       if (got.again) {
         news = profile; // it has forgotten us
-        version = 0;
+        version = board = 0;
         return send(drop);
       }
       take(got as Reply<Look>);
@@ -132,7 +158,11 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     const { mine } = friends;
     // Your friends see you go on the way you went: a start, a stop and a turn can't wait
     const sudden = people > 1 && (mine.pose !== toldMoment.pose || Math.abs(mine.speed - toldMoment.speed) > 0.4 || Math.abs(angle(mine.turn, toldMoment.turn)) > 0.3);
-    if (words.length || news || (!same && socket.bufferedAmount < 1000 && at - toldAt >= (sudden ? LINE.sudden : every - 2))) {
+    for (const [id, { at: then }] of sure) {
+      if (at - then < 9000) break; // the oldest come first
+      sure.delete(id);
+    }
+    if (words.length || news || (draws.size && socket.bufferedAmount < 1000) || (!same && socket.bufferedAmount < 1000 && at - toldAt >= (sudden ? LINE.sudden : every - 2))) {
       [told, toldAt, sentAt, toldMoment] = [state, at, at, { ...mine }];
       const [saying, telling] = [words.splice(0, 4), news];
       unheard.push(...saying);
@@ -167,12 +197,15 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       if (!answer.ok) {
         words = [...saying, ...words];
         news = profile;
+        redo();
+        if (answer.status === 409) board = 0;
         if (answer.status !== 409) throw new Error(answer.status === 429 ? "full" : "off");
       } else {
         const reply: Reply<Look> = await answer.json();
         clock(reply.now, sent);
         if (reply.version >= version || !socket) take(reply); // or the line has told us something newer already
         words = [...unheard.splice(0), ...words]; // got lost with the line
+        sure.clear();
         failed = 0;
         setLine("on");
         connect();
@@ -180,10 +213,11 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     } catch (error) {
       if (over) return;
       news ??= telling ?? profile;
+      redo();
       failed++;
       if (failed > 2 || line === "joining") {
         setLine(error instanceof Error && error.message === "full" ? "full" : "off");
-        version = 0; // so you hear about all of them again
+        version = board = 0; // so you hear about all of them again
         if (guests.length) tell.guests((guests = []));
         alone(saying);
       } else words = [...saying, ...words];
@@ -229,9 +263,16 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       friend.line.push({ at, moment });
       if (friend.line.length > 12) friend.line.shift();
       // Late enough that the next one is nearly always there already
-      const wanted = Math.max(40, Math.min(700, now() - at + Math.min(400, rested ? every : last ? at - last.at : pace(guests.length + 1)) + (socket ? 8 : 40)));
+      const wanted = Math.max(30, Math.min(700, now() - at + Math.min(400, rested ? every : last ? at - last.at : pace(guests.length + 1)) + (socket ? 5 : 40)));
       friend.wanted += (wanted - friend.wanted) * (wanted > friend.wanted ? 1 : 0.07);
       friend.behind ||= wanted;
+    }
+    if (reply.board) {
+      const { put, off, ...rest } = reply.board;
+      board = rest.v;
+      for (const id of [...put.map((item) => item.id), ...off]) sure.delete(id); // somebody changed it after you
+      // What we haven't told yet is newer
+      tell.board?.({ ...rest, put: [...put.filter(({ id }) => !draws.has(id)), ...(rest.all ? [...draws.values()].filter((item) => item !== undefined) : [])], off: off.filter((id) => !draws.has(id)) });
     }
     seen = Math.min(seen, reply.seq); // the room is a new one
     for (const said of reply.said)
@@ -281,6 +322,8 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     mine: unpack([]),
     /** Tell it as often as you can: somebody plays against you. */
     quick: false,
+    /** Yours alone: whoever has it is you. */
+    key,
     get you() {
       return you;
     },
@@ -296,7 +339,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     onVoice: undefined as ((data: ArrayBuffer) => void) | undefined,
     /** Sends a packet of your voice, unless the line can't keep up. */
     speak(packet: Uint8Array<ArrayBuffer>) {
-      if (socket && guests.length && socket.bufferedAmount < 3000) socket.send(packet);
+      if (socket && guests.length && socket.bufferedAmount < 1500) socket.send(packet);
     },
     get guests() {
       return guests;
@@ -312,6 +355,13 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     /** How long a message takes there and back, in ms. Only over an open line. */
     get ping() {
       return ping;
+    },
+    room,
+    /** What is new on the whiteboard, or without an item what is gone. */
+    draw(id: string, item?: Item) {
+      draws.delete(id); // the newest goes last
+      draws.set(id, item);
+      if (socket && guests.length) again();
     },
     introduce(next: Profile<Look>) {
       profile = news = next;

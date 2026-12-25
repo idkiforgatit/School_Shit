@@ -185,7 +185,7 @@ export async function study(pieces: Piece[], name: string, onMade: (made: Materi
 
 /* ---------- files ---------- */
 
-/** The text of a Word document or a PowerPoint: both are zips with XML in them. Throws when it is something else. */
+/** The text of a Word document, a PowerPoint or an Excel sheet: both are zips with XML in them. Throws when it is something else. */
 function office(zip: Buffer) {
   const end = zip.lastIndexOf("PK\x05\x06", undefined, "latin1");
   let [at, room] = [zip.readUInt32LE(end + 16), 20e6]; // room: a small zip can unpack to something huge
@@ -193,7 +193,7 @@ function office(zip: Buffer) {
   for (let i = zip.readUInt16LE(end + 10); i > 0; i--) {
     const [how, packed, long, from] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 20), zip.readUInt16LE(at + 28), zip.readUInt32LE(at + 42)];
     const name = zip.toString("utf8", at + 46, at + 46 + long);
-    if (/^(?:word\/document\.xml|ppt\/(?:slides\/(?:_rels\/)?slide|notesSlides\/notesSlide)\d+\.xml(?:\.rels)?)$/.test(name)) {
+    if (/^(?:word\/document\.xml|ppt\/(?:slides\/(?:_rels\/)?slide|notesSlides\/notesSlide)\d+\.xml(?:\.rels)?|xl\/(?:sharedStrings|worksheets\/sheet\d+)\.xml)$/.test(name)) {
       const start = from + 30 + zip.readUInt16LE(from + 26) + zip.readUInt16LE(from + 28);
       const bytes = zip.subarray(start, start + packed);
       const xml = how ? inflateRawSync(bytes, { maxOutputLength: room }) : bytes;
@@ -204,12 +204,20 @@ function office(zip: Buffer) {
   }
   const signs: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
   // Only what is written: between the other tags are the names of animations, and codes
-  const words = (name: string) =>
-    [...(files.get(name) ?? "").matchAll(/<[awm]:t(?:\s[^>]*)?>([^<]*)|<\/[aw]:p>|<[aw]:br\b|<w:tab\/>/g)].map(([tag, said]) => said ?? (tag === "<w:tab/>" ? "\t" : "\n")).join("")
+  const wordsOf = (xml = "") =>
+    [...xml.matchAll(/<(?:[awm]:)?t(?:\s[^>]*)?>([^<]*)|<\/[aw]:p>|<[aw]:br\b|<w:tab\/>/g)].map(([tag, said]) => said ?? (tag === "<w:tab/>" ? "\t" : "\n")).join("")
       .replace(/&(amp|lt|gt|quot|apos);/g, (_, sign) => signs[sign]).replace(/\n\s*\n/g, "\n").trim();
-  const slides = [...files.keys()].flatMap((name) => /^ppt\/slides\/slide(\d+)\.xml$/.exec(name)?.[1] ?? []).map(Number).sort((a, b) => a - b);
+  const words = (name: string) => wordsOf(files.get(name));
+  const numbered = (name: RegExp) => [...files.keys()].flatMap((file) => name.exec(file)?.[1] ?? []).map(Number).sort((a, b) => a - b);
+  // A cell says which of the shared texts is in it, or has a number or a text of its own
+  const texts = [...(files.get("xl/sharedStrings.xml") ?? "").matchAll(/<si>([^]*?)<\/si>/g)].map(([, xml]) => wordsOf(xml));
+  const sheet = (n: number) => [...files.get(`xl/worksheets/sheet${n}.xml`)!.matchAll(/<row\b[^]*?<\/row>/g)].map(([row]) =>
+    [...row.matchAll(/<c\b([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)].map(([, about, cell = ""]) => {
+      const value = /<v>([^<]*)/.exec(cell)?.[1] ?? "";
+      return /\bt="s"/.test(about) ? texts[Number(value)] : value || wordsOf(cell);
+    }).filter(Boolean).join(" | ")).filter(Boolean).join("\n");
   // Many slides have one line on them, and all the rest in the notes for whoever speaks
-  return [words("word/document.xml"), ...slides.map((n) => {
+  return [words("word/document.xml"), ...numbered(/^xl\/worksheets\/sheet(\d+)\.xml$/).map(sheet), ...numbered(/^ppt\/slides\/slide(\d+)\.xml$/).map((n) => {
     const notes = /notesSlides\/notesSlide\d+\.xml/.exec(files.get(`ppt/slides/_rels/slide${n}.xml.rels`) ?? "");
     const [shown, said] = [words(`ppt/slides/slide${n}.xml`), notes ? words(`ppt/${notes[0]}`) : ""];
     return [shown && `Slide ${n}: ${shown}`, said && `Said with slide ${n}: ${said}`].filter(Boolean).join("\n");
@@ -224,7 +232,7 @@ export function readFile(bytes: Buffer): Piece | undefined {
   const picture = starts("\xff\xd8\xff") ? "image/jpeg" : starts("\x89PNG") ? "image/png" : starts("RIFF") && starts("WEBP", 8) ? "image/webp" : undefined;
   if (picture) return { type: "image", source: { type: "base64", media_type: picture, data: data() } };
   try {
-    const words = starts("PK\x03\x04") ? office(bytes) : new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
+    const words = starts("PK\x03\x04") ? office(bytes) : new TextDecoder(starts("\xff\xfe") ? "utf-16le" : "utf-8", { fatal: true }).decode(bytes).trim(); // Excel and Notepad also save the first
     return words && !words.includes("\0") ? { type: "text", text: words } : undefined;
   } catch {
     return;

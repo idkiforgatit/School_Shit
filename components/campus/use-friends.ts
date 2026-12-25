@@ -49,6 +49,7 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
     const here = latest.current;
     const friends = createFriends(ROOM.test(room) ? room : crypto.randomUUID(), here.me, {
       line: setLine,
+      board: (news) => world.current?.board.hear(news),
       guests(next) {
         setGuests((here.guests = next));
         setYou(friends.you);

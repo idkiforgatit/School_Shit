@@ -43,6 +43,11 @@ test("a presentation is read with what the speaker says, in order, without the n
     "ppt/notesSlides/notesSlide9.xml": said("Of no slide"),
   }), "Slide 2: Whales & ships\nSaid with slide 2: They come up to breathe.\n\nSlide 10: Last");
   assert.equal(read({ "ppt/slides/slide1.xml": "<p:pic/>" }), undefined); // only pictures
+  assert.equal(read({
+    "xl/sharedStrings.xml": '<si><t>dog</t></si><si><r><t xml:space="preserve">כל</t></r><r><t>ב &amp; co</t></r></si>',
+    "xl/worksheets/sheet1.xml": '<row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" s="2"/><c r="C1" t="s"><v>0</v></c></row><row r="2"><c r="A2"><v>1948</v></c></row>',
+  }), "כלב & co | dog\n1948");
+  assert.deepEqual(readFile(Buffer.from("\ufeffשלום", "utf16le")), { type: "text", text: "שלום" });
 });
 
 test("a Word document is read without its codes", () => {

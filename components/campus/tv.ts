@@ -86,6 +86,7 @@ export function createTv(room: Room) {
   glass.position.z = 0.0725;
   set.add(glass);
   stage.onDispose(() => picture.dispose());
+  stage.onRestore(() => (dirty = true));
   // The old one in the basement shows it too, with black above and below. While it is off somebody's game is on
   const old = new T.Group();
   old.add(new T.Mesh(new T.PlaneGeometry(0.575, 0.46), new T.MeshBasicMaterial({ color: "#08080a" })), new T.Mesh(new T.PlaneGeometry(OLD_TV.wide, OLD_TV.high), glass.material));

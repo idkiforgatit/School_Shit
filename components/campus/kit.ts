@@ -156,12 +156,15 @@ export function merge(root: T.Object3D, paint: T.Material = surfaced()) {
 
 export { plant };
 
+/** To draw what is drawn once. It stays in the memory of the computer: a browser keeps other ones on the graphics chip, and when that starts anew, they are empty. */
+export const onPaper = (canvas: HTMLCanvasElement) => canvas.getContext("2d", { willReadFrequently: true })!;
+
 /** A texture drawn with 2D canvas calls. */
 export function drawn(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
-  draw(c.getContext("2d")!);
+  draw(onPaper(c));
   const texture = new T.CanvasTexture(c);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;

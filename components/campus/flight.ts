@@ -1,6 +1,7 @@
 // What you see of the paper plane fight: the planes, the balloons, the paper balls, and the camera behind you. The rules are in duel.ts.
 import * as T from "three";
 import { aimAt, type Balloon, createDuel, MIDDLE, type News, nose, type Plane } from "./duel";
+import { drawn } from "./kit";
 import type { Match } from "./match";
 import { LAUNCH } from "./plan";
 import type { Question } from "./questions";
@@ -272,23 +273,18 @@ function dart() {
 
 /** Paper from an exercise book, with a coloured band at the wing tips. */
 function lined(color: string) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const g = c.getContext("2d")!;
-  g.fillStyle = PAPER;
-  g.fillRect(0, 0, 512, 512);
-  g.fillStyle = "#8fb0cf";
-  for (let y = 14; y < 512; y += 26) g.fillRect(0, y, 512, 2);
-  g.fillStyle = "#45506e";
-  g.font = "italic 30px cursive";
-  for (const [text, x, y] of [["3x + 5 = 20", 120, 440], ["x = 5", 300, 388], ["a² + b² = c²", 262, 466]] as const) g.fillText(text, x, y);
-  g.fillStyle = color;
-  g.fillRect(0, 0, 92, 512);
-  g.fillRect(420, 0, 92, 512);
-  const map = new T.CanvasTexture(c);
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
+  return drawn(512, 512, (g) => {
+    g.fillStyle = PAPER;
+    g.fillRect(0, 0, 512, 512);
+    g.fillStyle = "#8fb0cf";
+    for (let y = 14; y < 512; y += 26) g.fillRect(0, y, 512, 2);
+    g.fillStyle = "#45506e";
+    g.font = "italic 30px cursive";
+    for (const [text, x, y] of [["3x + 5 = 20", 120, 440], ["x = 5", 300, 388], ["a² + b² = c²", 262, 466]] as const) g.fillText(text, x, y);
+    g.fillStyle = color;
+    g.fillRect(0, 0, 92, 512);
+    g.fillRect(420, 0, 92, 512);
+  });
 }
 
 /** 3.4 m across, with its knot and string. */

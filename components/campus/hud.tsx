@@ -51,10 +51,11 @@ export function StudyButton({ onOpen }: { onOpen: () => void }) {
   const { units, mistakes } = useDue();
   const back = units.length + mistakes;
   const { classes } = useClasses();
+  const states = classes.flatMap((c) => c.materials.map((m) => m.state));
   return (
     <>
       <Slab tone="tomato" aria-label={back ? `${t("Study")}, ${t`${back} to repeat`}` : undefined} onMouseDown={(e) => e.preventDefault()} onClick={onOpen} className="px-6">{back ? `${t("Study")} ${Math.min(99, back)}` : t("Study")}</Slab>
-      <span role="status" className="on-scene pe-3 text-body-medium empty:hidden">{classes.some((c) => c.materials.some((m) => m.state === "making")) ? t("Claude is writing your course") : ""}</span>
+      <span role="status" className="on-scene pe-3 text-body-medium empty:hidden">{states.includes("making") ? t("Claude is writing your course") : states.length && !states.includes("ready") ? t("No course yet: Study says why") : ""}</span>
     </>
   );
 }

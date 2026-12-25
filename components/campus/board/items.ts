@@ -186,21 +186,42 @@ export function read(saved: string | null): Item[] {
   }
 }
 
+/** One thing that is new, different (`item`) or gone (without), and how it was. */
+export type Step = { id: string; was?: Item; item?: Item }[];
+/** What the others did, or everything that is on it. `fresh` is a board nobody has touched yet. */
+export type News = { v: number; put: Item[]; off: string[]; all?: boolean; fresh?: boolean };
+
+/** What has to happen to `from` to get `to`. */
+export function compare(from: Item[], to: Item[]): Step {
+  const [old, now] = [from, to].map((items) => new Map(items.map((item) => [item.id, item])));
+  return [...from.filter((i) => now.get(i.id) !== i).map((was) => ({ id: was.id, was, item: now.get(was.id) })), ...to.filter((i) => !old.has(i.id)).map((item) => ({ id: item.id, item }))];
+}
+/** Does that. What isn't there yet comes on top. */
+export function apply(items: Item[], step: Step): Item[] {
+  const next = new Map(items.map((item) => [item.id, item]));
+  for (const { id, item } of step) if (item) next.set(id, item);
+    else next.delete(id);
+  return [...next.values()];
+}
+
+export const LONGEST = 3000; // numbers in a line: a longer one goes on as another
 const isColor = (v: unknown) => typeof v === "string" && /^#[0-9a-f]{6}$/.test(v);
 
-function isItem(v: unknown): v is Item {
+export function isItem(v: unknown): v is Item {
   if (typeof v !== "object" || v === null) return false;
   const { id, kind, ink, size, points, text, mark } = v as Record<string, unknown>;
   return (
     typeof id === "string" &&
+    /^\w{1,24}$/.test(id) &&
     (KINDS as readonly unknown[]).includes(kind) &&
     isColor(ink) &&
     (mark === undefined || isColor(mark)) &&
     [0, 1, 2, 3].includes(size as number) &&
     Array.isArray(points) &&
     points.length >= (hasEnds(v as Item) ? 4 : 2) &&
+    points.length <= LONGEST + 2 &&
     points.length % 2 === 0 &&
-    points.every(Number.isFinite) &&
+    points.every((n) => Number.isFinite(n) && Math.abs(n) < 1e4) &&
     (isWritten(v as Item) ? typeof text === "string" && text.length <= 2000 : text === undefined)
   );
 }

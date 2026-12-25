@@ -1,16 +1,16 @@
 // The whiteboard on the wall: its canvas, and what a finger, pen or mouse does to it. The buttons are in panel.tsx.
 import * as T from "three";
-import { block, box, COLOR, drawn, group, merge, rod, seeded, type Vec3 } from "../kit";
+import { block, box, COLOR, drawn, group, merge, onPaper, rod, seeded, type Vec3 } from "../kit";
 import { HOUSE } from "../plan";
 import { spoken, t } from "../say";
 import type { Stage, View } from "../stage";
-import { bounds, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, MARKS, newId, read, rub, SHEET, shift, straight, type Wide, widthOf } from "./items";
+import { apply, bounds, compare, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, LONGEST, MARKS, newId, type News, read, rub, SHEET, shift, type Step, straight, type Wide, widthOf } from "./items";
 
 /** Where the board hangs, in metres. */
 export const BOARD = { x: 0.93, y: 1.53, z: HOUSE.z0 + 0.05, width: 2, height: 1.25 };
 /** All of it. */
 export const BOARD_VIEW: View = { x: BOARD.x, y: BOARD.y, z: BOARD.z, width: 2.2, height: 1.45, pitch: 0, yaw: 0, ease: 6 };
-const SAVED = "recess:board";
+const SAVED = "recess:drawn";
 const PAPER = "#fcfbf7";
 const PICKED = INKS.Blue;
 
@@ -174,6 +174,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
       g.restore();
     }
     texture.needsUpdate = true;
+    share();
   }
 
   /** Writes its own words again, in the language that is on. Hebrew letters come when they are first needed. */
@@ -187,11 +188,8 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   /* ---------- what is on it ---------- */
 
   let items: Item[] = [];
-  try {
-    items = read(localStorage.getItem(SAVED));
-  } catch {} // no storage: the board starts empty
-  let past: Item[][] = [];
-  let future: Item[][] = [];
+  let past: Step[] = []; // only what you did: undo leaves alone what the others drew meanwhile
+  let future: Step[] = [];
   let state: BoardState = { tool: "pen", ink: INKS.Black, mark: MARKS.Yellow, size: 1, empty: !items.length, canUndo: false, canRedo: false };
   let tell: (state: BoardState) => void = () => {};
 
@@ -202,17 +200,53 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   }
   /** Ends a step that started from `before`, which undo goes back to. */
   function commit(before: Item[], change?: Partial<BoardState>) {
-    if (before !== items) {
-      past = [...past.slice(-99), before];
+    const step = compare(before, items);
+    if (step.length) {
+      past = [...past.slice(-99), step];
       future = [];
       save();
     }
     set(change);
   }
-  /** Keeps the board on this device. ponytail: only here until friends share one world; then send the items too. */
+
+  /* ---------- the others in the room ---------- */
+
+  let line: { room: string; draw: (id: string, item?: Item) => void } | undefined;
+  const told = new Map<string, { item: Item; long: number }>(); // what they know
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  let next = 0; // when they can hear more
+  /** Tells them what is new, also while you still draw it: the longer a line gets, the less often, or voices would have to wait for it. */
+  function share() {
+    if (!line || telling) return;
+    telling = setTimeout(() => {
+      telling = undefined;
+      let much = 0;
+      const gone = new Set(told.keys());
+      for (const item of items) {
+        gone.delete(item.id);
+        const { length } = item.points;
+        const known = told.get(item.id);
+        if (known?.item === item && known.long === length) continue;
+        told.set(item.id, { item, long: length });
+        line?.draw(item.id, { ...item, points: item.points.map(Math.round) });
+        much += length * 5 + (item.text?.length ?? 0);
+      }
+      for (const id of gone) {
+        told.delete(id);
+        line?.draw(id);
+      }
+      next = performance.now() + Math.max(80, much / 12);
+    }, Math.max(0, next - performance.now()));
+  }
+  const know = () => {
+    told.clear();
+    for (const item of items) told.set(item.id, { item, long: item.points.length });
+  };
+
+  /** Keeps the board of the last room on this device: the server forgets it when everybody has left. */
   function save() {
     try {
-      localStorage.setItem(SAVED, JSON.stringify(items));
+      localStorage.setItem(SAVED, JSON.stringify({ room: line?.room, items }));
     } catch {} // storage full or blocked: it stays until the page closes
   }
   const swap = (next: Item) => void (items = items.map((item) => (item.id === next.id ? next : item)));
@@ -286,6 +320,39 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
 
   const board = {
     say,
+    /** From now on it is the board of this room, and the others there see what you draw. */
+    connect(to: NonNullable<typeof line>) {
+      const same = line?.room === to.room;
+      line = to;
+      if (same) return;
+      items = [];
+      [past, future] = [[], []];
+      try {
+        const kept = JSON.parse(localStorage.getItem(SAVED) ?? "{}");
+        if (kept.room === to.room) items = read(JSON.stringify(kept.items));
+      } catch {} // no storage: it starts empty
+      know();
+      set({ picked: undefined, typing: undefined });
+      say();
+    },
+    /** What the others drew, or all that is on it when you come in. */
+    hear({ put, off, all, fresh }: News) {
+      if (all && fresh) {
+        told.clear(); // nobody has it any more: you bring it back
+        return share();
+      }
+      const busy = state.typing?.id ?? (act && "item" in act ? act.item.id : undefined); // what you have in hand is yours until you let go
+      const step: Step = [...(all ? compare(items, put) : [...put.map((item) => ({ id: item.id, item })), ...off.map((id) => ({ id }))])].filter(({ id }) => id !== busy);
+      items = apply(items, step);
+      before = apply(before, step);
+      for (const { id, item } of step as Step)
+        if (item) told.set(id, { item, long: item.points.length });
+        else told.delete(id);
+      const { picked } = state;
+      set({ picked: picked && items.find(({ id }) => id === picked.id) });
+      if (put.some(isWritten)) say(); // it may need letters that aren't here yet
+      save();
+    },
     /** Hears about every change; the last one who asks. Returns how to stop. */
     watch(listener: (state: BoardState) => void) {
       tell = listener;
@@ -380,6 +447,10 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
         if (act.does === "pull") state = { ...state, picked: next };
         redraw();
       } else {
+        if (act.item.points.length >= LONGEST) {
+          act = { does: "draw", item: { ...act.item, id: newId(), points: act.item.points.slice(-2) } };
+          items = [...items, act.item];
+        }
         const { points } = act.item;
         if (Math.hypot(x - points.at(-2)!, y - points.at(-1)!) < 3) return;
         points.push(x, y); // the one item that changes in place: nobody else has it yet
@@ -389,6 +460,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
         g.lineCap = "round";
         path(points.slice(-4));
         texture.needsUpdate = true;
+        share();
       }
     },
 
@@ -447,10 +519,10 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
       const was = items;
       if (action === "undo" || action === "redo") {
         const [from, to] = action === "undo" ? [past, future] : [future, past];
-        const next = from.pop();
-        if (!next) return;
-        to.push(items);
-        items = next;
+        const step = from.pop();
+        if (!step) return;
+        to.push(step);
+        items = apply(items, action === "undo" ? step.map(({ id, was }) => ({ id, item: was })) : step);
         save();
         set({ picked: undefined });
       } else if (action === "clear") {
@@ -489,7 +561,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
 /** An empty board that has been wiped many times: a grey haze, and what the rubber left behind. */
 function usedBoard() {
   const canvas = Object.assign(document.createElement("canvas"), { width: SHEET.w, height: SHEET.h });
-  const g = canvas.getContext("2d")!;
+  const g = onPaper(canvas);
   const random = seeded(17);
   g.fillStyle = PAPER;
   g.fillRect(0, 0, SHEET.w, SHEET.h);

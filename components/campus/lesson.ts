@@ -1,5 +1,5 @@
 // A lesson: what Michael says, writes and asks. Plain data plus a pure reducer. The one here is ours, the ones about your own material are Claude's (teacher.ts).
-import { own } from "./questions";
+import { createQuiz, own, type Topic } from "./questions";
 import { type Lang, later, spoken, t } from "./say";
 
 /** An answer without a hint is the correct one. */
@@ -39,6 +39,19 @@ const write = (): Beat[] => [
 const written: Partial<Record<Lang, Beat[]>> = {};
 /** Our own lesson in the language of now, the same list every time. */
 export const ourBeats = () => (written[spoken()] ??= write());
+
+/** A short lesson of questions, for a subject we wrote none for. */
+export function askingBeats(topic: Topic): Beat[] {
+  const { next } = createQuiz(topic, 1);
+  return [
+    { say: t`Hi everyone, I'm Michael. Today: ${topic.name}. Raise your hand when you know something.`, board: topic.name },
+    ...[1, 2, 3].flatMap((): Beat[] => {
+      const { ask, options, why } = next();
+      return [{ say: ask, answers: options.slice(0, 4).map(({ text, hint }) => ({ label: text, hint })) }, { say: why }];
+    }),
+    { say: t("That was it for today. Nice work, everyone.") },
+  ];
+}
 
 export type LessonState = { beats: Beat[]; beat: number; say: string; hand: boolean; friend?: string };
 

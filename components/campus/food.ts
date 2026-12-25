@@ -1,19 +1,39 @@
 // Food in 3D: each kind with what goes on top, bitten as far as it is eaten, and pictures of it for the menu.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { onPaper } from "./kit";
 import { prop, propPaint } from "./props";
-import { BITES, type Done, type Food, FOODS, type Held, LAYERS, RECIPES, right, SPOON } from "./recipes";
+import { BITES, type Done, type Food, FOODS, type Held, RECIPES, right, SPOON } from "./recipes";
 import { flat } from "./surface";
+
+/** From the plate up, and how much higher each makes it. They are modelled over a metre wide. */
+const BURGER = [["bun-bottom", 0.18], ["lettuce", 0.05], ["tomato", 0.085], ["patty", 0.155], ["cheese", 0.035], ["bun-top", 0.45]] as const;
+const SMALL = 0.18;
+function burger() {
+  let high = 0;
+  return mergeGeometries(BURGER.map(([name, more], n) => {
+    const layer = piece(name).clone();
+    // Its middle lies on the one below, its corners hang down
+    const { position } = layer.attributes;
+    let low = 9;
+    for (let i = 0; i < position.count; i++) if (Math.hypot(position.getX(i), position.getZ(i)) < 0.3) low = Math.min(low, position.getY(i));
+    layer.translate(0, high - low + (name === "cheese" ? 0.025 : 0), 0).rotateY(n * 1.3); // or the meat sticks through the cheese
+    high += more;
+    return layer;
+  })).scale(SMALL, SMALL, SMALL);
+}
 
 const named = new Map<string, T.BufferGeometry>();
 /** The shape of a prop of this set, as loose triangles. */
-export function piece(name: string) {
+export function piece(name: string): T.BufferGeometry {
   let shape = named.get(name);
+  if (!shape && name === "burger") named.set(name, (shape = burger()));
+  if (!shape && name === "burger-top") named.set(name, (shape = piece("flag").clone().translate(0, BURGER.reduce((sum, [, more]) => sum + more, -0.3), 0).scale(SMALL, SMALL, SMALL)));
   if (!shape) {
     named.set(name, (shape = prop(new T.Group(), `food/${name}`, [0, 0, 0]).geometry.toNonIndexed()));
-    // The cut side of the big buns came out grey
+    // The cut side of the bun came out grey
     const { normal, color } = shape.attributes;
-    if (name === "bun-bottom" || name === "bun-middle") for (let i = 0; i < normal.count; i++) if (normal.getY(i) > 0.6) color.setXYZ(i, 1.45, 1.2, 0.8);
+    if (name === "bun-bottom") for (let i = 0; i < normal.count; i++) if (normal.getY(i) > 0.6) color.setXYZ(i, 1.45, 1.2, 0.8);
   }
   return shape;
 }
@@ -196,7 +216,7 @@ export function paintOf(inside: T.Material, done: Done, perfect: boolean) {
 }
 const SIDE = 224;
 let drawn: Promise<string[]> | undefined;
-/** Pictures of the recipes, and last of the burger, as image addresses. */
+/** Pictures of the recipes, as image addresses. */
 export const pictures = () => (drawn ??= draw().catch((error) => ((drawn = undefined), Promise.reject(error))));
 async function draw() {
   const map = await flat("food-color-small", T.SRGBColorSpace);
@@ -211,17 +231,9 @@ async function draw() {
   scene.add(key, rim, new T.HemisphereLight("#fff8ee", "#c9a48a", 2.2));
   const camera = new T.PerspectiveCamera(24, 1, 0.01, 20);
   const paint = new T.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.5 });
-  const burger = () => {
-    let y = 0;
-    return mergeGeometries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 22].map((i, n) => {
-      const layer = piece(LAYERS[i].prop).clone().rotateY(n * 1.3).translate(0, y, 0);
-      y += LAYERS[i].high * 0.86;
-      return layer;
-    }));
-  };
   const urls: string[] = [];
-  const tower = burger();
-  for (const [shape, size] of [...RECIPES.map(({ prop }, i) => [foodShape({ what: i + 1, bites: 0, flaws: 0, done: "golden" }), piece(prop === "popcorn" ? "popcorn-cup" : prop)]), [tower, tower]]) {
+  for (const [i, { prop }] of RECIPES.entries()) {
+    const [shape, size] = [foodShape({ what: i + 1, bites: 0, flaws: 0, done: "golden" }), piece(prop === "popcorn" ? "popcorn-cup" : prop)];
     const own = shape.clone();
     const { surface } = own.attributes;
     own.setAttribute("uv", new T.BufferAttribute(Float32Array.from({ length: surface.count * 2 }, (_, i) => surface.getComponent(i >> 1, i & 1)), 2));
@@ -264,7 +276,7 @@ export function createBits(to: T.Object3D, inside: T.Material, calm: boolean) {
   };
   const soft = document.createElement("canvas");
   soft.width = soft.height = 64;
-  const g = soft.getContext("2d")!;
+  const g = onPaper(soft);
   const round = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   for (const [at, alpha] of [[0, 0.5], [0.5, 0.24], [1, 0]]) round.addColorStop(at, `rgba(255,255,255,${alpha})`);
   g.fillStyle = round;

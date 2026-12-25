@@ -1,6 +1,5 @@
 // The kitchen of the lounge: what stands there, what you bake in it, and what everybody has in their hands. What is on screen while you cook is in kitchen-panel.tsx.
 import * as T from "three";
-import { BURGER, createBurger } from "./burger";
 import { MICHAEL } from "./calls";
 import { createBits, foodPaint, foodShape, paintOf, roast } from "./food";
 import { add, block, box, group, merge, mug, rod, type Vec3 } from "./kit";
@@ -28,7 +27,7 @@ const put = (to: T.Object3D, spots: Spot[]) => spots.map(([name, x, y, z, ...how
 export function furnishKitchen(things: T.Object3D, right: T.Object3D, solid: (...all: T.Object3D[]) => void, { show, framed, lit }: Sheet) {
   solid(...put(right, [["lounge/sink", -2.26, 0, 0.345], ["lounge/counter", -0.985, 0, 0.335], ["lounge/vending", 0.985, 0, 0.44]]));
   // Only the room these take: createKitchen makes them
-  const opens = [...oldOnes(right), new T.Mesh(new T.BoxGeometry(BURGER.half * 2, 1, BURGER.half * 2).translate(BURGER.x, 0.5, BURGER.z)), new T.Mesh(new T.BoxGeometry(0.28, 1, 0.28).translate(BIN.x, 0.5, BIN.z))];
+  const opens = [...oldOnes(right), new T.Mesh(new T.BoxGeometry(0.28, 1, 0.28).translate(BIN.x, 0.5, BIN.z))];
   solid(...opens);
   for (const one of opens) one.removeFromParent();
   block(right, [3.02, 0.56, 0.05], "ceramic #e6dcc4", [-1.19, 1.19, 0.025]);
@@ -124,7 +123,6 @@ export function createKitchen(room: Room): Toy & {
   put: (what: number, flaws: number) => boolean;
   /** Takes the one at the left or the right out. You hold it then. */
   take: (i: number) => Held | undefined;
-  toBurger: () => void;
 } {
   const { stage, shared, you, inside, things, walls: { east } } = room;
   const { calm } = stage;
@@ -157,9 +155,8 @@ export function createKitchen(room: Room): Toy & {
   /** Or the vending machine would hide what you do at the wall. */
   const aside = () => void (stage.yaw = -0.85);
 
-  /** Somebody bit into something: their arm goes up. -1 is you, and otherwise it is a friend's number. */
+  /** Somebody bit into something: their arm goes up. */
   const bites = new Map<number, number>();
-  const bite = (by: number) => void bites.set(by < 0 ? 0 : MICHAEL + by, now);
   const feel = (what: "ouch" | "wow" | "happy") => {
     const { person } = room.people()[0];
     person?.feel(what);
@@ -168,7 +165,6 @@ export function createKitchen(room: Room): Toy & {
 
   function build() {
     const bits = createBits(things, inside, calm);
-    const burger = createBurger(room, bits, bite);
 
     /* ---------- what stands there ---------- */
 
@@ -184,8 +180,6 @@ export function createKitchen(room: Room): Toy & {
       prop(g, "food/fridge", [FRIDGE, 0, 0.33], 0, 1, "#dfe6dc");
     });
     part(things, [0, 0, 0], (g) => {
-      prop(g, "food/trolley", [BURGER.x, 0, BURGER.z]);
-      prop(g, "food/bell", [5.72, 1.07, 0.06], -1.2);
       prop(g, "food/bin", [BIN.x, 0, BIN.z]);
     });
     const ovenDoor = part(east, [STOVE, 0.27, 0.615], (g) => prop(g, "food/oven-door", [0, 0, 0.02]));
@@ -393,7 +387,7 @@ export function createKitchen(room: Room): Toy & {
     const AT = { fridge: world(FRIDGE, 1.25, 0.72), can: world(0.95, 1.25, 0.86), micro: world(-1.5, 1.3, 0.45), kettle: world(-1.05, 1.25, 0.45), bin: [BIN.x, 0.75, BIN.z] as Vec3 };
 
     return {
-      bits, burger, racks, secondsOf, hold,
+      bits, racks, secondsOf, hold,
       mix(answered?: number, flaw = 0) {
         stirs = answered !== undefined;
         amount = answered ?? 0;
@@ -410,7 +404,6 @@ export function createKitchen(room: Room): Toy & {
         const ahead = Math.hypot(x - took.x, z - took.z) < 0.4 ? 0 : 0.3; // further on everything else goes first
         if (mine) may("eat", FOODS[mine.what - 1].crumb ? later("Eat") : later("Drink"), [x + Math.sin(turn) * ahead, 1.3, z + Math.cos(turn) * ahead], eat, 0.33, true);
         if (Math.hypot(x - 6, z + 0.6) > 4.5) return all;
-        burger.pokes(all);
         const [free, full] = [nearest(false), nearest(true)];
         if (mine && free >= 0 && facing(PLACES[free])) may("put", later("Put it on the bar"), PLACES[free], () => {
           shared.set(BAR + free, pair(mine));
@@ -575,7 +568,6 @@ export function createKitchen(room: Room): Toy & {
         if (drunk || boiling < BOILING) cup.visible = false;
         kettle.position.x = -1.08 + (!drunk && boiling < BOILING && !calm ? Math.sin(now * 60) * 0.0012 * boiling : 0);
 
-        burger.tick(now, delta);
         bits.tick(delta, stage.camera);
       },
     };
@@ -621,6 +613,5 @@ export function createKitchen(room: Room): Toy & {
       room.note(held.done === "raw" ? t("Too early. It is raw inside.") : held.done === "burnt" ? t("Too late. It is coal.") : held.flaws ? t("Golden. Just in time.") : t("Golden, and three out of three!"), above());
       return held;
     },
-    toBurger: () => void (scene && you.go(scene.burger.place, true)),
   };
 }

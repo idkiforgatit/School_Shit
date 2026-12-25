@@ -1,4 +1,4 @@
-// What everybody in a room sees the same: what the TV shows, how high the burger is, which lamps are on. No 3D in here.
+// What everybody in a room sees the same: what the TV shows, what is in the oven, which lamps are on. No 3D in here.
 // The server only passes words on for half a minute, so whoever changed something last tells it again to who comes in later.
 import type { Said, Word } from "./meet";
 

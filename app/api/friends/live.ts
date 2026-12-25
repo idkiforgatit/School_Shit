@@ -12,14 +12,15 @@ import { gently } from "./gently";
 import { rooms } from "./rooms";
 
 const LONGEST = 40_000; // bytes
-const MOST = 150; // messages a second from one line
-const PACKET = 243; // bytes of voice, see public/sound/voice.js
-const LATE = 6_000; // bytes: who has that much waiting misses some of the voices, or they would hear them later and later
+const MOST = 250; // messages a second from one line
+const PACKET = 123; // bytes of voice, see public/sound/voice.js
+const LATE = 3_000; // bytes: who has that much waiting misses some of the voices, or they would hear them later and later
 const BEHIND = 100_000; // bytes: whoever has that much waiting gets no more until it is through
 
 type Socket = { readonly bufferedAmount: number; send: (data: string | Uint8Array) => void; close: () => void; terminate: () => void; on: (event: "message" | "close" | "error", then: (data: Uint8Array, binary: boolean) => void) => void };
-type Line = { socket: Socket; seen: number; version: number; /** When they last heard of whom. */ known: Map<number, number> };
+type Line = { socket: Socket; seen: number; version: number; board?: number; /** When they last heard of whom. */ known: Map<number, number> };
 const lines = new Map<string, Map<string, Line>>(); // by room and by key
+const mouths = new Map<string, Socket>(); // who has a second line, only for voices, by room and key: news never holds them up there
 const waiting = new Map<string, NodeJS.Timeout>();
 
 /** Tells everybody in a room what is new for them. In a full room a few moments go together, but words don't wait. */
@@ -31,9 +32,9 @@ function push(id: string, said = true) {
     waiting.delete(id);
     for (const [key, line] of here) {
       if (line.socket.bufferedAmount > BEHIND) continue;
-      const news = rooms.news(id, key, line.seen, line.version, Date.now(), line.known);
+      const news = rooms.news(id, key, line, Date.now(), line.known);
       if (!news) continue;
-      [line.seen, line.version] = [news.seq, news.version];
+      Object.assign(line, { seen: news.seq, version: news.version, board: news.board?.v ?? line.board });
       line.socket.send(JSON.stringify(news));
     }
   };
@@ -49,7 +50,7 @@ function speak(id: string, key: string, packet: Uint8Array) {
   out[0] = from;
   out.set(packet, 1);
   for (const to of keys) {
-    const socket = lines.get(id)?.get(to)?.socket;
+    const socket = mouths.get(`${id} ${to}`) ?? lines.get(id)?.get(to)?.socket;
     if (socket && socket.bufferedAmount < LATE) socket.send(out);
   }
 }
@@ -66,6 +67,7 @@ function open(id: string, socket: Socket) {
     const here = lines.get(id);
     if (here?.get(key)?.socket === socket) here.delete(key);
     if (here && !here.size) lines.delete(id);
+    if (mouths.get(`${id} ${key}`) === socket) mouths.delete(`${id} ${key}`);
   };
   socket.on("error", () => socket.terminate());
   socket.on("close", () => {
@@ -82,6 +84,12 @@ function open(id: string, socket: Socket) {
     } catch {
       return socket.close();
     }
+    if (typeof from?.voice === "string" && !key && lines.get(id)?.has(from.voice)) {
+      key = from.voice;
+      mouths.get(`${id} ${key}`)?.close();
+      mouths.set(`${id} ${key}`, socket);
+    }
+    if (mouths.get(`${id} ${key}`) === socket) return socket.send("{}");
     const now = Date.now();
     if (typeof from?.ping === "number") socket.send(JSON.stringify({ pong: from.ping, now }));
     const no = rooms.hear(id, from, now);
@@ -95,7 +103,7 @@ function open(id: string, socket: Socket) {
     if (!lines.has(id)) lines.set(id, new Map());
     const here = lines.get(id)!;
     here.get(from.key)?.socket.close();
-    here.set((key = from.key), { socket, seen: from.seen, version: from.version, known: new Map() });
+    here.set((key = from.key), { socket, seen: from.seen, version: from.version, board: from.board, known: new Map() });
     push(id);
   });
 }

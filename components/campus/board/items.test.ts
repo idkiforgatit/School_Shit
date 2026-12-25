@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { bounds, find, layout, read, rub, straight } from "./items.ts";
-import type { Item } from "./items";
+import { apply, bounds, compare, find, layout, read, rub, straight } from "./items.ts";
+import type { Item, Step } from "./items";
 
 const wide = (text: string) => text.length * 0.5; // every letter is half as wide as it is high
 const item = (kind: Item["kind"], points: number[], more: Partial<Item> = {}): Item => ({ id: kind, kind, ink: "#26303d", size: 1, points, ...more });
@@ -43,6 +43,15 @@ test("a long note keeps its words inside", () => {
 test("shift makes arrows straight and shapes even", () => {
   assert.deepEqual(straight("arrow", 0, 0, 100, 8).map(Math.round), [100, 0]);
   assert.deepEqual(straight("box", 0, 0, -30, 80), [-80, 80]);
+});
+
+test("undoing takes back what you did and leaves what somebody else drew meanwhile", () => {
+  const [a, b, theirs] = [item("box", [0, 0, 9, 9], { id: "a" }), item("text", [1, 1], { id: "b", text: "x" }), item("arrow", [1, 1, 5, 5], { id: "c" })];
+  const step: Step = compare([a, b], [{ ...a, points: [5, 5, 14, 14] }]);
+  const now = apply(step.flatMap((s) => s.item ?? []), [{ id: "c", item: theirs }]);
+  const undone = apply(now, step.map(({ id, was }) => ({ id, item: was })));
+  assert.deepEqual(undone, [a, theirs, b]);
+  assert.deepEqual(apply(undone, step), now);
 });
 
 test("a broken or odd saved board loads what is good", () => {

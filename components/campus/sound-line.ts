@@ -40,6 +40,13 @@ export async function openSoundLine(send: (packet: Uint8Array<ArrayBuffer>) => v
   voices.connect(all);
   const ears = new Map<number, { ear: AudioWorkletNode; loud: GainNode; side: StereoPannerNode }>();
   let mic: { stream: MediaStream; source: MediaStreamAudioSourceNode; boost: GainNode; level: AnalyserNode; mouth: AudioWorkletNode; id: string; clean: boolean } | undefined;
+  // Packets go past the page, see public/sound/line.js. What can't comes by here
+  const line = new Worker(file("/sound/line.js"));
+  line.onmessage = ({ data }: { data: { packet?: Uint8Array<ArrayBuffer>; heard?: ArrayBuffer } }) => {
+    if (data.packet) send(data.packet);
+    if (data.heard) hear(data.heard);
+  };
+  let linked = "";
   let wish = 0; // the last time you switched the microphone
   let resting: ReturnType<typeof setTimeout> | undefined;
 
@@ -64,19 +71,17 @@ export async function openSoundLine(send: (packet: Uint8Array<ArrayBuffer>) => v
     }
     if (!on) return;
     const { mic: id, clean } = wishes;
-    const open = (deviceId?: ConstrainDOMString) => navigator.mediaDevices.getUserMedia({ audio: { deviceId, echoCancellation: true, noiseSuppression: clean, autoGainControl: true, channelCount: 1 } });
+    const open = (deviceId?: ConstrainDOMString) => navigator.mediaDevices.getUserMedia({ audio: { deviceId, echoCancellation: true, noiseSuppression: clean, autoGainControl: true, channelCount: 1, latency: 0 } as MediaTrackConstraints });
     // Only asking nicely for one gives you the usual one in Chrome. When yours is unplugged you do get that
     const stream = await (id ? open({ exact: id }).catch((error) => (error.name === "OverconstrainedError" ? open() : Promise.reject(error))) : open());
     if (mine !== wish) return stream.getTracks().forEach((track) => track.stop()); // the question stayed open longer than you wanted it
     const [source, boost, level, mouth] = [context.createMediaStreamSource(stream), new GainNode(context, { gain: wishes.strength }), new AnalyserNode(context, { fftSize: 1024 }), new AudioWorkletNode(context, "mouth")];
     mic = { stream, source, boost, level, mouth, id, clean };
     meter = level;
-    let was = false;
-    mouth.port.onmessage = ({ data }: { data: { packet: Uint8Array<ArrayBuffer>; talking: boolean } }) => {
-      if (mic?.mouth !== mouth) return;
-      send(data.packet);
-      if (was !== data.talking) tell.talking((was = data.talking));
-    };
+    const way = new MessageChannel();
+    mouth.port.postMessage({ out: way.port1 }, [way.port1]);
+    line.postMessage({ mouth: way.port2 }, [way.port2]);
+    mouth.port.onmessage = ({ data }: { data: { talking: boolean } }) => void (mic?.mouth === mouth && tell.talking(data.talking));
     source.connect(boost).connect(mouth).connect(all); // it is silent itself, but only runs when it leads somewhere
     boost.connect(level);
     stream.getTracks()[0].onended = () => {
@@ -98,23 +103,34 @@ export async function openSoundLine(send: (packet: Uint8Array<ArrayBuffer>) => v
     if (on) listen(true).catch(tell.lost);
   }
   tuned.add(tune);
+  /** A packet from the server: who, and what they said. */
+  function hear(data: ArrayBuffer) {
+    const id = new Uint8Array(data)[0];
+    let one = ears.get(id);
+    if (!one) {
+      one = { ear: new AudioWorkletNode(context, "ear", { numberOfInputs: 0, outputChannelCount: [1] }), loud: new GainNode(context, { gain: 0 }), side: new StereoPannerNode(context) };
+      one.ear.connect(one.loud).connect(one.side).connect(voices);
+      ears.set(id, one);
+      const way = new MessageChannel();
+      one.ear.port.postMessage({ from: way.port1 }, [way.port1]);
+      line.postMessage({ ear: way.port2, id }, [way.port2]);
+    }
+    const packet = data.slice(1);
+    one.ear.port.postMessage(packet, [packet]);
+  }
   return {
     get blocked() {
       return context.state !== "running";
     },
     wake: () => context.resume(),
     listen,
-    /** A packet from the server: who, and what they said. */
-    hear(data: ArrayBuffer) {
-      const id = new Uint8Array(data)[0];
-      let one = ears.get(id);
-      if (!one) {
-        one = { ear: new AudioWorkletNode(context, "ear", { numberOfInputs: 0, outputChannelCount: [1] }), loud: new GainNode(context, { gain: 0 }), side: new StereoPannerNode(context) };
-        one.ear.connect(one.loud).connect(one.side).connect(voices);
-        ears.set(id, one);
-      }
-      const packet = data.slice(1);
-      one.ear.port.postMessage(packet, [packet]);
+    hear,
+    /** Gives voices a line of their own to this room, or none while there is nobody to hear you. */
+    link(room?: string, key?: string) {
+      const url = room ? `${location.origin.replace(/^http/, "ws")}/api/friends/live?room=${encodeURIComponent(room)}` : "";
+      if (linked === `${url} ${key}`) return;
+      linked = `${url} ${key}`;
+      line.postMessage({ to: url ? { url, key } : undefined });
     },
     /** How loud somebody is, and from which side they come, -1 to 1. */
     place(id: number, loud: number, side: number) {
@@ -129,12 +145,14 @@ export async function openSoundLine(send: (packet: Uint8Array<ArrayBuffer>) => v
         ear.disconnect();
         side.disconnect();
         ears.delete(id);
+        line.postMessage({ gone: id });
       }
     },
     close() {
       tuned.delete(tune);
       wish++;
       stop();
+      line.terminate();
       void context.close();
       if (session) session.type = "auto";
     },
@@ -162,7 +180,7 @@ export async function tryMic(step: (now: "listen" | "play") => void, signal: Abo
     step("play");
     const start = performance.now();
     for (let i = 0; i < packets.length && !signal.aborted; await wait(10)) {
-      for (; i < packets.length && i * 20 <= performance.now() - start; i++) line.hear(new Uint8Array([1, ...packets[i]]).buffer);
+      for (; i < packets.length && i * 10 <= performance.now() - start; i++) line.hear(new Uint8Array([1, ...packets[i]]).buffer);
       line.place(1, 1, 0);
     }
     await wait(300);

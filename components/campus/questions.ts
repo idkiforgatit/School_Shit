@@ -483,6 +483,13 @@ export const TOPICS: Topic[] = [
   facts("words", later("Words"), WORDS, hebrew.WORDS),
 ];
 
+/** What the room of a subject asks: a bit of everything in it, or one of its `parts`. */
+export type Subject = { topic: Topic; parts: Topic[] };
+export function subjectOf({ name, about }: { name: string; about: readonly string[] }): Subject {
+  const parts = TOPICS.filter(({ id }) => about.some((start) => id.startsWith(start)));
+  return { topic: { id: `subject:${name}`, get name() { return t(name); }, make: (level) => one(parts).make(level) }, parts: parts.length > 1 ? parts : [] };
+}
+
 const isRight = (o: Option) => o.hint === undefined;
 export const rightAnswer = (q: Question) => q.options.find(isRight)!.text;
 

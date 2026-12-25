@@ -1,14 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { DirectionProvider } from "@/components/foundations/direction/direction";
 import { cx } from "@/utils/cx";
 import { isOn, MICHAEL } from "./calls";
 import { Controls } from "./controls";
 import { ClassSheet } from "./class-sheet";
 import { Arrival, Menu, MenuButton, StudyButton } from "./hud";
-import { lesson, ourBeats, START } from "./lesson";
+import { askingBeats, lesson, ourBeats, START } from "./lesson";
 import { LessonPanel } from "./lesson-panel";
 import { cleanName } from "./meet";
 import { MovePicker } from "./moves";
@@ -51,13 +51,16 @@ export function Campus({ onExit }: { onExit: () => void }) {
   const [using, setUsing] = useState<Kind>();
   const [progress, send] = useReducer(lesson, START); // kept here, so standing up doesn't lose it
   useClassRoom(inside);
-  const { known, classes, place, study } = useClasses();
+  const { known, classes, place, study, made, subject } = useClasses();
   const [learning, setLearning] = useState<{ unit?: string }>(); // the study page
   const [arrived, setArrived] = useState(false); // you said what you came to learn
-  if (!arrived && known && !classes.length) setArrived(true); // there was nothing to pick from, and a class that is made later doesn't ask
+  if (!arrived && known && (made || subject || !classes.length)) setArrived(true); // the room says it, or there was nothing to pick from, and a class that is made later doesn't ask
   const [turn, setTurn] = useState(0); // which lesson of the class
   const lessons = study?.lessons.length ? study.lessons : undefined;
-  const beats = lessons ? lessons[turn % lessons.length].beats : ourBeats();
+  const asks = subject && subject.topic.id !== "subject:Maths" ? subject.topic : undefined; // our own lesson is maths
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- other questions every time, in the language of now
+  const asked = useMemo(() => asks && askingBeats(asks), [asks, turn, settings.lang]);
+  const beats = lessons ? lessons[turn % lessons.length].beats : (asked ?? ourBeats());
   /** What this lesson is about, to practise. A lesson of your own class can be about more than one part. */
   const about = lessons && lessons.length === study?.course.units.length ? study.course.units[turn % lessons.length].key : undefined;
   useEffect(() => send({ learn: beats }), [beats]);
@@ -143,14 +146,14 @@ export function Campus({ onExit }: { onExit: () => void }) {
   }, [world, status, found]);
 
   // What everybody walking past the class sees on its board
-  const subject = place?.name;
+  const heading = place?.name ?? asks?.name;
   useEffect(() => {
-    if (!inLesson) world.current?.setBoard(subject ? [isHebrew(subject) ? "היום:" : "Today:", subject] : [t("Today:"), t("find x")]);
+    if (!inLesson) world.current?.setBoard(heading ? [isHebrew(heading) ? "היום:" : "Today:", heading] : [t("Today:"), t("find x")]);
     world.current?.board.say();
-  }, [world, status, subject, inLesson, settings.lang]);
+  }, [world, status, heading, inLesson, settings.lang]);
 
   // The news on TV and the books on the shelves are about what you learn
-  const topic = study?.topic;
+  const topic = study?.topic ?? subject?.topic;
   useEffect(() => {
     world.current?.tv.teach(topic);
     world.current?.pokes.teach(topic);
@@ -260,7 +263,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
           </header>
 
           {!using && inLesson ? (
-            <LessonPanel world={world} voice={voice} real={here.real} state={progress} title={place?.name} send={send} onNext={lessons && lessons.length > 1 ? () => setTurn(turn + 1) : undefined} onLearn={() => setLearning({ unit: about })} onLeave={() => world.current?.go("lounge")} onExam={() => world.current?.use("boss")} />
+            <LessonPanel world={world} voice={voice} real={here.real} state={progress} title={place?.name} send={send} onNext={(lessons ? lessons.length > 1 : asked) ? () => setTurn(turn + 1) : undefined} onLearn={() => setLearning({ unit: about })} onLeave={() => world.current?.go("lounge")} onExam={() => world.current?.use("boss")} />
           ) : null}
 
           {using || inLesson || sheet ? null : moving ? (

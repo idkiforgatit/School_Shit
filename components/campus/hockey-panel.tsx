@@ -72,7 +72,7 @@ export function HockeyPanel({ world, faces, together, me }: { world: WorldRef; f
   if (state && (!state.over || state.read)) return <Playing world={world} state={state} faces={[faces[0], theirs]} now={together.now} onAnswer={answer} onRead={() => setState({ ...state, read: undefined })} />;
   if (duo.waiting) return duo.waiting;
   if (!state) return <Choose world={world} quiz={quiz} duo={duo} onGo={alone} />;
-  return <Result world={world} state={state} cards={quiz.cards} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />;
+  return <Result world={world} state={state} cards={quiz.onCards} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />;
 }
 
 /** What happened, in a few words. */

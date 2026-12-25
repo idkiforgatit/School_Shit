@@ -4,10 +4,18 @@ const study: Record<string, string> = {
   "Make my course": "להכין לי קורס",
   "Paste text": "להדביק טקסט",
   "Your text": "הטקסט שלך",
-  "This goes to Claude, the AI that writes your course. Recess keeps the course, not your file. Leave out names, grades and other private things. Everybody with the link to this room can use it.":
-    "זה נשלח ל־Claude, הבינה המלאכותית שכותבת את הקורס. Recess שומר את הקורס, לא את הקובץ. בלי שמות, ציונים ודברים פרטיים אחרים. כל מי שיש לו את הקישור לחדר יכול להשתמש בזה.",
+  "This goes to Claude, the AI that writes your course. Recess keeps the course, not your file. Leave out names, grades and other private things.":
+    "זה נשלח ל־Claude, הבינה המלאכותית שכותבת את הקורס. Recess שומר את הקורס, לא את הקובץ. בלי שמות, ציונים ודברים פרטיים אחרים.",
+  "Everybody with the link to this room can use it.": "כל מי שיש לו את הקישור לחדר יכול להשתמש בזה.",
+  "The room shows up in the menu, and everybody can come in and learn from it.": "החדר מופיע בתפריט, וכולם יכולים להיכנס וללמוד ממנו.",
+  "What is it about?": "על מה זה?",
+  Topics: "נושאים",
+  "Make the room": "ליצור את החדר",
+  "That topic already has a room. Join it, or choose another name.": "כבר יש חדר לנושא הזה. אפשר להיכנס אליו, או לבחור שם אחר.",
+  "There are enough topics for now. Join one of them, or delete an old one's material first.": "יש מספיק נושאים כרגע. אפשר להיכנס לאחד מהם, או קודם למחוק חומר של נושא ישן.",
   "Nothing, just hanging out": "כלום, סתם באתי",
   "Claude is writing your course": "Claude כותב את הקורס שלך",
+  "No course yet: Study says why": "אין עדיין קורס: בלימוד כתוב למה",
   "Being written": "בהכנה",
   "Didn't work": "לא הצליח",
   "Add what you have to learn: a PDF, a Word file or photos of your notebook. Claude makes a course of it, with explanations, practice and a test.":

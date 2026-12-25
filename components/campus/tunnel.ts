@@ -3,7 +3,7 @@
 import * as T from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Hide, Lamp } from "./basement";
-import { add, ball, block, box, drawn, group, merge, rod, seeded, type Vec3 } from "./kit";
+import { add, ball, block, box, drawn, group, merge, onPaper, rod, seeded, type Vec3 } from "./kit";
 import { PLATFORMS, RAILS, STREET } from "./plan";
 import { prop } from "./props";
 import type { Stage } from "./stage";
@@ -1264,7 +1264,7 @@ type Hung = [print: keyof typeof PRINTS, at: Vec3, turn: number, scale?: number]
 function createPrints(font: string, name = "") {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
-  const g = canvas.getContext("2d")!;
+  const g = onPaper(canvas);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
@@ -2062,7 +2062,7 @@ export function createTunnel(stage: Stage, font: string) {
       gate.row.haze.copy(common.haze);
       gate.row.round.copy(common.round);
       gate.row.lamps.copy(common.lamps);
-      const g = gate.canvas.getContext("2d")!;
+      const g = onPaper(gate.canvas);
       const [w, h] = CELL;
       for (let i = 0; i < 3; i++) {
         g.fillStyle = "#1c2c40";

@@ -110,7 +110,7 @@ export const NEWS: Episode[] = [{
     duck(later("Good evening. I am a duck, and this is the news.")),
     duck(later("Our top story comes straight from your lessons."), { fact: true }),
     duck(later("Everybody who knew that may now look smug.")),
-    duck(later("From the kitchen: a burger is growing. Experts say: wow.")),
+    duck(later("From the kitchen: a burger is in the oven. Experts say: wow.")),
     duck(later("And now science, with me, a duck."), { fact: true }),
     duck(later("Underground, a train was late because of a monster. The monster was on time.")),
     duck(later("The weather: homework from the west, clearing up by Friday.")),

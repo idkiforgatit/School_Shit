@@ -1,4 +1,4 @@
-// What there is to bake and to eat, how long it takes in the oven, and how the giant burger goes. No 3D in here: that is in food.ts, kitchen.ts and burger.ts.
+// What there is to bake and to eat, and how long it takes in the oven. No 3D in here: that is in food.ts and kitchen.ts.
 import { carried, carry } from "./friends";
 import { later } from "./say";
 
@@ -18,6 +18,7 @@ export const RECIPES: Food[] = [
   { prop: "brownie", name: later("Brownie"), crumb: "#4a2413", sound: "soft" },
   { prop: "challah", name: later("Challah"), crumb: "#f6e3b2", sound: "soft" },
   { prop: "waffle", name: later("Waffle"), crumb: "#f0cd85", sound: "crunch" },
+  { prop: "burger", name: later("Burger"), crumb: "#e9c98a", sound: "soft" },
 ];
 /** What you can carry: a number below 64 is one more than its place in here. Only add at the end. */
 export const FOODS: Food[] = [
@@ -63,73 +64,4 @@ export function unpack(doing: number): Held | undefined {
   const { what, bites } = carried(doing);
   const how = (doing >> 15) & 31;
   return FOODS[what - 1] && { what, bites: Math.min(bites, BITES - 1), flaws: how & 7, done: DONE[how >> 3] ?? "golden" };
-}
-
-/* ---------- the burger ---------- */
-
-/** From the plate up, and how much higher each makes it, in metres. */
-export const LAYERS: { prop: string; name: string; high: number }[] = [
-  { prop: "bun-bottom", name: later("Add the bun"), high: 0.18 },
-  { prop: "lettuce", name: later("Add lettuce"), high: 0.05 },
-  { prop: "tomato", name: later("Add tomato"), high: 0.085 },
-  { prop: "patty", name: later("Add the meat"), high: 0.155 },
-  { prop: "cheese", name: later("Add cheese"), high: 0.035 },
-  { prop: "onion-rings", name: later("Add onion rings"), high: 0.17 },
-  { prop: "ketchup", name: later("Add ketchup"), high: 0.04 },
-  { prop: "bun-middle", name: later("Add another bun"), high: 0.145 },
-  { prop: "patty", name: later("Add more meat"), high: 0.155 },
-  { prop: "cheese", name: later("Add more cheese"), high: 0.035 },
-  { prop: "egg", name: later("Add an egg"), high: 0.085 },
-  { prop: "pickles", name: later("Add pickles"), high: 0.055 },
-  { prop: "bun-middle", name: later("Add another bun"), high: 0.145 },
-  { prop: "lettuce", name: later("Add lettuce"), high: 0.05 },
-  { prop: "patty", name: later("Add more meat"), high: 0.155 },
-  { prop: "cheese", name: later("Add more cheese"), high: 0.035 },
-  { prop: "onion", name: later("Add onion"), high: 0.075 },
-  { prop: "mayo", name: later("Add mayo"), high: 0.04 },
-  { prop: "patty", name: later("Add more meat"), high: 0.155 },
-  { prop: "cheese", name: later("Add more cheese"), high: 0.035 },
-  { prop: "tomato", name: later("Add tomato"), high: 0.085 },
-  { prop: "onion-rings", name: later("Add onion rings"), high: 0.17 },
-  { prop: "bun-top", name: later("Add the top bun"), high: 0.45 },
-];
-export const PLATE = 0.42;
-/** How high it is with so many layers. */
-export const highOf = (layers: number) => LAYERS.slice(0, layers).reduce((sum, { high }) => sum + high, PLATE);
-
-/** Where you can bite: eight sides, and on each some places above each other. */
-export const [SIDES, ROWS, ROW] = [8, 5, 0.31];
-/** The middle of a place, over the floor. */
-export const rowAt = (row: number) => PLATE + (row + 0.5) * ROW;
-export type Burger = { layers: number; /** A place that is bitten: side * ROWS + row. */ bites: number[] };
-/** As three numbers for shared.ts, 14 places in each. */
-export const packBurger = ({ layers, bites }: Burger) => [layers, ...[0, 1, 2].map((k) => bites.filter((b) => Math.floor(b / 14) === k).reduce((sum, b) => sum + 2 ** (b % 14), 0))];
-export const unpackBurger = ([layers = 1, ...n]: number[]): Burger => ({
-  layers: Math.max(1, Math.min(LAYERS.length, Math.floor(layers) || 1)),
-  bites: Array.from({ length: SIDES * ROWS }, (_, b) => b).filter((b) => ((n[Math.floor(b / 14)] ?? 0) >> (b % 14)) & 1),
-});
-const rowsOf = (layers: number) => Math.max(0, Math.min(ROWS, Math.round((highOf(layers) - PLATE) / ROW)));
-/** The next place to bite for who stands at a side: at your mouth first, then round it, then beside you. Nothing when it is all gone. */
-export function biteAt({ layers, bites }: Burger, side: number): number | undefined {
-  for (const turn of [0, 1, -1])
-    for (const row of [3, 2, 4, 1, 0]) {
-      const place = ((side + turn + SIDES) % SIDES) * ROWS + row;
-      if (row < rowsOf(layers) && !bites.includes(place)) return place;
-    }
-}
-/** Which way it falls over: to the side where most is missing, once that is too much. In radians from +z, like a turn. */
-export function falls({ layers, bites }: Burger): number | undefined {
-  const { x, z } = pull(bites);
-  const rows = rowsOf(layers);
-  if (Math.hypot(x, z) > rows * 1.7 || bites.length >= rows * SIDES * 0.7) return Math.atan2(x, z);
-}
-/** How far it leans, which is where it was bitten. */
-export function pull(bites: number[]) {
-  let [x, z] = [0, 0];
-  for (const b of bites) {
-    const turn = (Math.floor(b / ROWS) / SIDES) * Math.PI * 2;
-    x += Math.sin(turn);
-    z += Math.cos(turn);
-  }
-  return { x, z };
 }

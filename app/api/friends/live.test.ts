@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import { registerHooks } from "node:module";
 import type { AddressInfo, Socket } from "node:net";
 import { test } from "node:test";
+import type { Item, News } from "../../../components/campus/board/items";
 import type { Said } from "../../../components/campus/meet";
 // The app leaves out the ".ts" that Node needs, and "@" is the project
 const root = new URL("../../../", import.meta.url).href;
@@ -48,9 +49,14 @@ async function start(lets = true) {
     cut: () => open.forEach((socket) => socket.destroy()),
     join(name: string) {
       const said: (Said & { got: number })[] = [];
-      const friends = createFriends(room, { name, look: OUTFITS[0], shy: false }, { guests() {}, line() {}, said: (s: Said) => void said.push({ ...s, got: performance.now() }) });
+      const board = new Map<string, Item>();
+      const friends = createFriends(room, { name, look: OUTFITS[0], shy: false }, { guests() {}, line() {}, board({ put, off, all }: News) {
+        if (all) board.clear();
+        for (const item of put) board.set(item.id, item);
+        for (const id of off) board.delete(id);
+      }, said: (s: Said) => void said.push({ ...s, got: performance.now() }) });
       all.push(friends);
-      return Object.assign(friends, { heard: said });
+      return Object.assign(friends, { heard: said, board });
     },
     async stop() {
       all.forEach((f) => f.leave());
@@ -112,6 +118,29 @@ test("where a network doesn't let the line through, it works by asking", async (
   await net.stop();
 });
 
+test("what somebody draws is on everybody's whiteboard, also for who comes later or was away for a moment", async () => {
+  const net = await start();
+  const [a, b] = [net.join("A"), net.join("B")];
+  await until(() => a.ping !== undefined && b.ping !== undefined && a.guests.length && b.guests.length);
+  const item = (id: string, x = 0): Item => ({ id, kind: "pen", ink: "#26303d", size: 1, points: [x, 0, 9, 9] });
+  const at = performance.now();
+  a.draw("one", item("one"));
+  await until(() => b.board.has("one"), 300);
+  if (process.env.SHOW) console.log("a line takes", (performance.now() - at).toFixed(1), "ms");
+  b.draw("one", item("one", 5));
+  b.draw("two", item("two"));
+  a.draw("bad", { ...item("bad"), ink: "url(x)" } as Item);
+  await until(() => a.board.get("one")?.points[0] === 5 && a.board.has("two"), 300);
+  net.cut();
+  for (let i = 0; i < 40; i++) a.draw(`n${i}`, { ...item(`n${i}`), points: Array.from({ length: 2000 }, (_, k) => k) }); // more than fits in one go
+  a.draw("two");
+  await until(() => b.board.size === 41 && !b.board.has("two"));
+  const c = net.join("C");
+  await until(() => c.board.size === 41);
+  assert.ok(!c.board.has("bad") && c.board.get("one")!.points[0] === 5);
+  await net.stop();
+});
+
 test("another site can't open a line with your browser, and nonsense closes it", async () => {
   const net = await start();
   const a = net.join("A");
@@ -142,21 +171,40 @@ test("voices go through the line to who may hear them, at once", async () => {
   await until(() => [a, b, c].every((one) => one.live && one.guests.length === 2));
   await until(() => a.last(b.you)?.doing && b.last(a.you)?.doing);
   await wait(150);
-  a.speak(new Uint8Array(243).fill(7));
+  a.speak(new Uint8Array(123).fill(7));
   a.speak(new Uint8Array(20)); // not a voice
   await until(() => heard.b.length === 1, 300);
-  assert.deepEqual([heard.b[0].length, heard.b[0][0], heard.b[0][1]], [244, a.you, 7]);
+  assert.deepEqual([heard.b[0].length, heard.b[0][0], heard.b[0][1]], [124, a.you, 7]);
   assert.equal(heard.a.length + heard.c.length, 0);
 
   a.say({ kind: "ring", n: [c.you] });
   await until(() => c.heard.some((s: Said) => s.kind === "ring") && a.group);
   c.say({ kind: "join", of: a.group });
   await until(() => c.group === a.group && b.guests.filter((g: { group: number }) => g.group === a.group).length === 2);
-  a.speak(new Uint8Array(243).fill(8));
-  b.speak(new Uint8Array(243).fill(9));
+  a.speak(new Uint8Array(123).fill(8));
+  b.speak(new Uint8Array(123).fill(9));
   await until(() => heard.c.length === 1, 300);
   await wait(50);
   assert.equal(heard.b.length, 1, "who isn't in the group hears no more");
   assert.equal(heard.a.length, 0);
+
+  // A line of its own for voices, as public/sound/line.js opens it: nobody hears anything twice, and without it they come over the other one again
+  const own: number[][] = [];
+  const line = new WebSocket(`${net.origin.replace("http", "ws")}/api/friends/live?room=${net.room}`);
+  line.binaryType = "arraybuffer";
+  let ready = false;
+  line.onmessage = ({ data }) => void (typeof data === "string" ? (ready = true) : own.push([...new Uint8Array(data)]));
+  await until(() => line.readyState === 1);
+  line.send(JSON.stringify({ voice: c.key }));
+  await until(() => ready);
+  a.speak(new Uint8Array(123).fill(5));
+  await until(() => own.length === 1, 300);
+  line.send(new Uint8Array(123).fill(6));
+  await until(() => heard.a.length === 1, 300);
+  assert.deepEqual([own[0][0], own[0][1], heard.a[0][0], heard.a[0][1], heard.c.length], [a.you, 5, c.you, 6, 1]);
+  line.close();
+  await wait(100);
+  a.speak(new Uint8Array(123).fill(4));
+  await until(() => heard.c.length === 2, 300);
   await net.stop();
 });

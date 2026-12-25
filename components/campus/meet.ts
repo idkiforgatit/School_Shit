@@ -1,5 +1,6 @@
 // How friends in one room find each other: what they send, and what the server keeps for a moment. No 3D and no browser in here.
 // Nothing is stored: a room lives in memory while somebody is in it. Voices only pass through.
+import { isItem, type Item, type News } from "./board/items";
 import { type Ear, loudness } from "./near";
 
 /** Only the server says "gone", when somebody has left. */
@@ -15,7 +16,7 @@ export type Profile<L> = { name: string; look: L; shy: boolean };
 export type Guest<L> = Profile<L> & { id: number; group: number };
 
 /** What a client sends: `state` is how it was `at` that time of the server, `seen` is the last word it has heard, `version` the guest list it has. */
-export type Hello = { key: string; at?: number; state: number[]; seen: number; version: number; profile?: unknown; words?: unknown };
+export type Hello = { key: string; at?: number; state: number[]; seen: number; version: number; profile?: unknown; words?: unknown; /** What is new on the whiteboard, and which of it you know: 0 is nothing. */ draw?: unknown; board?: number };
 export type Reply<L> = {
   you: number;
   /** The group you talk in. */
@@ -29,6 +30,8 @@ export type Reply<L> = {
   /** Who, how many ms ago that was, and their state. */
   states: [id: number, ago: number, state: number[]][];
   said: Said[];
+  /** What others did on the whiteboard. */
+  board?: News;
 };
 
 export const ROOM = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -37,10 +40,11 @@ const AWAY = 9_000; // ms without a word from you
 const FRESH = 30_000; // how long a word is passed on
 const ROOMS = 500;
 const RINGS = 60_000; // how long you can say yes to a group
+const INK = { items: 1500, letters: 2e6 }; // on a whiteboard: then the oldest goes
 const TEXT = 9_000; // letters: the questions of a race, an exam or a game for two
 
 type Member<L> = Guest<L> & { at: number; state: number[]; /** When they were in that state. */ when: number; /** The guest list they changed last in. */ version: number };
-type Room<L> = { members: Map<string, Member<L>>; said: Said[]; seq: number; version: number; last: number; /** Who was invited to which group, and when. */ rings: Map<string, number> };
+type Room<L> = { members: Map<string, Member<L>>; said: Said[]; seq: number; version: number; last: number; /** Who was invited to which group, and when. */ rings: Map<string, number>; /** The whiteboard: things that were taken off stay without an item, so that everybody hears of it. */ board: Map<string, { item?: Item; long: number; by: string; v: number }>; drawn: number };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isNumbers = (v: unknown, most: number, high = 1e5): v is number[] => Array.isArray(v) && v.length <= most && v.every((x) => typeof x === "number" && Math.abs(x) < high);
@@ -82,7 +86,7 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
   }
 
   /** What is new for somebody in a room. With `known` only who has moved since then: when they last heard of whom. */
-  function tell(room: Room<L>, me: Member<L>, seen: number, version: number, now: number, known?: Map<number, number>): Reply<L> {
+  function tell(room: Room<L>, me: Member<L>, key: string, { seen, version, board }: Pick<Hello, "seen" | "version" | "board">, now: number, known?: Map<number, number>): Reply<L> {
     const others = Array.from(room.members.values()).filter((m) => m !== me);
     const states = version === room.version && known ? others.filter((m) => m.at > (known.get(m.id) ?? 0)) : others;
     for (const m of states) known?.set(m.id, m.at);
@@ -95,7 +99,31 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
       guests: version === room.version ? undefined : others.filter((m) => m.version > version).map(({ id, name, look, shy, group }) => ({ id, name, look, shy, group })),
       states: states.map((m) => [m.id, now - m.when, m.state]),
       said: room.said.filter((s) => s.seq > seen),
+      board: board === undefined ? undefined : boardFor(room, key, board),
     };
+  }
+
+  function boardFor(room: Room<L>, key: string, known: number): News | undefined {
+    if (known >= room.drawn) return;
+    const news = Array.from(room.board).filter(([, d]) => (known ? d.v > known && d.by !== key : d.item));
+    if (known && !news.length) return;
+    return { v: room.drawn, put: news.flatMap(([, d]) => d.item ?? []), off: news.flatMap(([id, d]) => (d.item ? [] : id)), ...(!known && { all: true, fresh: !room.board.size }) };
+  }
+  /** Puts on the whiteboard what somebody drew, as far as it makes sense. */
+  function draw(room: Room<L>, key: string, from: Record<string, unknown>) {
+    const [put, off] = [from.put, from.off].map((v) => (Array.isArray(v) ? v.slice(0, 2000) : []));
+    const change = (id: string, item?: Item) => room.board.set(id, { item, long: item ? JSON.stringify(item).length : 0, by: key, v: ++room.drawn });
+    for (const { id, kind, ink, size, points, text, mark } of put.filter(isItem)) change(id, { id, kind, ink, size, points, text, mark });
+    for (const id of off) if (room.board.get(id)?.item) change(id);
+    const there = Array.from(room.board).filter(([, d]) => d.item);
+    let [many, letters] = [there.length, there.reduce((sum, [, d]) => sum + d.long, 0)];
+    for (const [id, d] of there) {
+      if (many <= INK.items && letters <= INK.letters) break;
+      [many, letters] = [many - 1, letters - d.long];
+      Object.assign(d, { item: undefined, long: 0, by: "", v: ++room.drawn });
+      if (id === put.at(-1)?.id) break;
+    }
+    if (room.board.size > 3 * INK.items) for (const [id, d] of room.board) if (!d.item && d.v < room.drawn - INK.items) room.board.delete(id);
   }
 
   function group(room: Room<L>, me: Member<L>, word: Word, now: number) {
@@ -122,23 +150,23 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
     hello(id: string, from: unknown, now: number): Reply<L> | number {
       const no = all.hear(id, from, now);
       if (no) return no;
-      const { key, seen, version } = from as Hello;
+      const said = from as Hello;
       const room = rooms.get(id)!;
-      return tell(room, room.members.get(key)!, seen, version, now);
+      return tell(room, room.members.get(said.key)!, said.key, said, now);
     },
     /** What is new for somebody with an open line, if anything is. */
-    news(id: string, key: string, seen: number, version: number, now: number, known: Map<number, number>): Reply<L> | undefined {
+    news(id: string, key: string, heard: Pick<Hello, "seen" | "version" | "board">, now: number, known: Map<number, number>): Reply<L> | undefined {
       const room = rooms.get(id);
       const me = room?.members.get(key);
       if (!room || !me) return;
-      const reply = tell(room, me, seen, version, now, known);
-      return reply.guests || reply.states.length || reply.said.length ? reply : undefined;
+      const reply = tell(room, me, key, heard, now, known);
+      return reply.guests || reply.states.length || reply.said.length || reply.board ? reply : undefined;
     },
     /** Takes what a client says. Gives the HTTP status of a refusal. */
     hear(id: string, from: unknown, now: number): number | undefined {
       if (!ROOM.test(id) || !isRecord(from)) return 400;
-      const { key, at, state, seen, version, profile, words = [] } = from;
-      if (typeof key !== "string" || !ROOM.test(key) || !isNumbers(state, 16, 1e13) || !isCount(seen) || !isCount(version) || !Array.isArray(words) || words.length > 4) return 400;
+      const { key, at, state, seen, version, profile, words = [], draw: ink, board } = from;
+      if (typeof key !== "string" || !ROOM.test(key) || !isNumbers(state, 16, 1e13) || !isCount(seen) || !isCount(version) || !(board === undefined || isCount(board)) || !Array.isArray(words) || words.length > 4) return 400;
       const news = words.map(readWord);
       if (news.includes(undefined)) return 400;
       sweep(now);
@@ -148,7 +176,7 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
         if (!isRecord(profile)) return 409; // it slept too long: say who you are again
         if (rooms.size >= ROOMS) return 503; // ponytail: one script can take them all. Count per address when strangers find this
         // Numbers from the clock: a room that starts again never uses the ones its people have already seen
-        rooms.set(id, (room = { members: new Map(), said: [], seq: now, version: now, last: now, rings: new Map() }));
+        rooms.set(id, (room = { members: new Map(), said: [], seq: now, version: now, last: now, rings: new Map(), board: new Map(), drawn: now }));
       }
       let me = room.members.get(key);
       if (!me) {
@@ -170,6 +198,7 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
       room.said = room.said.filter((s) => now - s.at < FRESH).slice(-8 * FULL);
       for (const word of news) group(room, me, word!, now);
       for (const word of news) room.said.push({ ...word!, seq: ++room.seq, by: me.id, at: now });
+      if (isRecord(ink)) draw(room, key, ink);
       all.changed?.(id, news.length > 0);
     },
     /** Who may hear somebody now: their group, or else whoever is near them. `from` is who talks. */

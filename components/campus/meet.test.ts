@@ -4,7 +4,7 @@ import { test } from "node:test";
 // @ts-expect-error newer than its types here
 import { registerHooks } from "node:module";
 import type { Reply } from "./meet";
-registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w-]+$/.test(name) ? `${name}.ts` : name, context) }); // the app leaves out the ".ts" that Node needs
+registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) }); // the app leaves out the ".ts" that Node needs
 const { cleanName, createRooms, FULL } = await import("./meet.ts" as string);
 
 const rooms = () => createRooms((v: unknown) => (v === "red" ? "red" : "blue"));

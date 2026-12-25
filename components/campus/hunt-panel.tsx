@@ -59,7 +59,7 @@ export function HuntPanel({ world }: { world: WorldRef }) {
   return (
     <>
       {!state ? <Choose world={world} quiz={quiz} failed={failed} onGo={start} />
-        : state.over ? <Result world={world} state={state} cards={quiz.cards} onAgain={start} />
+        : state.over ? <Result world={world} state={state} cards={quiz.onCards} onAgain={start} />
         : <Hunted world={world} state={state} />}
       <div aria-hidden className={cx("ink-black pointer-events-none absolute inset-0", black ? "opacity-100" : "opacity-0 transition-opacity duration-700")} />
     </>

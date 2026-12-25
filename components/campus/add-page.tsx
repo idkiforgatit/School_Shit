@@ -1,5 +1,5 @@
 "use client";
-// Adding material (חומר): files, photos or text, and the class it is for. Claude makes the course of it (app/api/classes).
+// Adding material (חומר): files, photos or text, and the class it is for, or a whole new room for it. Claude makes the course of it (app/api/classes).
 
 import { RiCloseLine, RiFileAddLine } from "@remixicon/react";
 import { useRef, useState } from "react";
@@ -13,34 +13,59 @@ import { Slab } from "./ui";
 import { addMaterial, useClasses } from "./use-classes";
 
 const SUBJECTS = [later("Maths"), later("Chemistry"), later("Physics"), later("Biology"), later("History"), later("English")];
-const KINDS = ".pdf,.docx,.pptx,.txt,.md,image/*";
+const KINDS = ".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,image/*";
 
-export function AddPage({ frame, name: start, say, onDone }: { frame: Frame; /** The class it is probably for. */ name: string; /** Tells the others that there is something new. */ say: (word: Word) => void; onDone: () => void }) {
+type Props = { frame: Frame } & (
+  | { /** The class it is probably for. */ name: string; /** Tells the others that there is something new. */ say: (word: Word) => void; onDone: () => void; taken?: undefined }
+  | { /** It is for a new room, and these topics have one. */ taken: string[]; onDone: (room: string) => void }
+);
+
+export function AddPage(props: Props) {
+  const { frame, taken } = props;
   const { classes, choose } = useClasses();
-  const [name, setName] = useState(start);
+  const [name, setName] = useState(taken ? "" : props.name);
+  const [over, setOver] = useState(false); // you hold files over the page
   const [files, setFiles] = useState<File[]>([]);
   const [text, setText] = useState<string>(); // nothing until you want to type
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const chips = classes.length ? classes.map((c) => c.name) : SUBJECTS.map((s) => t(s));
+  const isTaken = (topic: string) => taken?.some((o) => o.toLowerCase() === topic.trim().toLowerCase());
+  const chips = !taken && classes.length ? classes.map((c) => c.name) : SUBJECTS.map((s) => t(s)).filter((s) => !isTaken(s));
+  const add = (more: Iterable<File>) => setFiles((was) => [...was, ...more].slice(0, MOST.files));
 
   async function send() {
+    if (isTaken(name)) return setProblem(t("That topic already has a room. Join it, or choose another name."));
+    const room = taken && crypto.randomUUID();
     setBusy(true);
     setProblem("");
-    const made = await addMaterial(name.trim(), files, text ?? "");
+    const made = await addMaterial(name.trim(), files, text ?? "", room);
     setBusy(false);
     if (typeof made === "string") return setProblem(made);
+    if (props.taken) return props.onDone(room!);
     choose({ id: made.class });
-    say({ kind: "class" });
-    onDone();
+    props.say({ kind: "class" });
+    props.onDone();
   }
 
   return (
     <Page
       frame={frame}
-      title={t("Add your material")}
-      actions={<Slab tone="tomato" disabled={busy || !name.trim() || (!files.length && !text?.trim())} onClick={() => void send()}>{busy ? t("Sending") : t("Make my course")}</Slab>}
+      title={taken ? t("New topic") : t("Add your material")}
+      over={over}
+      onFiles={{
+        onDragOver: (e) => {
+          e.preventDefault();
+          setOver(true);
+        },
+        onDragLeave: () => setOver(false),
+        onDrop: (e) => {
+          e.preventDefault();
+          setOver(false);
+          add(e.dataTransfer.files);
+        },
+      }}
+      actions={<Slab tone="tomato" disabled={busy || !name.trim() || (!files.length && !text?.trim())} onClick={() => void send()}>{busy ? t("Sending") : taken ? t("Make the room") : t("Make my course")}</Slab>}
     >
       {problem ? <p role="alert" className="text-headline-semibold text-text-error-primary">{problem}</p> : null}
       {files.length ? (
@@ -60,7 +85,7 @@ export function AddPage({ frame, name: start, say, onDone }: { frame: Frame; /**
         multiple
         hidden
         onChange={(e) => {
-          setFiles([...files, ...(e.target.files ?? [])].slice(0, MOST.files));
+          add([...(e.target.files ?? [])]); // now, because it is emptied
           e.target.value = ""; // so the same file can be picked again
         }}
       />
@@ -74,15 +99,15 @@ export function AddPage({ frame, name: start, say, onDone }: { frame: Frame; /**
           {text === undefined ? null : <Textarea autoFocus label={t("Your text")} value={text} onChange={setText} maxLength={MOST.text} rows={4} autoResize maxRows={8} dir="auto" fieldClassName="rounded-none border-3 border-(--ink) bg-(--white)" className="text-headline-regular" />}
         </div>
         <div className="flex min-w-0 flex-col gap-2">
-          <Field label={t("Which class is it for?")} value={name} onChange={setName} maxLength={MOST.name} dir="auto" autoComplete="off" fieldClassName="rounded-none border-3 border-(--ink) bg-(--white)" />
-          <div role="group" aria-label={t("Classes")} className="flex flex-wrap gap-1.5">
+          <Field label={taken ? t("What is it about?") : t("Which class is it for?")} value={name} onChange={setName} maxLength={MOST.name} dir="auto" autoComplete="off" fieldClassName="rounded-none border-3 border-(--ink) bg-(--white)" />
+          <div role="group" aria-label={taken ? t("Topics") : t("Classes")} className="flex flex-wrap gap-1.5">
             {chips.filter((chip) => chip.toLowerCase() !== name.trim().toLowerCase()).map((chip) => (
               <Slab key={chip} size="s" onClick={() => setName(chip)} className="max-w-full">{chip}</Slab>
             ))}
           </div>
         </div>
       </div>
-      <p className="max-w-prose text-body-regular text-text-secondary">{t("This goes to Claude, the AI that writes your course. Recess keeps the course, not your file. Leave out names, grades and other private things. Everybody with the link to this room can use it.")}</p>
+      <p className="max-w-prose text-body-regular text-text-secondary">{t("This goes to Claude, the AI that writes your course. Recess keeps the course, not your file. Leave out names, grades and other private things.")} {taken ? t("The room shows up in the menu, and everybody can come in and learn from it.") : t("Everybody with the link to this room can use it.")}</p>
     </Page>
   );
 }

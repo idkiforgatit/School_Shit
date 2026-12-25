@@ -1,7 +1,7 @@
 // The basketball: carrying, aiming, throwing and counting. How it flies is in ball.ts.
 import * as T from "three";
 import { type Ball, type Block, fly, HARD, helped, HOOP, RADIUS, SOFT, thrown } from "./ball";
-import { angleTo, type Person, type Vec3 } from "./kit";
+import { angleTo, drawn, type Person, seeded, type Vec3 } from "./kit";
 import { edges, TALL, wallSolids } from "./plan";
 import type { Near } from "./player";
 import { later } from "./say";
@@ -26,8 +26,8 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
     ...solids.map((s) => ({ ...s, y0: 0, y1: 0.8 })),
   ];
 
-  const skin = new T.MeshStandardMaterial({ map: leather(), roughness: 0.8 });
-  const mesh = new T.Mesh(new T.SphereGeometry(RADIUS, 24, 16), skin);
+  const skin = new T.MeshStandardMaterial({ ...leather(), roughness: 0.72 });
+  const mesh = new T.Mesh(new T.SphereGeometry(RADIUS, 32, 20), skin);
   mesh.castShadow = true;
   const dots = new T.InstancedMesh(new T.SphereGeometry(0.035, 8, 6), new T.MeshBasicMaterial({ color: "#fff6e0", toneMapped: false }), DOTS);
   dots.visible = dots.frustumCulled = false;
@@ -178,26 +178,53 @@ export function createPlay(stage: Stage, solids: Solid[], you: Walker, body: Per
   };
 }
 
-/** Orange, with the black lines. */
+/** Orange leather with its pebbles and the black seams between eight panels. The picture goes round the ball once. */
 function leather() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#c8642c";
-  g.fillRect(0, 0, 256, 128);
-  g.strokeStyle = "#2a1a16";
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(0, 64);
-  g.lineTo(256, 64);
-  for (const x of [0, 128, 256]) {
-    g.moveTo(x, 0);
-    g.lineTo(x, 128);
-  }
-  for (const x of [64, 192]) g.ellipse(x, 64, 34, 46, 0, 0, Math.PI * 2);
-  g.stroke();
-  const map = new T.CanvasTexture(c);
-  map.colorSpace = T.SRGBColorSpace;
-  return map;
+  const [w, h] = [1024, 512];
+  const random = seeded(29);
+  const line = (g: CanvasRenderingContext2D, width: number, color: string) => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(0, h / 2);
+    g.lineTo(w, h / 2);
+    for (const x of [0, w / 2, w]) {
+      g.moveTo(x, 0);
+      g.lineTo(x, h);
+    }
+    for (const x of [w / 4, (w * 3) / 4]) {
+      g.moveTo(x + w * 0.135, h / 2);
+      g.ellipse(x, h / 2, w * 0.135, h * 0.36, 0, 0, Math.PI * 2);
+    }
+    g.stroke();
+  };
+  /** Rows of pebbles, fewer of them towards the poles where the picture is squeezed. */
+  const pebbles = (g: CanvasRenderingContext2D, light: string, dark: string) => {
+    for (let y = 4; y < h; y += 7) {
+      const wide = Math.min(12, 1 / Math.max(0.08, Math.sin((y / h) * Math.PI)));
+      for (let x = (y % 2) * 3.5 * wide; x < w; x += 7 * wide) {
+        const [px, py] = [x + random() * 1.5, y + random() * 1.5];
+        for (const [color, off] of [[dark, 0.9], [light, -0.4]] as const) {
+          g.fillStyle = color;
+          g.beginPath();
+          g.ellipse(px, py + off, 2.3 * wide, 2.3, 0, 0, 7);
+          g.fill();
+        }
+      }
+    }
+  };
+  const map = drawn(w, h, (g) => {
+    g.fillStyle = "#b9521f";
+    g.fillRect(0, 0, w, h);
+    pebbles(g, "#d06a30", "#8f3c14");
+    line(g, 13, "#1d1310");
+  });
+  const high = drawn(w, h, (g) => {
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, w, h);
+    pebbles(g, "#d0d0d0", "#606060");
+    line(g, 15, "#000000");
+  });
+  high.colorSpace = T.NoColorSpace;
+  return { map, bumpMap: high, bumpScale: 1.4 };
 }

@@ -20,10 +20,10 @@ export type Material = {
   count: number;
 };
 export type Class = { id: string; name: string; materials: Material[] };
-/** `on` is false while the server has no key for Claude. */
-export type Classes = { on: boolean; classes: Class[] };
+/** `on` is false while the server has no key for Claude, and `topic` is what the room is about when somebody made it for that. */
+export type Classes = { on: boolean; topic?: string; classes: Class[] };
 
-export const MOST = { classes: 12, materials: 10, files: 12, bytes: 20e6, name: 24, title: 40, text: 60_000, units: 10 };
+export const MOST = { topics: 20, classes: 12, materials: 10, files: 12, bytes: 20e6, name: 24, title: 40, text: 60_000, units: 10 };
 
 export const countOf = ({ questions, exam = [] }: Content) => questions.length + exam.length;
 

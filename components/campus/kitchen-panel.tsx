@@ -96,6 +96,8 @@ export function KitchenPanel({ world }: { world: WorldRef }) {
   return <Menu world={world} quiz={quiz} onPick={start} />;
 }
 
+const BURGER = RECIPES.findIndex(({ prop }) => prop === "burger"); // the large picture, in front
+
 function Menu({ world, quiz, onPick }: { world: WorldRef; quiz: Quiz; onPick: (what: number) => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<string[]>([]);
@@ -120,11 +122,7 @@ function Menu({ world, quiz, onPick }: { world: WorldRef; quiz: Quiz; onPick: (w
   return (
     <Sheet ref={panel} label={t("Cook")} title={t("Cook")} tone="marigold" small quiz={quiz}>
       <ul className="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4">
-        {tile(t("The burger"), shown[RECIPES.length], () => {
-          world.current?.stop();
-          world.current?.kitchen.toBurger();
-        }, true)}
-        {RECIPES.map(({ prop, name }, i) => tile(t(name), shown[i], () => onPick(RECIPES.findIndex((r) => r.prop === prop) + 1)))}
+        {[BURGER, ...RECIPES.map((_, i) => i).filter((i) => i !== BURGER)].map((i) => tile(t(RECIPES[i].name), shown[i], () => onPick(i + 1), i === BURGER))}
       </ul>
     </Sheet>
   );
