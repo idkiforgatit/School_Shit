@@ -183,6 +183,23 @@ A check of everything against the first version showed it: joining the world at 
 
 So the start is as long as it was. What is left of it is spread over building the rooms, reading files and the first picture; no single thing stands out.
 
+### 10. Measured on a weak chip (26 December, on the PC)
+
+AMD Radeon graphics inside a Ryzen 5 7600, 1280x720, simpler look, no limit on frames; two turns each. Its own clock (`EXT_disjoint_timer_query_webgl2`) told what a picture is made of.
+
+| Place | `011d723` | rounds 1 to 9 | now |
+|---|---|---|---|
+| Lounge | 53 to 58 a second | 55 to 56 | 67 to 73 |
+| Classroom | 74 to 77 | | 97 to 98 |
+| Yard | 78 to 83 | | 98 |
+
+- **People took a fifth of the lounge, whatever the size of the picture.** Their shader has one `flat` value, and WebGL takes that from the last corner of a triangle, Windows (Direct3D) from the first: Chrome puts an extra step in between for every triangle. `WEBGL_provoking_vertex` lets it be the first corner: 3.0 ms became 0.9. One call in `stage.ts`. Never use `flat` without it.
+- **The shadow of leaves** looked up their picture up to four times for each spot: 0.9 ms became 0.4 (`foliage.ts`).
+- **The triangles in the model files** now follow their neighbours, so 5 to 55% fewer corners are worked out twice (`art/order.mjs`, run it after making models).
+- The processor of a phone (4x slower), old against new in turns of a second, the fastest quarter of the frames: lounge 9.5 to 7.6 ms, classroom 7.8 to 5.3, yard 4.3 to 3.0.
+
+Tried and dropped, no gain: smoothing edges with fewer looks at the picture, stains only where there are any, shadows of feet only near them. What is left is nearly all paint, and every part of it can be seen.
+
 ### Where the painting time goes (for weak graphics chips)
 
 The simpler look that a slow computer gets (lounge, 800x450, painted by software), with one part of the shaders switched off at a time, in turns within one page:

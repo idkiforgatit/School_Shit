@@ -18,6 +18,13 @@ export const wind = { value: 0 };
 /** Where you are: grass grows round you, and leaves between you and the camera make way. */
 export const you = { value: new T.Vector3() };
 
+// For its shadow a leaf is looked up once for each spot. What lies at a slant took up to four looks: twice the work, for the same shadow
+T.ShaderLib.depth.fragmentShader = T.ShaderLib.depth.fragmentShader.replace("#include <map_fragment>", `
+  #ifdef USE_MAP
+    vec2 texels = vMapUv * vec2(textureSize(map, 0)), across = dFdx(texels), down = dFdy(texels);
+    diffuseColor *= textureLod(map, vMapUv, 0.25 * log2(max(1e-9, dot(across, across) * dot(down, down))));
+  #endif`);
+
 let paints: Record<"inside" | "outside", T.MeshStandardMaterial> | undefined;
 /** The two materials of all leaves: one in the light of the rooms, one in that of the sky. */
 export function leafPaints() {

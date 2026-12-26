@@ -55,6 +55,12 @@ export function createStage(host: HTMLElement) {
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = T.CustomToneMapping;
   drawTogether(renderer);
+  /** What is the same all over a triangle (`flat`, in person.ts) comes from its first corner. From the last one, as is usual, Windows needs an extra step for each triangle: people took three times as long. */
+  const firstCorner = () => {
+    const corner = renderer.getContext().getExtension("WEBGL_provoking_vertex");
+    corner?.provokingVertexWEBGL(corner.FIRST_VERTEX_CONVENTION_WEBGL);
+  };
+  firstCorner();
 
   const room = new T.Scene();
   const pmrem = new T.PMREMGenerator(renderer);
@@ -197,6 +203,7 @@ export function createStage(host: HTMLElement) {
   const bake = (scene: T.Scene) => pmrem.fromScene(scene, 0.03, 0.1, 100);
   // A phone that shows another app, or a computer with too much to do, starts its graphics anew. three.js sends it everything again, but not what the chip had drawn itself
   canvas.addEventListener("webglcontextrestored", () => {
+    firstCorner();
     for (const [target, scene] of baked) {
       const again = bake(scene);
       // Whoever has the old one keeps it: only what it stands for on the chip is new
