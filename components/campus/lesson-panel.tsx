@@ -2,6 +2,7 @@
 
 import { RiDoorOpenLine } from "@remixicon/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { cx } from "@/utils/cx";
 import { boardLines, type LessonAction, type LessonState } from "./lesson";
 import { FRIENDS } from "./people";
 import { t } from "./say";
@@ -83,7 +84,8 @@ export function LessonPanel({ world, voice, real, state, title, send, onNext, on
       className="hud paper paper-green poster absolute inset-x-0 bottom-0 flex flex-col landscape:inset-y-0 landscape:start-auto landscape:w-[min(28rem,max(42%,21rem))]"
     >
       <section aria-label={t("What Michael says")} className="flex min-h-22 flex-1 flex-col gap-3 px-5 pt-8 pb-3 landscape:ps-12 landscape:pt-4">
-        <div className="flex items-center gap-3">
+        {/* On a phone held sideways the answers need the room */}
+        <div className={cx("flex items-center gap-3", yourTurn && "landscape:max-lg:hidden")}>
           <Face src={michael} className="size-16 lg:size-20" />
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
             <p className="flex items-center gap-2">
@@ -100,7 +102,7 @@ export function LessonPanel({ world, voice, real, state, title, send, onNext, on
         {yourTurn ? (
           <div className="mt-auto grid grid-cols-2">
             {beat.answers?.map(({ label, hint }) => (
-              <AnswerButton key={state.beat + label} label={label} correct={!hint} onPick={() => send({ answer: label })} />
+              <AnswerButton key={state.beat + label} label={label} correct={!hint} onPick={() => send({ answer: label })} className="landscape:max-lg:min-h-12 landscape:max-lg:px-3 landscape:max-lg:py-1 landscape:max-lg:text-title-3-bold" />
             ))}
           </div>
         ) : null}

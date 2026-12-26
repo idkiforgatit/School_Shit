@@ -22,6 +22,8 @@ type Props = { world: WorldRef; together: Together; me: Me };
 
 /** With fewer than three of you, the computer's friends hold the other clues. They read them out after this many seconds, one after the other. */
 const READ_OUT = 4;
+/** What was just read out comes into view: on a low screen not all clues fit. */
+const show = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 /** Faces beside an answer: more would hide what it says. */
 const SHOWN = 3;
 
@@ -184,12 +186,12 @@ function Fighting({ world, fight, together, me, onEnd }: Props & { fight: Fight;
                   const own = clue === mine;
                   const known = own || shouts.includes(clue) || gone >= after;
                   return (
-                    <li key={clue} className={cx(!own && "me-5")}>
+                    <li key={`${clue}${known}`} ref={known && !own ? show : undefined} className={cx(!own && "me-5")}>
                       <div className={cx(note, own ? "paper-marigold" : "paper-white")}>
                         <span className="text-body-medium">
                           {own ? (!several || shouts.includes(clue) ? t("Your clue") : players.some((p) => p !== you && clueOf(fight, p) === mine) ? t("Not everybody can see this") : t("Only you can see this")) : list(of.map(name))}
                         </span>
-                        <span className={cx("whitespace-pre-line", known ? "text-title-3-bold" : "text-title-3-regular")}>
+                        <span className={cx("whitespace-pre-line", "landscape:max-lg:text-headline-semibold", known ? "text-title-3-bold" : "text-title-3-regular")}>
                           {known ? riddle.clues[clue] : after < Infinity ? t("Reading it…") : t("Ask what it says")}
                         </span>
                       </div>
@@ -263,7 +265,7 @@ function Result({ world, fight, other, onAgain }: { world: WorldRef; fight: Figh
       note={over === "won" ? (hearts === HEARTS ? t("Without a scratch!") : "") : toGo(points)}
       none={t("It was over before the first answer.")}
       tried={log.map(({ riddle, right }) => ({ question: { id: String(riddle), ...riddles[riddle] }, right }))}
-      cards={false}
+      later=""
       again={other ? t`Help ${other}` : t("Again")}
       onDone={() => world.current?.stop()}
       onAgain={onAgain}

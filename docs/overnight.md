@@ -132,3 +132,61 @@ No single part stands out, and each of them is something you see. Software is al
 From round 2 on, small changes are measured within one page: the change is switched on and off about 30 times in turn, because one start of a browser can be up to 20% faster than the next one of the same version.
 
 What is left of a frame in the lounge without slowdown, 1.6 ms: drawing calls 0.7, three.js looking through the world and the shadow 0.25, the game's own code 0.65. Before round 1 it was 2.7 to 3.3.
+
+## What makes learning work, games fun, and a page feel fake
+
+Every finding is tied to something in the game: **had it** means it was already so, **new** was built this night.
+Most of these pages could not be opened from the machine this was written on (its network lets only a few sites through), so the numbers come from their summaries in search results. Look one up before you rely on it.
+
+| What was found | In Recess |
+|---|---|
+| **Having to remember** beats reading again, and **spreading it over days** beats one long evening. Of ten ways to study, these two got the best marks ([Dunlosky, for teachers](https://www.aft.org/ae/fall2013/dunlosky), [the review](https://www.pubmed.gov/26173288/)). | Had it on the study page: parts and mistakes come back after 1, 3, 7 and 14 days. **New:** the games take part. What you get wrong in any game about your class waits for you, and comes up in the next games, on the plane as well as on the rails, until you knew it on two days. Before, a game forgot it when the page closed. "The idea again" is also only there after your first try: before, you could read it, answer, and count as knowing it. |
+| **Mixing topics** instead of finishing one after the other: 61% against 38% right in a surprise test a month later, in 54 maths classes ([the trial](https://ies.ed.gov/use-work/awards/efficacy-study-interleaved-mathematics-practice), [an earlier one by the same people](https://link.springer.com/article/10.3758/s13423-014-0588-3)). You also have to see *which* idea it takes. | The games mix already. **New:** repeating a class asks three questions about each part that is back, all mixed, and not one part after the other. |
+| **Saying why** teaches more than saying what: feedback with a reason has about 10 times the effect of "right" or "wrong" (0.49, 0.32 for giving the answer, 0.05; [Van der Kleij](https://scholarlypublications.universiteitleiden.nl/access/item%3A2983255/view), [in plain words](https://hechingerreport.org/three-lessons-from-data-on-the-best-ways-to-give-feedback-to-students/)). | Had it: every wrong answer has a hint of its own, and the way to the right one is shown. |
+| **Being sure and wrong** is remembered best once it is put right, but it can come back after a week ([hypercorrection](https://pmc.ncbi.nlm.nih.gov/articles/PMC3079415), [a week later](https://pubmed.ncbi.nlm.nih.gov/21989771/)). | Had it: "Full speed" in the rail chase is a bet on being sure. **New:** the mistake comes back on another day, which is just what the second study asks for. |
+| **Multiple choice can teach the wrong answers**, unless you hear what was right ([Butler and Roediger](https://pubmed.ncbi.nlm.nih.gov/18491500/), [more](https://pmc.ncbi.nlm.nih.gov/articles/PMC4094137)). Questions written by AI can have wrong answers that are shorter and vaguer than the right one ([a letter from medical teachers](https://medicine.nus.edu.sg/taps/wp-content/uploads/sites/10/2026/03/LE3898_Hidden-pitfalls-in-AI-generated-MCQs_A-call-for-caution.pdf), an opinion with examples, no measurement). | Had it: what was right is always shown. **New:** a question whose right answer sticks out by its length is thrown away, or picking the longest one would be a way to win. |
+| **Knowing has to be the move itself.** Children learned more from a game with the maths inside the fighting than from the same game with a quiz between levels, and when they were free to choose they played it seven times as long ([Habgood and Ainsworth](https://nottingham-repository.worktribe.com/output/23577510)). Others doubt how general that is ([Cutting and Iacovides](https://eprints.whiterose.ac.uk/189921/1/LearningByDoingCuttingAndIacovides090822.pdf)). | Had it: the right balloon is your ammunition, the right arch your boost, the right word burns Blot. **New:** something you once got wrong and know now is worth more: a heart back in the hunt, a bigger boost on the rails. Fixing your gaps is the best way to win. |
+| **Rewards you expect kill the fun** of something you liked anyway (128 studies, [Deci, Koestner and Ryan](https://pubmed.ncbi.nlm.nih.gov/10589297/); [others disagree](https://pmc.ncbi.nlm.nih.gov/articles/PMC2731358) on how much). A course with badges and a ranking had less motivated students after 16 weeks than the same course without them (71 students, [Hanus and Fox](https://www.smhp.psych.ucla.edu/pdfdocs/gamil.pdf)). The British children's code tells games not to push children to keep going ([summary](https://techcrunch.com/2020/01/22/uk-watchdog-sets-out-age-appropriate-design-code-for-online-services-to-keep-kids-privacy-safe)). | Had it: no points, badges, streaks or reminders. Stays so. What comes back tomorrow is said once, as a fact, and nothing is lost when you don't come. |
+| **Choosing, getting better and belonging** predict how much people like a game, each by itself, and belonging above all when they play with others ([Ryan, Rigby and Przybylski](https://www.doi.org/10.1007/S11031-006-9051-8)). | Had it: you choose what a game asks about, and it gets harder and easier with you. |
+| **Laughing is for others**: about 30 times more often in company than alone, and mostly not about jokes ([Provine](https://www.apa.org/monitor/jun06/laughing)). | So a reason to talk is worth more than a funny text. **New:** after a game with friends, each question you missed says once who of you knew something you missed: "Dana got this one. Ask how." |
+| **Explaining to a friend** helps the one who explains too (medium effect, mostly when they knew they would have to; [study](https://dspace.library.uu.nl/bitstream/handle/1874/413782/1_s2.0_S0959475220307337_main.pdf?sequence=1)), and children learn more together than alone ([71 studies](https://kclpure.kcl.ac.uk/ws/files/118571156/How_Effective_is_Peer_TENENBAUM_Publishedonline19October2019_GREEN_AAM.pdf)). Everybody holding one piece is not magic by itself: five experiments found nothing ([Stanczak](https://hal.archives-ouvertes.fr/hal-03441734)), others did ([overview](https://www.frontiersin.org/articles/10.3389/fpsyg.2023.1216437/full)). | Had it: the Boss exam gives everybody another clue, and you have to agree. The line above does the same for the other games. |
+| **Interesting extras that don't belong** make people learn less (58 studies, [Washington State University](https://news.wsu.edu/press-release/2020/03/19/seductive-details-inhibit-learning)). | Had it: the study page is one sheet with one question. No fun facts were added. |
+
+**What people call AI slop.** In design: the same purple gradients, rounded cards, pills, emoji as icons, and texts that say nothing ([a list](https://supercharge.design/blog/60-signs-of-ai-slop-in-ui-design), [another](https://builtin.com/articles/ai-design-slop-era); both are opinions). In writing: "it's not just X, it's Y", three things in a row, "plays a key role", praise and summing up ([Wikipedia's guide](https://techcrunch.com/2025/11/20/the-best-guide-to-spotting-ai-writing-comes-from-wikipedia/), [its list](https://flowingdata.com/2025/10/20/signs-of-ai-writing-on-wikipedia/)).
+The texts of the screens, the games and the study page were read with that in mind: they are short and plain, so hardly any were rewritten. Where such sentences can come in is the course itself, which Claude writes. **New:** its instructions now name them and forbid them, in English and in Hebrew.
+
+## What was wrong with the learning, and what changed
+
+Every game, a lesson, practising, a test and the Boss exam were read in the code and most of them played by a script in a real browser, with made-up classes in English and Hebrew.
+
+**Was fine and stayed.** Guessing doesn't pay in any game: a wrong balloon gives the other one a paper ball, a wrong word in the hunt costs a heart, a wrong arch makes you crash, and only a first try counts. Every wrong answer has its own explanation.
+
+| What was wrong | Now |
+|---|---|
+| What you got wrong in a game was forgotten when the page closed, and never got into "My mistakes". What waited there never came up in a game. | One list for games, practising and tests about your class, and every second question of the next game is one of them. (Not the Boss exam: there you answer together. And not the quick topics, which have no class.) |
+| Knowing something you once missed was worth no more than anything else. | A heart back in the hunt, a bigger boost on the rails. |
+| Repeating went through one part at a time, up to ten questions each. | Three about each part, all mixed, at most five parts. |
+| You could read the idea and then answer the question about it, and that counted as knowing. | Only after your first try. |
+| A question could be guessed because its right answer was much longer than the others. | Such questions are thrown away when a course is read. |
+| Nothing told you that a friend knew what you didn't. | After a race, a duel or hockey: "Dana got this one. Ask how.", once. |
+| Phone held sideways, practising: after an answer the question was scrolled away. | Question and explanation on one side, answers on the other, nothing scrolls. |
+| Phone held sideways, lesson: the third answer was hidden behind "Hand up". | All answers fit. |
+| Phone held sideways, Boss exam: a friend's clue could stand below the edge of the screen while you waited for it. | Smaller letters there, and what is being read out scrolls into view by itself. |
+| Railway: "Escape Blot" was cut off on both sides. | Two lines. |
+
+Tried in a real browser: a question missed in one ride was the second question of the next visit; in a race of two the loser saw who knew the answer; nothing was written to the browser's console.
+
+### Ideas, not built
+
+- **Stuck together.** In the hunt, only a friend can see the answers to *your* question, on their phone, and has to describe them without reading them out. Laughing and explaining in one.
+- **Bluff.** Everybody writes a wrong answer that sounds right; you win by fooling the others and by finding the real one. Thinking up a good wrong answer takes knowing the right one. Needs a way to keep out bad words.
+- **Michael gets it wrong.** Now and then Michael says something false in a lesson, and the class has to catch him. A hamster who blushes is better than a red cross.
+- **What nobody knew.** Before a test: the three questions most of you missed this week, without names. For that, mistakes would have to leave everybody's own device, which they don't now, so only if you want that.
+
+### Five things to try with friends
+
+1. A race with at least two people, about real homework. *Watch:* does anybody say out loud how they knew it, after "Ask how"?
+2. The hunt, two evenings in a row. *Watch:* does somebody notice that yesterday's mistakes come back, and is it "ha, I know this one" or a groan?
+3. The Boss exam with three people in voice. *Watch:* do you argue about the answer, or does one person decide?
+4. A lesson with four people. *Watch:* when does the first one look at another screen?
+5. Let somebody play who is bad at the topic. *Watch:* do they still have a chance, and do they want another go?

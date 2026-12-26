@@ -9,10 +9,12 @@ import type { Sight } from "./flight";
 import { practised, useDecks } from "./laptop/decks";
 import { dayOf } from "./laptop/leitner";
 import { isRecord, useSaved } from "./laptop/saved";
+import { dueMistakes, today, tried as noted } from "./learn";
 import { cardTopic, createQuiz, type Question, TOPICS } from "./questions";
-import { t } from "./say";
+import { list, t } from "./say";
 import { Slab, type Tone, useKey } from "./ui";
 import { useClasses } from "./use-classes";
+import { useLearned } from "./use-learned";
 
 export type Tried = { question: Question; right: boolean };
 export type Quiz = ReturnType<typeof useQuiz>;
@@ -25,6 +27,7 @@ const check = (v: unknown) =>
 export function useQuiz(name: string, skill: number) {
   const { study, classes, place, made, subject, choose } = useClasses();
   const [decks, changeDecks] = useDecks();
+  const [learned, learn] = useLearned();
   const [saved, save] = useSaved(name, { topic: "", level: 2, skill }, check);
   const cards = useMemo(() => decks.flatMap((d) => cardTopic(d.id, d.name || t("New deck"), d.cards) ?? []), [decks]);
   const ready = classes.filter((c) => c.materials.some((m) => m.state === "ready"));
@@ -44,8 +47,8 @@ export function useQuiz(name: string, skill: number) {
     /** Questions in parts that Claude made for this class. */
     riddles: study?.riddles ?? [],
     skill: saved.skill,
-    /** Whether it asks cards made on the laptop. */
-    onCards: decks.some((d) => d.id === topic.id),
+    /** What happens to the ones you still miss. */
+    later: study ? t("What you still missed comes back in the next games.") : decks.some((d) => d.id === topic.id) ? t("What you still missed is back in your cards for today.") : "",
     choose(id: string) {
       choose({ id: "" });
       save((was) => ({ ...was, topic: id }));
@@ -54,6 +57,7 @@ export function useQuiz(name: string, skill: number) {
     round(hear: (tried: Tried) => void) {
       if (kept.current?.id !== topic.id) kept.current = { id: topic.id, quiz: createQuiz(topic, saved.level) };
       const { quiz } = kept.current;
+      quiz.missed(study ? dueMistakes(learned, today()).flatMap(({ probe }) => study.asked.get(probe.ask) ?? []) : []);
       let first = true;
       return {
         next: quiz.next,
@@ -66,6 +70,8 @@ export function useQuiz(name: string, skill: number) {
           quiz.answered(question, right);
           if (right === undefined) return;
           hear({ question, right });
+          const probe = study?.asked.get(question.ask);
+          if (probe) learn((now) => noted(now, probe, right, today()));
           changeDecks((all) => all.map((d) => (d.id === topic.id ? practised(d, question.id, right, dayOf(new Date())) : d)));
         },
         /** Next time the other side is about as good as you. */
@@ -134,7 +140,7 @@ export function Sheet({ ref, label, title, tone = "white", shape, small, quiz, a
 
 /** What a game can ask about: first the classes of this room, then a few quick ones, then your own cards from the laptop. */
 function Topics({ quiz, onDone }: { quiz: Quiz; onDone: () => void }) {
-  const list = (label: string, topics: { id: string; name: string }[], picked = quiz.topic, pick = quiz.choose) =>
+  const some = (label: string, topics: { id: string; name: string }[], picked = quiz.topic, pick = quiz.choose) =>
     topics.length ? (
       <div role="group" aria-label={label} className="flex flex-col gap-1.5">
         <p aria-hidden className="text-headline-medium">{label}</p>
@@ -159,9 +165,9 @@ function Topics({ quiz, onDone }: { quiz: Quiz; onDone: () => void }) {
   return (
     <>
       <h2 className="shout shout-md">{t("Ask me about")}</h2>
-      {list(t("Your classes"), quiz.classes, quiz.inClass ?? "", quiz.pickClass)}
-      {list(t("Or something quick"), quiz.quick)}
-      {list(t("Your cards"), quiz.cards)}
+      {some(t("Your classes"), quiz.classes, quiz.inClass ?? "", quiz.pickClass)}
+      {some(t("Or something quick"), quiz.quick)}
+      {some(t("Your cards"), quiz.cards)}
     </>
   );
 }
@@ -181,9 +187,10 @@ export function Explained({ question, words, onGo }: { question: Question; words
 }
 
 /** After a game: how it ended, what you got wrong and why, and another go. */
-export function Ended({ ref, title, note, none, tried, cards, again = t("Again"), onDone, onAgain, children, ...poster }: Poster & { ref: RefObject<HTMLDivElement | null>; title: string; /** The score, in words. */ note?: string; none: string; tried: Tried[]; cards: boolean; again?: string; onDone: () => void; onAgain: () => void; children?: ReactNode }) {
+export function Ended({ ref, title, note, none, tried, later, knew, again = t("Again"), onDone, onAgain, children, ...poster }: Poster & { ref: RefObject<HTMLDivElement | null>; title: string; /** The score, in words. */ note?: string; none: string; tried: Tried[]; later: string; /** Which friends got it right. */ knew?: (question: Question) => string[]; again?: string; onDone: () => void; onAgain: () => void; children?: ReactNode }) {
   const missed = tried.filter((one, i) => !one.right && tried.findIndex((o) => !o.right && o.question.id === one.question.id) === i);
   const first = tried.filter((one, i) => tried.findIndex((o) => o.question.id === one.question.id) === i);
+  const ask = missed.find(({ question }) => knew?.(question).length)?.question; // one thing to ask a friend about is a talk, eight are a list
   const still = missed.some(({ question }) => !tried.findLast((o) => o.question.id === question.id)?.right);
   const ready = useRef(false); // a tap that was meant for the game doesn't count here
   useEffect(() => {
@@ -208,7 +215,7 @@ export function Ended({ ref, title, note, none, tried, cards, again = t("Again")
       <p className="text-title-3-medium">
         {note ? `${note} ` : ""}
         {tried.length ? t`You got ${first.filter((one) => one.right).length} of ${first.length} right the first time.` : none}
-        {still && cards ? ` ${t("What you still missed is back in your cards for today.")}` : ""}
+        {still && later ? ` ${later}` : ""}
       </p>
       {children}
       {missed.length ? (
@@ -217,6 +224,7 @@ export function Ended({ ref, title, note, none, tried, cards, again = t("Again")
             <li key={question.id} className="flex flex-col border-t-2 border-current pt-2">
               <span className="text-title-2-bold">{question.ask}</span>
               <span className="text-headline-regular whitespace-pre-line">{question.why}</span>
+              {knew && question === ask ? <span className="text-headline-semibold">{t`${list(knew(question))} got this one. Ask how.`}</span> : null}
             </li>
           ))}
         </ul>

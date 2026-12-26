@@ -251,7 +251,7 @@ export function createHunt(o: {
   function right({ question, out, where, left, of }: Asking) {
     const first = !out.length;
     const pays = first && !loose();
-    if (first && missed.delete(question.id)) hearts = Math.min(HEARTS, hearts + 1); // what you got wrong before and know now gives you a heart back
+    if (first && (missed.delete(question.id) || question.before)) hearts = Math.min(HEARTS, hearts + 1); // what you got wrong before and know now gives you a heart back
     if (left > of / 2) patience = Math.max(1, patience * 0.8);
     asking = undefined;
     distant = first && !pays;

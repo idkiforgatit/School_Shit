@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { isRecord, useSaved } from "./laptop/saved";
 import type { Beat } from "./lesson";
 import type { Riddle } from "./boss";
-import type { Course } from "./learn";
+import type { Course, Probe } from "./learn";
 import { type Subject, subjectOf, type Topic } from "./questions";
 import { inviteFromHash, rooms } from "./rooms";
 import { later, t } from "./say";
@@ -14,7 +14,7 @@ import { type Class, classCourse, type Classes, type Content, type Material, MOS
 /** A class, or only one material of it. Without `id` it is what the room is about, and an empty one is nothing. */
 export type Chosen = { id?: string; material?: string };
 /** What you learn now, ready to play. */
-export type Study = { topic: Topic; course: Course; riddles: Riddle[]; lessons: { title: string; beats: Beat[] }[] };
+export type Study = { topic: Topic; /** What the games ask, by its words: a friend sends no more than those. */ asked: Map<string, Probe>; course: Course; riddles: Riddle[]; lessons: { title: string; beats: Beat[] }[] };
 type Store = Classes & { /** Whether the server has answered yet. */ known: boolean; contents: Map<string, Content> };
 
 const NONE: Store = { on: false, classes: [], known: false, contents: new Map() };
@@ -55,13 +55,16 @@ function made({ id, name }: Class, wanted: Material[]): Study | undefined {
   if (!there.length || there.length < wanted.length) return;
   const key = `${name} ${wanted.map((m) => m.id).join()}`;
   let study = studies.get(key);
-  if (!study)
+  if (!study) {
+    const all = there.flatMap((c, i) => c.questions.map((q) => ({ unit: 0, ...q, id: `${wanted[i].id} ${q.id}` })));
     studies.set(key, (study = {
       course: classCourse(id, name, wanted, there),
-      topic: studyTopic(`class:${key}`, name, there.flatMap((c, i) => c.questions.map((q) => ({ ...q, id: `${wanted[i].id} ${q.id}` })))),
+      topic: studyTopic(`class:${key}`, name, all),
+      asked: new Map(all.map((q) => [q.ask, q])),
       riddles: there.flatMap((c) => c.riddles),
       lessons: there.flatMap((c, i) => (c.lesson.length ? { title: wanted[i].title, beats: c.lesson } : [])),
     }));
+  }
   return study;
 }
 export const isReady = (m: Material) => m.state === "ready";

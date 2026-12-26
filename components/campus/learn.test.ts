@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // The app leaves out the ".ts" that Node needs
 registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\.?\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
-const { drawTest, dueMistakes, gradeOf, handIn, isRight, NOTHING, partsOf, pointsOf, practised, readLearned, readTest, standing, tried } = await import("./learn");
+const { drawRepeat, drawTest, dueMistakes, gradeOf, handIn, isRight, NOTHING, partsOf, pointsOf, practised, readLearned, readTest, standing, tried } = await import("./learn");
 const { dayOf } = await import("./laptop/leitner");
 type Course = import("./learn").Course;
 type Test = ReturnType<typeof drawTest>;
@@ -49,6 +49,12 @@ test("a mistake stays until it was right on two days", () => {
   assert.deepEqual([dueMistakes(now, 100).length, dueMistakes(now, 101).length], [0, 1]);
   assert.equal(tried(now, probe, true, 100), now); // the same day doesn't count twice
   assert.equal(tried(now, probe, true, 101).missed.length, 0);
+});
+
+test("what is back is asked mixed, three about each", () => {
+  const line = drawRepeat(course("a"), ["a/1", "a/0", "gone/3"]);
+  assert.deepEqual([line.length, line.filter((p) => p.unit === 0).length, new Set(line.map((p) => p.id)).size], [6, 3, 6]);
+  assert.ok(line.every((p, i) => !i || p.unit !== line[i - 1].unit));
 });
 
 test("a test asks evenly and never twice, with four answers", () => {

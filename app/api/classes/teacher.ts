@@ -20,6 +20,8 @@ Language: write in the language most of the material is in. Material in Hebrew g
 
 How it is shown: small, on a phone. Plain text only, no Markdown and no LaTeX: write H₂O, x², √9, 2 · 3, →. Decimals have a point in Hebrew and in English: 1.5. Keep to the lengths below, longer ones are thrown away.
 
+Write the way a good teacher talks to one student: short sentences, everyday words, one thing at a time, and something you can picture instead of a big word. Leave out what only sounds clever: "it's not just X, it's Y", "plays a key role", "it is important to note", three things in a row for the sound of it, and in Hebrew "חשוב לציין", "ממלא תפקיד מרכזי", "לא רק אלא גם".
+
 Read every sentence once more before you write it down: no word is missing, it can only mean one thing, and a student who hasn't seen the material understands it.
 
 WHAT IS WORTH LEARNING. Before you write anything, ask yourself what a good teacher of this class wants students to be able to explain a month from now. That is what you write about: what something is and what it is for, how it works and in which order, why it is done this way and not another, what causes what, how two things differ, what would happen if a part were missing, what is known and what still has to be found out.

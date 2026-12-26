@@ -8,7 +8,7 @@ import { cx } from "@/utils/cx";
 import { AddPage } from "./add-page";
 import { QuietButton } from "./laptop/parts";
 import {
-  type Course, drawTest, dueMistakes, ENOUGH, gradeOf, handIn, isRight, type Mark, MINUTES, partsOf, pointsOf, practised, type Probe, standing, type Test, today, tried, type Unit,
+  type Course, drawRepeat, drawTest, dueMistakes, EACH, ENOUGH, gradeOf, handIn, isRight, type Mark, MINUTES, partsOf, pointsOf, practised, type Probe, standing, type Test, today, tried, type Unit,
 } from "./learn";
 import type { Word } from "./meet";
 import { few, shuffled } from "./questions";
@@ -23,7 +23,7 @@ import type { Voice } from "./use-voice";
 import type { World } from "./world";
 
 /** The class is the one you picked: see useClasses. */
-type View = { at: "home" } | { at: "add"; name: string } | { at: "course" } | { at: "unit"; /** Of the unit. */ key: string; practise?: boolean } | { at: "setup" } | { at: "test" } | { at: "mistakes" };
+type View = { at: "home" } | { at: "add"; name: string } | { at: "course" } | { at: "unit"; /** Of the unit. */ key: string; practise?: boolean } | { at: "repeat" } | { at: "setup" } | { at: "test" } | { at: "mistakes" };
 type Go = (view: View) => void;
 
 export function LearnPanel({ world, voice, unit, say, onDone }: {
@@ -37,7 +37,7 @@ export function LearnPanel({ world, voice, unit, say, onDone }: {
   const { place, study, made } = useClasses();
   const [wanted, go] = useState<View>(unit ? { at: "unit", key: unit, practise: true } : { at: made ? "course" : "home" });
   const [test, setTest] = useTest();
-  const view: View = !place && ["course", "unit", "setup"].includes(wanted.at) ? { at: "home" } : wanted; // somebody deleted it
+  const view: View = !place && ["course", "unit", "repeat", "setup"].includes(wanted.at) ? { at: "home" } : wanted; // somebody deleted it
   useEffect(() => {
     const here = world.current;
     here?.study(true);
@@ -63,6 +63,8 @@ export function LearnPanel({ world, voice, unit, say, onDone }: {
         test.done ? <Marked frame={frame} test={test} go={go} /> : <Sitting frame={frame} test={test} change={setTest} />
       ) : view.at === "setup" && course ? (
         <Setup frame={frame} course={course} onStart={(made) => { setTest(() => made); go({ at: "test" }); }} />
+      ) : view.at === "repeat" && course ? (
+        <Repeat frame={frame} course={course} go={go} />
       ) : view.at === "unit" && course && at >= 0 ? (
         <UnitPage key={view.key} frame={frame} course={course} unit={at} practise={view.practise} go={go} />
       ) : place && view.at !== "home" ? (
@@ -99,6 +101,7 @@ function Home({ frame, go }: { frame: Frame; go: Go }) {
     return materials.some((m) => m.state === "making") ? t("Being written") : done ? t`${done} done` : materials.some(isReady) ? t("New") : t("Didn't work");
   };
   const running = test && !test.done;
+  const back = due.units.filter(({ place }) => place === due.units[0].place);
   const add = <Slab tone={classes.length || running ? "white" : "tomato"} disabled={!on} onClick={() => go({ at: "add", name: made ?? "" })}><AddWords /></Slab>;
   if (known && !classes.length && !running && !due.mistakes) {
     return (
@@ -122,7 +125,7 @@ function Home({ frame, go }: { frame: Frame; go: Go }) {
       {due.mistakes || due.units.length ? (
         <Part title={t("For today")}>
           {due.mistakes ? <Entry name={t("Your mistakes, once more")} note={due.mistakes} onPick={() => go({ at: "mistakes" })} /> : null}
-          {due.units.length ? <Entry name={t`Repeat ${due.units[0].place.name}`} note={due.units.length} onPick={() => open(due.units[0].place.id, { at: "unit", key: due.units[0].key, practise: true })} /> : null}
+          {back.length ? <Entry name={t`Repeat ${back[0].place.name}`} note={back.length} onPick={() => open(back[0].place.id, back.length > 1 ? { at: "repeat" } : { at: "unit", key: back[0].key, practise: true })} /> : null}
         </Part>
       ) : null}
       <Part title={t("Your classes")}>
@@ -168,7 +171,9 @@ function CoursePage({ frame, place, course, say, go }: { frame: Frame; place: Cl
   const units = course?.units ?? [];
   const ready = place.materials.filter(isReady);
   const open = (unit: Unit) => go({ at: "unit", key: unit.key, practise: learned.units[unit.key]?.box > 1 });
-  const next = units.find((u) => !(learned.units[u.key]?.box > 1)) ?? units.find((u) => learned.units[u.key].due <= today());
+  const fresh = units.find((u) => !(learned.units[u.key]?.box > 1));
+  const back = fresh ? [] : units.filter((u) => learned.units[u.key].due <= today());
+  const next = fresh ?? back[0];
   const chapter = (id: string | undefined, name: string) => <Slab key={id ?? ""} size="s" aria-pressed={only?.id === id} tone={only?.id === id ? "marigold" : "white"} onClick={() => choose({ id: place.id, material: id })} className="max-w-full">{name}</Slab>;
   return (
     <Page
@@ -178,7 +183,7 @@ function CoursePage({ frame, place, course, say, go }: { frame: Frame; place: Cl
         course ? (
           <>
             <Slab tone={next ? "white" : "tomato"} onClick={() => go({ at: "setup" })}>{t("Test")}</Slab>
-            {next ? <Slab tone="tomato" onClick={() => open(next)}>{units.some((u) => learned.units[u.key]) ? t("Go on") : t("Start")}</Slab> : null}
+            {next ? <Slab tone="tomato" onClick={() => (back.length > 1 ? go({ at: "repeat" }) : open(next))}>{units.some((u) => learned.units[u.key]) ? t("Go on") : t("Start")}</Slab> : null}
           </>
         ) : null
       }
@@ -282,7 +287,7 @@ function UnitPage({ frame, course, unit, practise, go }: { frame: Frame; course:
 
 const letters = () => (spoken() === "he" ? "אבגד" : "ABCD");
 /** What is asked, and the answers with their letters. The keys 1 to 4 pick one too. */
-function Choices({ probe, n, stateOf, disabled, onPick }: { probe: Probe; /** Its number in a test. */ n?: number; stateOf: (i: number) => "mine" | "right" | "out" | undefined; disabled?: (i: number) => boolean; onPick: (i: number) => void }) {
+function Choices({ probe, n, beside, stateOf, disabled, onPick }: { probe: Probe; /** Its number in a test. */ n?: number; /** The answers next to the question on a phone held sideways, so what is said about them fits under it. */ beside?: boolean; stateOf: (i: number) => "mine" | "right" | "out" | undefined; disabled?: (i: number) => boolean; onPick: (i: number) => void }) {
   const pick = useEffectEvent((i: number) => void (i in probe.options && !disabled?.(i) && onPick(i)));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => void (/^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && pick(Number(e.key) - 1));
@@ -293,9 +298,9 @@ function Choices({ probe, n, stateOf, disabled, onPick }: { probe: Probe; /** It
   return (
     <>
       <p className="max-w-prose text-title-2-semibold whitespace-pre-line lg:text-title-1-semibold">{n ? `${n}. ` : ""}{probe.ask}</p>
-      <div role="group" aria-label={t("Answers")} className={cx("grid gap-1", !long && "sm:grid-cols-2")}>
+      <div role="group" aria-label={t("Answers")} className={cx("grid content-start gap-1", beside && "landscape:max-lg:col-start-2 landscape:max-lg:row-span-2 landscape:max-lg:row-start-1", !long && (beside ? "sm:portrait:grid-cols-2 lg:grid-cols-2" : "sm:grid-cols-2"))}>
         {probe.options.map(({ text }, i) => (
-          <Answer key={i} aria-keyshortcuts={`${i + 1}`} aria-pressed={stateOf(i) === "mine"} state={stateOf(i)} disabled={disabled?.(i)} onClick={() => onPick(i)} className="justify-start gap-3 text-start text-title-3-medium max-sm:text-title-3-medium">
+          <Answer key={i} aria-keyshortcuts={`${i + 1}`} aria-pressed={stateOf(i) === "mine"} state={stateOf(i)} disabled={disabled?.(i)} onClick={() => onPick(i)} className={cx("justify-start gap-3 text-start text-title-3-medium max-sm:text-title-3-medium", beside && "landscape:max-lg:min-h-12 landscape:max-lg:py-1")}>
             <span className="flex items-center gap-3">
               <span aria-hidden className={cx("shout grid size-8 shrink-0 place-items-center rounded-full border-2 border-current text-2xl", stateOf(i) === "mine" && "border-(--ink) bg-(--ink) text-(--white)")}>{letters()[i]}</span>
               <span>{text}</span>
@@ -308,7 +313,7 @@ function Choices({ probe, n, stateOf, disabled, onPick }: { probe: Probe; /** It
 }
 
 /** One question to learn from: a wrong answer says what went wrong and you get a second try. Only the first counts. */
-function Drill({ frame, title, probe, top, unit, onTried, onGo }: { frame: Frame; title: string; probe: Probe; top: ReactNode; /** To read the idea again. */ unit?: Unit; onTried: (right: boolean) => void; onGo: () => void }) {
+function Drill({ frame, title, probe, top, unit, onTried, onGo }: { frame: Frame; title: string; probe: Probe; top: ReactNode; /** To read the idea again, but only once you tried: looking it up first teaches less. */ unit?: Unit; onTried: (right: boolean) => void; onGo: () => void }) {
   const [state, setState] = useState<{ probe: Probe; picked: number[] }>({ probe, picked: [] });
   const [peek, setPeek] = useState(false);
   const picked = state.probe === probe ? state.picked : [];
@@ -330,15 +335,16 @@ function Drill({ frame, title, probe, top, unit, onTried, onGo }: { frame: Frame
       actions={
         peek ? <Slab tone="tomato" onClick={() => setPeek(false)}>{t("Back to the question")}</Slab> : (
           <>
-            {hasIdea ? <Slab onClick={() => setPeek(true)}>{t("The idea again")}</Slab> : null}
+            {hasIdea && picked.length ? <Slab onClick={() => setPeek(true)}>{t("The idea again")}</Slab> : null}
             <Slab tone="tomato" letter="E" disabled={!over} onClick={onGo}>{t("Go on")}</Slab>
           </>
         )
       }
     >
       {peek ? <Idea unit={unit!} shown={99} /> : (
-        <>
+        <div className="flex flex-col gap-5 landscape:max-lg:grid landscape:max-lg:grid-cols-2 landscape:max-lg:grid-rows-[auto_1fr]">
           <Choices
+            beside
             probe={probe}
             stateOf={(i) => (over && i === right ? "right" : picked.includes(i) ? "out" : undefined)}
             disabled={(i) => over || picked.includes(i)}
@@ -347,7 +353,7 @@ function Drill({ frame, title, probe, top, unit, onTried, onGo }: { frame: Frame
               setState({ probe, picked: [...picked, i] });
             }}
           />
-          <div ref={said} aria-live="assertive" className="flex max-w-prose scroll-my-4 flex-col gap-2">
+          <div ref={said} aria-live="assertive" className="flex max-w-prose scroll-my-4 flex-col gap-2 self-start">
             {hint && !(solved && picked.length === 1) ? <p className="text-headline-medium">{hint}</p> : null}
             {over ? (
               <>
@@ -356,7 +362,7 @@ function Drill({ frame, title, probe, top, unit, onTried, onGo }: { frame: Frame
               </>
             ) : picked.length ? <p className="text-headline-semibold">{t("Try once more.")}</p> : null}
           </div>
-        </>
+        </div>
       )}
     </Page>
   );
@@ -436,6 +442,45 @@ function Practise({ frame, course, unit, go }: { frame: Frame; course: Course; u
   );
 }
 
+/** What is back in this class, all parts mixed. */
+function Repeat({ frame, course, go }: { frame: Frame; course: Course; go: Go }) {
+  const [learned, save] = useLearned();
+  const { units } = useDue();
+  const [line] = useState(() => drawRepeat(course, units.map((u) => u.key)));
+  const [tries, setTries] = useState<boolean[]>([]);
+  const [at, setAt] = useState(0);
+  const now = line[at];
+  const goodIn = (unit: number, all: boolean[]) => all.filter((right, i) => right && line[i].unit === unit).length;
+  if (now) {
+    return (
+      <Drill
+        frame={frame} title={t`Repeat ${course.name}`} probe={now} unit={course.units[now.unit]} onGo={() => setAt(at + 1)}
+        top={<p className="text-headline-semibold">{t`Question ${at + 1} of ${line.length}`}</p>}
+        onTried={(right) => {
+          const all = [...tries, right];
+          setTries(all);
+          const last = !line.slice(at + 1).some((p) => p.unit === now.unit);
+          save((was) => {
+            const after = tried(was, now, right, today());
+            return last ? practised(after, course.units[now.unit].key, goodIn(now.unit, all) >= EACH.right, today()) : after;
+          });
+        }}
+      />
+    );
+  }
+  return (
+    <Page frame={frame} title={t`Repeat ${course.name}`} actions={<Slab tone="tomato" onClick={() => go({ at: "course" })}>{t("Done")}</Slab>}>
+      <p className="max-w-prose text-title-3-medium">{line.length ? t`You got ${tries.filter(Boolean).length} of ${line.length} right the first time.` : t("Nothing here")}</p>
+      <ul className="flex max-w-2xl flex-col">
+        {[...new Set(line.map((p) => p.unit))].map((unit) => {
+          const { key, title } = course.units[unit];
+          return <Entry key={key} name={title} done={goodIn(unit, tries) >= EACH.right} note={noteOf(learned.units[key])} onPick={() => go({ at: "unit", key })} />;
+        })}
+      </ul>
+    </Page>
+  );
+}
+
 function Mistakes({ frame, onDone }: { frame: Frame; onDone: () => void }) {
   const [learned, save] = useLearned();
   const [line] = useState(() => shuffled(dueMistakes(learned, today())).slice(0, 20).map((m) => ({ ...m, probe: { ...m.probe, options: shuffled(m.probe.options) } })));
@@ -457,7 +502,7 @@ function Mistakes({ frame, onDone }: { frame: Frame; onDone: () => void }) {
   return (
     <Page frame={frame} title={t("My mistakes")} actions={<Slab tone="tomato" onClick={onDone}>{t("Done")}</Slab>}>
       <p className="shout shout-lg text-accent-500">{line.length ? t`${good} of ${line.length} right` : t("Nothing here")}</p>
-      <p className="max-w-prose text-title-3-medium">{line.length ? t("What was right comes back once more tomorrow, and then it's gone. The rest stays.") : t("What you get wrong while practising or in a test waits here for you.")}</p>
+      <p className="max-w-prose text-title-3-medium">{line.length ? t("What was right comes back once more tomorrow, and then it's gone. The rest stays.") : t("What you get wrong while practising, in a test or in a game waits here for you.")}</p>
     </Page>
   );
 }

@@ -207,6 +207,8 @@ const he: Record<string, string> = {
   Again: "עוד פעם",
   "How it ended": "איך זה נגמר",
   "You got {0} of {1} right the first time.": "עניתם נכון בפעם הראשונה על {0} מתוך {1}.",
+  "What you still missed comes back in the next games.": "מה שפספסתם יחזור במשחקים הבאים.",
+  "{0} got this one. Ask how.": "תשובה נכונה של {0}. שאלו איך מגיעים אליה.",
   "What you still missed is back in your cards for today.": "מה שפספסתם חזר לכרטיסיות של היום.",
   "Look at these again": "שווה להציץ שוב",
 

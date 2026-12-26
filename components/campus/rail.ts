@@ -160,7 +160,7 @@ export function createRail({ next, skill, quiet = false, race = false, luck = Ma
       } else if (question && at >= wall(passed)) {
         const { hint } = question.options[lane] ?? { hint: "" };
         if (hint === undefined) {
-          const again = missed.delete(question.id);
+          const again = missed.delete(question.id) || Boolean(question.before);
           news.push({ kind: "right", question, lane, again });
           owed = Math.max(0, owed) + (again ? 18 : 12);
           boost = 2.2;

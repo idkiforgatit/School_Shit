@@ -16,7 +16,7 @@ import type { Me } from "./wardrobe";
 import type { World } from "./world";
 
 type WorldRef = RefObject<World | null>;
-type State = { score: [number, number]; asking?: { question: Question; by: number }; read?: { question: Question; hint: string }; say: string; tried: Tried[]; over: boolean;
+type State = { score: [number, number]; asking?: { question: Question; by: number }; read?: { question: Question; hint: string }; say: string; tried: Tried[]; /** What your friend got right, by id. */ knew: string[]; over: boolean;
   /** Your friend is gone. */
   left?: boolean;
   /** A friend, when it is one you play against. */
@@ -28,7 +28,7 @@ type State = { score: [number, number]; asking?: { question: Question; by: numbe
 
 /** The rival. */
 const nameOf = (rival?: Rival) => rival?.name ?? t(FRIENDS[RIVAL].name);
-const fresh = (): State => ({ score: [0, 0], say: t("First hit is yours"), tried: [], over: false });
+const fresh = (): State => ({ score: [0, 0], say: t("First hit is yours"), tried: [], knew: [], over: false });
 
 /** Air hockey: choosing what it asks, playing, and what to look at again. */
 export function HockeyPanel({ world, faces, together, me }: { world: WorldRef; faces: [you?: string, rival?: string]; together: Together; me: Me }) {
@@ -56,7 +56,8 @@ export function HockeyPanel({ world, faces, together, me }: { world: WorldRef; f
       if (news.kind === "settled") round.tried(news.question, news.who ? undefined : news.who === 0 && !news.hint);
       if (news.kind === "over" && !match) round.over(news.won);
       const score = world.current?.rink?.game.score;
-      setState((s) => s && { ...s, ...told(news, s, name), score: score ? [...score] : s.score, over: s.over || news.kind === "over" || news.kind === "left" });
+      const knew = news.kind === "settled" && news.who && !news.hint ? [news.question.id] : [];
+      setState((s) => s && { ...s, ...told(news, s, name), knew: [...s.knew, ...knew], score: score ? [...score] : s.score, over: s.over || news.kind === "over" || news.kind === "left" });
     }, match);
   }
   const alone = () => {
@@ -72,7 +73,7 @@ export function HockeyPanel({ world, faces, together, me }: { world: WorldRef; f
   if (state && (!state.over || state.read)) return <Playing world={world} state={state} faces={[faces[0], theirs]} now={together.now} onAnswer={answer} onRead={() => setState({ ...state, read: undefined })} />;
   if (duo.waiting) return duo.waiting;
   if (!state) return <Choose world={world} quiz={quiz} duo={duo} onGo={alone} />;
-  return <Result world={world} state={state} cards={quiz.onCards} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />;
+  return <Result world={world} state={state} later={quiz.later} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />;
 }
 
 /** What happened, in a few words. */
@@ -171,8 +172,8 @@ function Playing({ world, state, faces, now, onAnswer: answer, onRead }: { world
   );
 }
 
-function Result({ world, state, cards, other, note, onAgain }: { world: WorldRef; state: State; cards: boolean; other?: string; note: string; onAgain: () => void }) {
-  const { score: [you, rival], tried, left } = state;
+function Result({ world, state, later, other, note, onAgain }: { world: WorldRef; state: State; later: string; other?: string; note: string; onAgain: () => void }) {
+  const { score: [you, rival], tried, knew, left } = state;
   const name = nameOf(state.rival);
   const panel = useRef<HTMLDivElement>(null);
   useCover(world, panel);
@@ -185,7 +186,8 @@ function Result({ world, state, cards, other, note, onAgain }: { world: WorldRef
       again={other ? t`Join ${other}` : left ? t`Play ${nameOf()}` : undefined}
       none={t("Nobody asked you anything.")}
       tried={tried}
-      cards={cards}
+      later={later}
+      knew={({ id }) => (knew.includes(id) ? [name] : [])}
       onDone={() => world.current?.stop()}
       onAgain={onAgain}
     />

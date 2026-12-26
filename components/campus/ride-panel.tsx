@@ -45,16 +45,18 @@ export function RidePanel({ world, together, me }: { world: WorldRef; together: 
     const questions = call && (readQuestions(call.text) ?? Array.from({ length: GATES }, round.next));
     const begins = call?.begun ? call.begun.at + COUNT : 0;
     let i = 0;
+    let knew = 0; // a bit for each
     const next = questions ? () => questions[i++ % questions.length] : round.next;
     const on = await world.current
       ?.ride(quiet, next, quiz.skill, (news: News) => {
         if (news.kind === "home") return setState((s) => s?.race && { ...s, race: { ...s.race, ms: { ...s.race.ms, [news.id]: news.ms } } });
         if (news.kind === "ask") round.asked();
         if (news.kind === "right" || news.kind === "wrong") round.tried(news.question, news.kind === "right");
+        if (news.kind === "right" && questions) knew |= 1 << questions.indexOf(news.question);
         if (news.kind === "over") {
           if (quiet) return world.current?.stop();
           round.over(call ? world.current?.train?.place === 1 : news.won);
-          if (call) say({ kind: "done", of: call.id, n: [Math.round((now() - begins) / 10)] });
+          if (call) say({ kind: "done", of: call.id, n: [Math.round((now() - begins) / 10), knew] });
           setTimeout(() => setState((s) => s && { ...s, over: news.won ? "won" : "lost" }), news.won ? 900 : 2600); // first you see how it ended
         }
         setState((s) => s && { ...s, ...told(news, s) });
@@ -89,8 +91,8 @@ export function RidePanel({ world, together, me }: { world: WorldRef; together: 
 
   if (state && !state.over) return <Riding world={world} state={state} together={together} me={me} />;
   if (race && (lobby || (mine && busy))) return <Lobby world={world} call={race} who={race.begun ? ridersOf(race, together) : race.joined} together={together} me={me} />;
-  if (state?.race) return <Raced world={world} state={state} race={state.race} together={together} cards={quiz.onCards} other={other} onAgain={other ? join : challenge} />;
-  if (state) return <Result world={world} state={state} cards={quiz.onCards} onAgain={() => start(false)} />;
+  if (state?.race) return <Raced world={world} state={state} race={state.race} together={together} later={quiz.later} other={other} onAgain={other ? join : challenge} />;
+  if (state) return <Result world={world} state={state} later={quiz.later} onAgain={() => start(false)} />;
   return <Choose world={world} quiz={quiz} busy={busy} failed={failed} other={other} onRace={other ? join : challenge} onGo={start} />;
 }
 
@@ -131,8 +133,8 @@ function Choose({ world, quiz, busy, failed, other, onRace, onGo }: {
       actions={
         <>
           <Slab size="l" tone="tomato" letter="E" disabled={busy} onClick={onRace} className="grow-[1.6]">{other ? t`Join ${other}` : t("Race")}</Slab>
-          <Slab size="l" tone="ink" disabled={busy} onClick={() => onGo(false)} className="px-2"><span className="shout-sm block text-center">{t("Escape Blot")}</span></Slab>
-          <Slab size="l" disabled={busy} onClick={() => onGo(true)} className="px-2"><span className="shout-sm block text-center">{t("Just ride")}</span></Slab>
+          <Slab size="l" tone="ink" disabled={busy} onClick={() => onGo(false)} className="px-2"><span className="shout-sm block text-center whitespace-normal">{t("Escape Blot")}</span></Slab>
+          <Slab size="l" disabled={busy} onClick={() => onGo(true)} className="px-2"><span className="shout-sm block text-center whitespace-normal">{t("Just ride")}</span></Slab>
         </>
       }
     >
@@ -315,7 +317,7 @@ function Riding({ world, state, together, me }: { world: WorldRef; state: State;
   );
 }
 
-function Result({ world, state, cards, onAgain }: { world: WorldRef; state: State; cards: boolean; onAgain: () => void }) {
+function Result({ world, state, later, onAgain }: { world: WorldRef; state: State; later: string; onAgain: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   useCover(world, panel);
   return (
@@ -326,7 +328,7 @@ function Result({ world, state, cards, onAgain }: { world: WorldRef; state: Stat
       note={state.over === "won" ? undefined : t`At question ${Math.max(1, state.asked)} of ${GATES}.`}
       none={t("It got you before the first question.")}
       tried={state.tried}
-      cards={cards}
+      later={later}
       onDone={() => world.current?.stop()}
       onAgain={onAgain}
     />
@@ -334,7 +336,7 @@ function Result({ world, state, cards, onAgain }: { world: WorldRef; state: Stat
 }
 
 /** After a race: who came when. The others may still be on their way. */
-function Raced({ world, state, race, together, cards, other, onAgain }: { world: WorldRef; state: State; race: Racing; together: Together; cards: boolean; other?: string; onAgain: () => void }) {
+function Raced({ world, state, race, together, later, other, onAgain }: { world: WorldRef; state: State; race: Racing; together: Together; later: string; other?: string; onAgain: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   useCover(world, panel);
   const { you, name, last } = together;
@@ -344,7 +346,8 @@ function Raced({ world, state, race, together, cards, other, onAgain }: { world:
     const timer = setInterval(() => look(), 1000);
     return () => clearInterval(timer);
   }, []);
-  const ms: Record<number, number> = { ...race.ms, ...Object.fromEntries((together.times[race.id] ?? []).map(([id, time]) => [id, time * 10])) };
+  const times = together.times[race.id] ?? [];
+  const ms: Record<number, number> = { ...race.ms, ...Object.fromEntries(times.map(([id, time]) => [id, time * 10])) };
   const riders = inOrder(race.who.map((id) => ({ id, far: 0, ms: ms[id] })));
   const place = riders.findIndex((r) => r.id === you) + 1;
   return (
@@ -355,7 +358,8 @@ function Raced({ world, state, race, together, cards, other, onAgain }: { world:
       title={place === 1 ? t("You won") : t`You're ${nth(place)}`}
       none={t("You didn't get to a question.")}
       tried={state.tried}
-      cards={cards}
+      later={later}
+      knew={(question) => times.filter(([id, , knew]) => id !== you && (knew >> parseInt(question.id)) & 1).map(([id]) => name(id))}
       again={other ? t`Join ${other}` : t("Again")}
       onDone={() => world.current?.stop()}
       onAgain={onAgain}

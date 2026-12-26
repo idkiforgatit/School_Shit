@@ -53,6 +53,20 @@ export function tried(learned: Learned, probe: Probe, right: boolean, day: numbe
 }
 export const dueMistakes = ({ missed }: Learned, day: number) => missed.filter((m) => m.due <= day);
 
+/** Two of three right the first time: then you still know it. */
+export const EACH = { ask: 3, right: 2 };
+/** Questions about the units with these `keys`, all mixed: seeing which idea it takes is half of knowing it. */
+export function drawRepeat({ units, ask }: Course, keys: string[]): Probe[] {
+  const about = keys.map((key) => units.findIndex((u) => u.key === key)).filter((i) => i >= 0).slice(0, 5);
+  const line: Probe[] = [];
+  for (let level = 1; level <= EACH.ask; level++) {
+    const order = shuffled(about);
+    if (order[0] === line.at(-1)?.unit) order.push(order.shift()!); // never the same one twice in a row
+    line.push(...order.map((unit) => ask(unit, level)));
+  }
+  return line;
+}
+
 /* ---------- the test ---------- */
 
 export type Test = {

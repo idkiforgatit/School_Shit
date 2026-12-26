@@ -12,6 +12,8 @@ export type Question = {
   options: Option[];
   /** The way to the answer, in one line. */
   why: string;
+  /** You got it wrong in an earlier game or lesson: knowing it now is worth more. */
+  before?: true;
 };
 /** `make` invents one at a level from 1 to 5. The `name` of ours is in the language of now, so read it when you show it. */
 export type Topic = { id: string; readonly name: string; make: (level: number) => Question };
@@ -499,18 +501,25 @@ export function createQuiz(topic: Topic, level: number) {
   let good = 0; // right answers in a row
   let back: { question: Question; at: number; lang: Lang }[] = [];
   let last = "";
+  let old: Question[] = [];
   return {
     get level() {
       return level;
     },
+    /** What you got wrong before: every second question is one of these, as long as there are any. */
+    missed: (questions: Question[]) => void (old = shuffled(questions.filter((q) => !back.some((b) => b.question.id === q.id)))),
     next(): Question {
       asked++;
       back = back.filter((b) => b.lang === spoken()); // from before somebody changed the language
       const due = back.find((b) => b.at <= asked);
       back = back.filter((b) => b !== due);
-      let question = due ? { ...due.question, options: shuffled(due.question.options) } : few(topic.make(level), 3);
-      for (let i = 0; !due && question.id === last && i < 5; i++) question = few(topic.make(level), 3);
+      const before = !due && asked % 2 === 0 ? old[0] : undefined;
+      let question: Question = due ? { ...due.question, options: shuffled(due.question.options) }
+        : before ? { ...few({ ...before, options: shuffled(before.options) }, 3), before: true }
+        : few(topic.make(level), 3);
+      for (let i = 0; !due && !before && question.id === last && i < 5; i++) question = few(topic.make(level), 3);
       last = question.id;
+      old = old.filter((q) => q.id !== last);
       return question;
     },
     /** `right` is undefined when somebody else was faster. */

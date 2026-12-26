@@ -87,6 +87,11 @@ test("material becomes a course: units with questions of their own, or one when 
   assert.ok(course.ask(2, 1, true).ask);
 });
 
+test("a question that its longest answer gives away isn't asked", () => {
+  const { questions } = readPart({ questions: [{ ...ask(1), right: "It turns light into sugar" }, { ...ask(2), right: "Carbon", wrong: [{ text: "Water" }, { text: "Salt" }] }] }, 0);
+  assert.deepEqual(questions.map((q) => q.ask), ["Ask 2?"]);
+});
+
 test("nearly the same question is only asked once, but not when the numbers or the answer differ", () => {
   const asked = (ask: string, right: string) => ({ level: 3, ask, right, wrong, why: "So." });
   const { questions } = readPart({ questions: [asked("Why do whales come up to the surface?", "To breathe"), asked("Why do whales have to come up to the surface now and then?", "To breathe"), asked("Why do ships come up to the surface?", "They float"), asked("How much is 2 · 6?", "12"), asked("How much is 3 · 4?", "12")] }, 0);

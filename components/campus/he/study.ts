@@ -72,7 +72,7 @@ const study: Record<string, string> = {
   "What you missed is in your mistakes until you got it right on two days.": "מה שלא הצליח מחכה בטעויות שלך, עד שיהיה נכון בשני ימים שונים.",
   "Nothing here": "אין כאן כלום",
   "What was right comes back once more tomorrow, and then it's gone. The rest stays.": "מה שהיה נכון חוזר עוד פעם מחר, ואז נעלם. השאר נשאר.",
-  "What you get wrong while practising or in a test waits here for you.": "טעויות מהתרגול ומהמבחנים מחכות לך כאן.",
+  "What you get wrong while practising, in a test or in a game waits here for you.": "טעויות מהתרגול, מהמבחנים ומהמשחקים מחכות לך כאן.",
   "How many questions?": "כמה שאלות?",
   "With a clock: {0} minutes": "עם שעון: {0} דקות",
   "Without a clock": "בלי שעון",

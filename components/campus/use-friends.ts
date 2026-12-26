@@ -29,7 +29,7 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
   const [guests, setGuests] = useState<Friend[]>([]);
   const [doing, setDoing] = useState<Record<number, number>>({});
   const [calls, setCalls] = useState<Calls>({});
-  const [times, setTimes] = useState<Record<number, [id: number, ms: number][]>>({}); // by race
+  const [times, setTimes] = useState<Record<number, [id: number, ms: number, /** Which questions they knew, a bit each. */ knew: number][]>>({}); // by race
   const [fight, setFight] = useState<Fight>(); // the last Boss exam, also one without you
   const [you, setYou] = useState(0);
   const [group, setGroup] = useState(0); // the one you talk in
@@ -68,7 +68,7 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
         }
         if (said.kind === "act") return world.current?.hear(said);
         if (said.kind === "set") return world.current?.shared.hear(said);
-        if (said.kind === "done") return setTimes((all) => ({ ...all, [said.of!]: [...(all[said.of!] ?? []).filter(([id]) => id !== said.by), [said.by, said.n?.[0] ?? 0]] }));
+        if (said.kind === "done") return setTimes((all) => ({ ...all, [said.of!]: [...(all[said.of!] ?? []).filter(([id]) => id !== said.by), [said.by, said.n?.[0] ?? 0, said.n?.[1] ?? 0]] }));
         if (here.fight) setFight((here.fight = hearFight(here.fight, said)));
         const before = here.calls;
         const now = (here.calls = hear(before, said));

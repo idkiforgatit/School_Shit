@@ -68,6 +68,12 @@ export function readOutline(from: unknown) {
   return { title: line(all.title, MOST.title), units: units.slice(0, MOST.units), riddles, lesson: lesson.length > 2 ? lesson : [] };
 }
 
+/** Whoever picks the longest answer would be right without knowing anything. */
+const givesAway = ({ options }: Asked) => {
+  const [right, wrong] = [true, false].map((good) => Math.max(...options.filter((o) => (o.hint === undefined) === good).map((o) => o.text.length)));
+  return right > wrong * 1.5 + 8;
+};
+
 /** What Claude asks about one unit. */
 export type Part = { questions: Asked[]; exam: Asked[] };
 const wordsOf = (q: Asked) => new Set(q.ask.replace(/[\u2066-\u2069]/g, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
@@ -90,7 +96,7 @@ export function readPart(from: unknown, unit: number): Part {
       const [ask, why] = [line(q.ask, longest.ask), line(q.why, longest.why)];
       const options = choices(q.right, q.wrong, ask, longest.option);
       return ask && why && options ? [{ id: `${mark}${unit}.${i} ${ask}`, ask, why, options, level: Math.max(1, Math.min(5, Math.round(Number(q.level)) || 3)), unit }] : [];
-    }));
+    })).filter((q) => !givesAway(q));
   return { questions: asked(all.questions, "", { ask: 110, option: 30, why: 200 }), exam: asked(all.exam, "x", { ask: 260, option: 75, why: 300 }) };
 }
 

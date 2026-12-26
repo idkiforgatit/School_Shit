@@ -235,7 +235,7 @@ export function Face({ src, className }: { src?: string; className?: string }) {
 }
 
 /** Right: turns green, then moves on. Wrong: steps back quietly, so trying never feels like failing. */
-export function AnswerButton({ label, correct, onPick }: { label: string; correct: boolean; onPick: () => void }) {
+export function AnswerButton({ label, correct, onPick, className }: { label: string; correct: boolean; onPick: () => void; className?: string }) {
   const [picked, setPicked] = useState(false);
   useEffect(() => {
     if (!picked) return;
@@ -243,7 +243,7 @@ export function AnswerButton({ label, correct, onPick }: { label: string; correc
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per pick, whatever re-renders meanwhile
   }, [picked]);
-  return <Answer state={picked && correct ? "right" : undefined} disabled={picked} onClick={() => setPicked(true)}>{label}</Answer>;
+  return <Answer state={picked && correct ? "right" : undefined} disabled={picked} onClick={() => setPicked(true)} className={className}>{label}</Answer>;
 }
 
 /** A name over someone's head. Position it by setting `style.transform` through `ref`. */

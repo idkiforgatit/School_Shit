@@ -59,7 +59,7 @@ export function HuntPanel({ world }: { world: WorldRef }) {
   return (
     <>
       {!state ? <Choose world={world} quiz={quiz} failed={failed} onGo={start} />
-        : state.over ? <Result world={world} state={state} cards={quiz.onCards} onAgain={start} />
+        : state.over ? <Result world={world} state={state} later={quiz.later} onAgain={start} />
         : <Hunted world={world} state={state} />}
       <div aria-hidden className={cx("ink-black pointer-events-none absolute inset-0", black ? "opacity-100" : "opacity-0 transition-opacity duration-700")} />
     </>
@@ -69,7 +69,7 @@ export function HuntPanel({ world }: { world: WorldRef }) {
 /** What happened, in a few words. `was` is how it stood before. */
 function told(news: News, { asking, light, hearts, lit }: Hunt, was: State): Partial<State> {
   const burning = lit.filter(Boolean).length;
-  const again = asking && hearts < HEARTS && was.tried.findLast((t) => t.question.id === asking.question.id)?.right === false;
+  const again = asking && hearts < HEARTS && (asking.question.before || was.tried.findLast((t) => t.question.id === asking.question.id)?.right === false);
   switch (news.kind) {
     case "seen": return { say: t("It sees you. Run!"), tone: "plain" };
     case "lost": return { say: t("It lost you."), tone: "plain" };
@@ -251,7 +251,7 @@ function Ink() {
   );
 }
 
-function Result({ world, state, cards, onAgain }: { world: WorldRef; state: State; cards: boolean; onAgain: () => void }) {
+function Result({ world, state, later, onAgain }: { world: WorldRef; state: State; later: string; onAgain: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   useCover(world, panel);
   return (
@@ -262,7 +262,7 @@ function Result({ world, state, cards, onAgain }: { world: WorldRef; state: Stat
       note={state.over === "won" ? t("All six lamps burn.") : t`${state.lit} of ${LAMPS} lamps were burning.`}
       none={t("It never got an answer out of you.")}
       tried={state.tried}
-      cards={cards}
+      later={later}
       onDone={() => world.current?.stop()}
       onAgain={onAgain}
     />

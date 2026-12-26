@@ -178,6 +178,16 @@ test("a question you missed comes back two questions later", () => {
   assert.equal(quiz.next().id, missed.id);
 });
 
+test("what you missed in an earlier game is every second question, once", () => {
+  const quiz = createQuiz(TOPICS[0], 3);
+  const old = [1, 2].map((i): Question => ({ id: `old ${i}`, ask: `Old ${i}?`, why: "So.", options: [{ text: "yes" }, { text: "no", hint: "Not no." }, { text: "maybe", hint: "Be sure." }, { text: "never", hint: "Not never." }] }));
+  quiz.missed(old);
+  const got = Array.from({ length: 6 }, () => quiz.next());
+  assert.deepEqual(got.map((q) => q.before ?? false), [false, true, false, true, false, false]);
+  assert.deepEqual([got[1].id, got[3].id].sort(), ["old 1", "old 2"]);
+  assert.equal(got[1].options.length, 3);
+});
+
 test("a sum in Hebrew stays on one line, and a long one goes on from an =", () => {
   assert.equal(keepSums("מכאן I = V / R."), "מכאן \u2066I\u00a0=\u00a0V\u00a0/\u00a0R\u2069.");
   assert.equal(keepSums("לכן 1/R = 1/5 + 1/20 = 5/20 = 1/4."), "לכן \u20661/R =\u00a01/5\u00a0+\u00a01/20 =\u00a05/20 =\u00a01/4\u2069.");

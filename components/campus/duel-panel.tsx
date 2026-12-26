@@ -19,11 +19,11 @@ import type { World } from "./world";
 type WorldRef = RefObject<World | null>;
 type Faces = [you?: string, rival?: string];
 /** How the fight stands. */
-type State = { question?: Question; solved: boolean; hits: [number, number]; balls: [number, number]; say: string; bad: boolean; tried: Tried[]; over: boolean; /** Your friend is gone. */ left?: boolean; /** A friend, when it is one you fly against. */ rival?: Rival };
+type State = { question?: Question; solved: boolean; hits: [number, number]; balls: [number, number]; say: string; bad: boolean; tried: Tried[]; /** What your friend got right, by id. */ knew: string[]; over: boolean; /** Your friend is gone. */ left?: boolean; /** A friend, when it is one you fly against. */ rival?: Rival };
 
 /** The rival. */
 const nameOf = (rival?: Rival) => rival?.name ?? t(FRIENDS[RIVAL].name);
-const FRESH: State = { solved: false, hits: [0, 0], balls: [0, 0], say: "", bad: false, tried: [], over: false };
+const FRESH: State = { solved: false, hits: [0, 0], balls: [0, 0], say: "", bad: false, tried: [], knew: [], over: false };
 
 /** The paper plane fight: choosing what it asks, flying, and what to look at again. */
 export function DuelPanel({ world, faces, together, me }: { world: WorldRef; faces: Faces; together: Together; me: Me }) {
@@ -44,7 +44,8 @@ export function DuelPanel({ world, faces, together, me }: { world: WorldRef; fac
       if (news.kind === "pop" && !(news.by && news.hint)) round.tried(news.question, news.by ? undefined : !news.hint);
       if (news.kind === "hit" && news.over && !match) round.over(!news.by);
       const [you, rival] = duel.planes;
-      setState((s) => s && { ...s, ...told(news, you.balls > 0, name), hits: [you.hits, rival.hits], balls: [you.balls, rival.balls], over: s.over || news.kind === "left" || (news.kind === "hit" && news.over) });
+      const knew = match && news.kind === "pop" && news.by && !news.hint ? [news.question.id] : [];
+      setState((s) => s && { ...s, ...told(news, you.balls > 0, name), knew: [...s.knew, ...knew], hits: [you.hits, rival.hits], balls: [you.balls, rival.balls], over: s.over || news.kind === "left" || (news.kind === "hit" && news.over) });
     }, match);
   }
   const alone = () => {
@@ -58,7 +59,7 @@ export function DuelPanel({ world, faces, together, me }: { world: WorldRef; fac
   return (
     <>
       <Flying world={world} state={state} faces={faces} now={together.now} />
-      <Result world={world} state={state} cards={quiz.onCards} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />
+      <Result world={world} state={state} later={quiz.later} other={duo.other} note={duo.note} onAgain={duo.other ? duo.join : state.rival && !state.left ? duo.challenge : alone} />
     </>
   );
 }
@@ -209,8 +210,8 @@ const Balls = ({ count }: { count: number }) => (
 
 /* ---------- after ---------- */
 
-function Result({ world, state, cards, other, note, onAgain }: { world: WorldRef; state: State; cards: boolean; other?: string; note: string; onAgain: () => void }) {
-  const { hits: [you, rival], tried, left } = state;
+function Result({ world, state, later, other, note, onAgain }: { world: WorldRef; state: State; later: string; other?: string; note: string; onAgain: () => void }) {
+  const { hits: [you, rival], tried, knew, left } = state;
   const name = nameOf(state.rival);
   const panel = useRef<HTMLDivElement>(null);
   return (
@@ -222,7 +223,8 @@ function Result({ world, state, cards, other, note, onAgain }: { world: WorldRef
       none={left ? "" : t`${name} popped every balloon first.`}
       again={other ? t`Join ${other}` : left ? t`Play ${nameOf()}` : undefined}
       tried={tried}
-      cards={cards}
+      later={later}
+      knew={({ id }) => (knew.includes(id) ? [name] : [])}
       onDone={() => world.current?.stop()}
       onAgain={onAgain}
     />
