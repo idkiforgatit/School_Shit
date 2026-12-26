@@ -3,7 +3,7 @@
 import * as T from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Hide, Lamp } from "./basement";
-import { add, ball, block, box, drawn, group, merge, onPaper, rod, seeded, type Vec3 } from "./kit";
+import { add, ball, block, box, breathe, drawn, group, merge, onPaper, rod, seeded, type Vec3 } from "./kit";
 import { PLATFORMS, RAILS, STREET } from "./plan";
 import { prop } from "./props";
 import type { Stage } from "./stage";
@@ -2746,7 +2746,7 @@ function mouth(to: T.Object3D, s: number) {
 const fading: Shade = (_, y, z) => (1 - 0.4 * smoothstep(y, 3.4, 5)) * (1 - smoothstep(Math.abs(z), HALL, HALL + 14));
 
 const OLD_NAME = later("Old Street");
-export function createOldStation(stage: Stage, font: string): { group: T.Group; solids: Solid[]; hides: Hide[]; lamps: Lamp[]; paints: T.MeshStandardMaterial[]; tick(seconds: number, delta: number): void } {
+export async function createOldStation(stage: Stage, font: string): Promise<{ group: T.Group; solids: Solid[]; hides: Hide[]; lamps: Lamp[]; paints: T.MeshStandardMaterial[]; tick(seconds: number, delta: number): void }> {
   const all = new T.Group();
   const { x0, x1, z0, z1 } = PLATFORMS.street;
   const middle = (z0 + z1) / 2;
@@ -2756,7 +2756,9 @@ export function createOldStation(stage: Stage, font: string): { group: T.Group; 
     { x0: x0 - 3, x1: x1 + 9, z0: z0 - 3, z1: z0 }, { x0: x0 - 3, x1: x1 + 9, z0: z1, z1: z1 + 3 },
   ];
   const paint = surfaced();
+  await breathe();
   const parts = station(here, { stairs: true });
+  await breathe();
   furnish(parts, (a, b, c, d) => solids.push({ x0: RAILS.x + a, x1: RAILS.x + b, z0: middle + c, z1: middle + d }));
   mouth(parts.north, -1);
   mouth(parts.south, 1);
@@ -2786,9 +2788,11 @@ export function createOldStation(stage: Stage, font: string): { group: T.Group; 
   const shell = { west: ["x", w0, box3([w0 - 0.3, w0 + 0.1], [-1, up], [n0, s1])], east: ["x", e1, box3([e1 - 0.1, e1 + 0.3], [-1, up], [n0, s1])], north: ["z", n0, box3([w0, e1], [-1, up], [n0 - 20, n0 + 0.1])], south: ["z", s1, box3([w0, e1], [-1, up], [s1 - 0.1, s1 + 20])], roof: ["y", up, box3([w0, e1], [up - 0.1, up + 1.4], [n0, s1])] } as const;
   for (const name of ["west", "east", "north", "south", "roof"] as const) {
     const [axis, plane, box] = shell[name];
+    await breathe();
     finish(parts[name], paint);
     hides.push({ whole: parts[name], axis, plane, box: box.clone() });
   }
+  await breathe();
   finish(parts.floor, paint);
 
   const names = createPrints(font, t(OLD_NAME));
@@ -2818,13 +2822,15 @@ function finish(root: T.Object3D, paint: T.Material) {
   }
 }
 
-export function createBasementPlatform(font: string): { group: T.Group; solids: Solid[]; hides: Hide[]; paints: T.MeshStandardMaterial[] } {
+export async function createBasementPlatform(font: string): Promise<{ group: T.Group; solids: Solid[]; hides: Hide[]; paints: T.MeshStandardMaterial[] }> {
   const all = new T.Group();
   const { x0, x1, z0, z1 } = PLATFORMS.basement;
   const middle = (z0 + z1) / 2;
   const here = group(all, [RAILS.x, RAILS.y, middle]);
   const paint = surfaced();
+  await breathe();
   const parts = station(here, { open: true });
+  await breathe();
   const solids: Solid[] = [{ x0: x1, x1: x1 + 9, z0: z0 - 3, z1: z1 + 3 }, { x0, x1: x1 + 9, z0: z0 - 3, z1: z0 }, { x0, x1: x1 + 9, z0: z1, z1: z1 + 3 }];
   mouth(parts.north, -1);
   mouth(parts.south, 1);
@@ -2840,10 +2846,12 @@ export function createBasementPlatform(font: string): { group: T.Group; solids: 
     ["east", "x", e1, box3([e1 - 0.1, e1 + 0.3], [-1, up], [n0, s1])], ["north", "z", n0, box3([w0, e1], [-1, up], [n0 - 20, n0 + 0.1])],
     ["south", "z", s1, box3([w0, e1], [-1, up], [s1 - 0.1, s1 + 20])], ["roof", "y", up, box3([w0, e1], [up - 0.1, up + 1.4], [n0, s1])],
   ] as const) {
+    await breathe();
     finish(parts[name], paint);
     hides.push({ whole: parts[name], axis, plane, box });
   }
   finish(parts.west, paint);
+  await breathe();
   finish(parts.floor, paint);
   const names = createPrints(font, t("Basement"));
   parts.east.add(new T.Mesh(hung(EAST), names.material));

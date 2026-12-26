@@ -2,7 +2,7 @@
 // And the stairs down to it, in the floor of the lounge. Its things are modelled in art/props/basement.json.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { add, ball, block, box, footprint, group, merge, rod, seeded, stringLights, type Vec3 } from "./kit";
+import { add, ball, block, box, breathe, footprint, group, merge, rod, seeded, stringLights, type Vec3 } from "./kit";
 import { ARCADE, ARCH, BASEMENT, DRUM, FOOT, HOCKEY, LOW, OLD_TV, SEATS, STAIRS } from "./plan";
 import { prop } from "./props";
 import { sign } from "./shell";
@@ -152,12 +152,14 @@ function groundShade(to: T.Object3D, standing: T.Mesh[], corner = 0) {
     }
   }
   const blur = (map: Float32Array, r: number) => {
+    const row = new Float32Array(Math.max(wide, deep) + 2 * r + 1); // nothing on both sides
     for (const [lines, step, long, next] of [[deep, 1, wide, wide], [wide, wide, deep, 1], [deep, 1, wide, wide], [wide, wide, deep, 1]])
       for (let line = 0; line < lines; line++) {
-        const row = Float32Array.from({ length: long }, (_, i) => map[line * next + i * step]);
+        row.fill(0);
+        for (let i = 0; i < long; i++) row[i + r + 1] = map[line * next + i * step];
         let sum = 0;
         for (let i = -r; i < long; i++) {
-          sum += (row[i + r] ?? 0) - (row[i - r - 1] ?? 0);
+          sum += row[i + 2 * r + 1] - row[Math.max(0, i)];
           if (i >= 0) map[line * next + i * step] = sum / (2 * r + 1);
         }
       }
@@ -242,7 +244,7 @@ function join(root: T.Object3D, paint: T.Material) {
 }
 
 /** The basement at its place in the world. Call after loadProps(["basement"]). */
-export function createBasement(stage: Stage, font: string) {
+export async function createBasement(stage: Stage, font: string) {
   const root = new T.Group();
   root.name = "basement";
   const paint = surfaced();
@@ -274,6 +276,8 @@ export function createBasement(stage: Stage, font: string) {
       c.setRGB(c.r * (1 + r * k), c.g * (1 + g * k), c.b * (1 + b * k));
     }
   });
+
+  await breathe();
 
   const half = (x1 - x0) / 2;
   const [arch, end] = [ARCH.wide / 2, z1];
@@ -576,6 +580,7 @@ export function createBasement(stage: Stage, font: string) {
   for (let x = -end + 0.6; x < end; x += 1.5) clamp(west, x, [[0.06, 2.8, 0.12], [0.045, 2.63, 0.1]]);
 
   /* ---------- more on the walls ---------- */
+  await breathe();
   // The wheel says what the loser has to do
   const wheel = group(west, [2.75, 1.95, 0]);
   rod(wheel, 0.53, 0.04, "wood #7a4f30", [0, 0, 0.05]).rotation.x = Math.PI / 2;
@@ -619,17 +624,20 @@ export function createBasement(stage: Stage, font: string) {
   stringLights(string, cords, bulbs, 0.028);
 
   /* ---------- one mesh for each place that hides on its own ---------- */
+  await breathe();
   for (const on of picture) join(on.removeFromParent(), lit); // they take turns, so they stay two
   for (const place of [north, south, west, east, things, rugs]) for (const sheet of [ink, lit]) join(place, sheet);
   north.add(...picture);
   const meshes = (place: T.Object3D) => place.children.filter((m): m is T.Mesh => m instanceof T.Mesh);
   for (const [i, w] of [north, south, west, east].entries()) {
+    await breathe();
     const mesh = merge(w, paint);
     const [a, b] = i < 2 ? [-half, half] : [-end, end];
     tone(mesh, counts[i], ({ x, y }, c) => {
       const open = (1 - 0.42 * near(y, 0.22)) * (1 - 0.35 * near(TALL - y, 0.35)) * (1 - 0.4 * near(x - a, 0.4)) * (1 - 0.4 * near(b - x, 0.4));
       c.multiplyScalar(open);
     });
+    await breathe();
     w.attach(groundShade(root, meshes(w))); // it goes when what stands there goes
   }
   const shadeVault = (mesh: T.Mesh, count: number) =>
@@ -638,11 +646,14 @@ export function createBasement(stage: Stage, font: string) {
       const beyond = Math.max(0, x0 - x, Math.abs(z) - z1);
       c.multiplyScalar((1 - 0.5 * near(beam, 0.16)) * Math.max(0, 1 - beyond / OVER));
     });
+  await breathe();
   shadeVault(merge(above, paint), vaulted);
   merge(stairs, paint);
+  await breathe();
   for (const post of root.children.filter((c) => c.name === "post")) merge(post, paint);
   merge(things, paint);
   merge(rugs, paint);
+  await breathe();
   groundShade(root, meshes(things), 0.5);
   root.traverse((node) => {
     if (node instanceof T.Mesh) node.castShadow = false; // the lamps down here cast none

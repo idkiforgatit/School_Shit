@@ -50,6 +50,21 @@ A script played every game and used every thing to see that nothing in the list 
 A third of the 1.6 million corners in the lists were exact copies (triangles that share an edge had their own each).
 Merging them takes 33 MB off the graphics memory (116 → 83 MB of shapes) and 6% off the time of painting when only the corners count (software, tiny picture). Not one pixel differs. It costs about 0.15 s once, at the start.
 
+### 3. No more freezes while you walk
+
+A walk through all rooms from a fresh start, 4 times slowed down, listing everything that stops the picture:
+
+| | before | after |
+| --- | --- | --- |
+| longest stop (the basement being built when you come near its stairs) | 1.9 s | 0.2 s |
+| sounds being worked out in the first 8 seconds | about 12 stops of 70 to 240 ms | none |
+
+- The basement, both platforms and the secret tunnel are built in small steps with pictures in between (`breathe` in `kit.ts`). The soft shade under the furniture and the joining of shapes were also made about three times as quick.
+- All 170 sounds are now worked out by a worker next to the game (`sound-worker.ts`). They are the same to the last number (checked by fingerprint).
+- Pictures of the basement, the old station, the shelf and the tunnel: not one pixel differs.
+
+The computer this was measured on is about half as fast as the owner's PC, so there the 0.2 s is about 0.1 s.
+
 ### Tried and dropped
 
 - **Sorting by shader program** on phones (41 → 31 program changes a frame) and **own shadow materials** for people and doors, so that nothing changes its program within a frame: no difference in the page (0.3%, 95% sure between -2.4 and 3.4%) nor in the browser's graphics process.

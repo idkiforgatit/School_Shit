@@ -3,7 +3,7 @@ import * as T from "three";
 import type { createBasement, Hide } from "./basement";
 import { createStairs } from "./basement";
 import type { createBuilding } from "./building";
-import type { Person, Place } from "./kit";
+import { breathe, type Person, type Place } from "./kit";
 import { createRoomLight } from "./light";
 import { areaAt, FOOT, type Flight, HATCH, HATCH_VIEW, OLD_FOOT, PLATFORMS, SECRET, STAIRS, STREET } from "./plan";
 import type { Near } from "./player";
@@ -110,7 +110,8 @@ function cut(root: T.Object3D, { x0, x1, z0, z1 }: Solid) {
 }
 
 type Rooms = { basement: Part[]; street: Part[]; secret: Part[]; tunnel: typeof import("./tunnel") };
-type Part = Pick<ReturnType<typeof createBasement>, "group" | "hides" | "paints"> & Partial<Pick<ReturnType<typeof createBasement>, "lamps" | "tick" | "boom">>;
+type Made = Awaited<ReturnType<typeof createBasement>>;
+type Part = Pick<Made, "group" | "hides" | "paints"> & Partial<Pick<Made, "lamps" | "tick" | "boom">>;
 
 /** Call while the world is being built. `people` are never hidden with the rest, `risen` sets the light again when you are back up. */
 export function createUnder(stage: Stage, building: ReturnType<typeof createBuilding>, host: HTMLElement, font: string, people: T.Object3D[], risen: () => void) {
@@ -156,8 +157,10 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       await loadProps(zones);
       if (zones.some((zone) => !propNames(zone).length)) throw new Error("no connection"); // or it stays empty until you reload
       if (gone) throw new Error("left");
-      const made = { basement: [basement.createBasement(stage, font), tunnel.createBasementPlatform(font)], street: [tunnel.createOldStation(stage, font)], secret: [secret.createSecret(calm)], tunnel };
+      const made = { basement: [await basement.createBasement(stage, font), await tunnel.createBasementPlatform(font)], street: [await tunnel.createOldStation(stage, font)], secret: [await secret.createSecret(calm)], tunnel };
       for (const part of [...made.basement, ...made.street, ...made.secret]) {
+        await breathe();
+        if (gone) throw new Error("left");
         part.group.visible = false;
         own.add(part.group);
         room.add(part.group);

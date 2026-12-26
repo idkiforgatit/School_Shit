@@ -1,7 +1,7 @@
 // Real things: sets of scanned and modelled props, one for each part of the world, made by art/props.py.
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { Vec3 } from "./kit";
+import { breathe, type Vec3 } from "./kit";
 import { finishOf, flat, surfaced } from "./surface";
 import { file } from "./file";
 
@@ -50,6 +50,7 @@ async function load(zone: string, small: boolean) {
   const pieces = new Map<string, Piece>();
   scene.updateMatrixWorld(true);
   for (const node of scene.children) {
+    await breathe();
     const piece: Piece = {};
     node.traverse((part) => {
       if (part instanceof T.Mesh) piece[part.material.name as keyof Piece] = unpack(part, node.userData as { kinds: string[]; reach: number });

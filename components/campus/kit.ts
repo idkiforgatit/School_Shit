@@ -156,6 +156,13 @@ export function merge(root: T.Object3D, paint: T.Material = surfaced()) {
 
 export { plant };
 
+let since = 0;
+/** Between the steps of something big that is built while you play: after a few milliseconds of work it lets the picture go on. */
+export async function breathe() {
+  if (performance.now() - since > 4) await new Promise((next) => setTimeout(next));
+  since = performance.now();
+}
+
 /** To draw what is drawn once. It stays in the memory of the computer: a browser keeps other ones on the graphics chip, and when that starts anew, they are empty. */
 export const onPaper = (canvas: HTMLCanvasElement) => canvas.getContext("2d", { willReadFrequently: true })!;
 

@@ -74,24 +74,33 @@ function join(all: Whole[]) {
   for (const [name, { array, itemSize, normalized }] of Object.entries(first.geometry.attributes as Record<string, T.BufferAttribute>))
     shared.setAttribute(name, new T.BufferAttribute(new (array.constructor as Float32ArrayConstructor)(total * itemSize), itemSize, normalized));
   let [corner, at] = [0, 0];
-  const [turned, v] = [new T.Matrix3(), new T.Vector3()];
+  const turned = new T.Matrix3();
   for (const [n, mesh] of all.entries()) {
     const { geometry, matrixWorld } = mesh;
     for (const [name, { array, itemSize }] of Object.entries(geometry.attributes as Record<string, T.BufferAttribute>)) (shared.attributes[name].array as Float32Array).set(array, corner * itemSize);
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     if (!matrixWorld.equals(same)) {
-      const { position, normal } = shared.attributes;
+      const [position, normal] = [shared.attributes.position.array as Float32Array, shared.attributes.normal?.array as Float32Array | undefined];
       turned.getNormalMatrix(matrixWorld);
-      for (let i = corner; i < corner + counts[n]; i++) {
-        v.fromBufferAttribute(position, i).applyMatrix4(matrixWorld);
-        position.setXYZ(i, v.x, v.y, v.z);
+      const [e, t] = [matrixWorld.elements, turned.elements];
+      // By hand: three's own way takes five times as long, and there are a million of them
+      for (let i = corner * 3; i < (corner + counts[n]) * 3; i += 3) {
+        let [x, y, z] = [position[i], position[i + 1], position[i + 2]];
+        position[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+        position[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+        position[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
         if (!normal) continue;
-        v.fromBufferAttribute(normal, i).applyNormalMatrix(turned);
-        normal.setXYZ(i, v.x, v.y, v.z);
+        [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]];
+        const [a, b, c] = [t[0] * x + t[3] * y + t[6] * z, t[1] * x + t[4] * y + t[7] * z, t[2] * x + t[5] * y + t[8] * z];
+        const long = Math.sqrt(a * a + b * b + c * c) || 1;
+        normal[i] = a / long;
+        normal[i + 1] = b / long;
+        normal[i + 2] = c / long;
       }
     }
     const long = geometry.index?.count ?? counts[n];
-    for (let i = 0; i < long; i++) index[at + i] = corner + (geometry.index ? geometry.index.getX(i) : i);
+    const own = geometry.index?.array;
+    for (let i = 0; i < long; i++) index[at + i] = corner + (own ? own[i] : i);
     if (matrixWorld.determinant() < 0) for (let i = at; i < at + long; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]]; // a mirror turns them inside out
     mesh.userData.piece = { from: at, all: long, start: at, count: long, at: new T.Vector3().setFromMatrixPosition(matrixWorld) } satisfies Piece;
     Object.assign(mesh, { geometry: shared, boundingSphere: geometry.boundingSphere!.clone().applyMatrix4(matrixWorld), matrixAutoUpdate: false, matrixWorldAutoUpdate: false, updateMatrixWorld: () => {} });

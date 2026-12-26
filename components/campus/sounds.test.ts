@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { registerHooks } from "node:module";
 // The app leaves out the ".ts" that Node needs
 registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
-const { baked, NAMES, REST, versionsOf } = await import("./sounds");
+const { baked, NAMES, versionsOf } = await import("./sound-recipes");
+const { REST } = await import("./sounds");
 const { echo, heard, looped, RATE } = await import("./synth");
 
 test("every sound is there, doesn't crackle and ends in silence", () => {
