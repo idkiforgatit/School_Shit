@@ -126,13 +126,32 @@ export function group(to: T.Object3D, [x, y, z]: Vec3, turn = 0, scale = 1) {
  * `paint` is a material for when many share one; by default it shows what each part is made of.
  */
 export function merge(root: T.Object3D, paint: T.Material = surfaced()) {
+  for (const steps = merging(root, paint); ; ) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+
+/** The same for what is built while you play: the picture goes on in between. */
+export async function mergeGently(root: T.Object3D, paint: T.Material) {
+  for (const steps = merging(root, paint); ; await breathe()) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+
+function* merging(root: T.Object3D, paint: T.Material) {
   root.updateWorldMatrix(true, true);
   const toRoot = root.matrixWorld.clone().invert();
   const old: T.Mesh[] = [];
   root.traverse((node) => {
     if (node instanceof T.Mesh && node.userData.paint) old.push(node);
   });
-  const parts = old.map((mesh) => dressed(mesh.geometry, toRoot.clone().multiply(mesh.matrixWorld), mesh.userData.paint));
+  const parts: T.BufferGeometry[] = [];
+  for (const mesh of old) {
+    parts.push(dressed(mesh.geometry, toRoot.clone().multiply(mesh.matrixWorld), mesh.userData.paint));
+    yield;
+  }
   for (const mesh of old) mesh.removeFromParent();
   for (const leaf of Object.values(leafPaints())) {
     const cards: T.Mesh[] = [];
@@ -145,8 +164,10 @@ export function merge(root: T.Object3D, paint: T.Material = surfaced()) {
     add(root, mergeGeometries(all), leaf, [0, 0, 0]).castShadow = cards[0].castShadow;
   }
   for (const [set, { shapes, shadow }] of Object.entries(gatherProps(root, toRoot)))
-    if (set) add(root, mergeGeometries(shapes), propPaint(set, paint), [0, 0, 0]).castShadow = shadow;
-    else {
+    if (set) {
+      add(root, mergeGeometries(shapes), propPaint(set, paint), [0, 0, 0]).castShadow = shadow;
+      yield;
+    } else {
       // These have the same material as the plain parts. They share corners between triangles, so the others need an index too
       for (const part of parts) part.setIndex(Array.from({ length: part.attributes.position.count }, (_, i) => i));
       parts.push(...shapes);

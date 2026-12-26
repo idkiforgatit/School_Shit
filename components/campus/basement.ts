@@ -2,7 +2,7 @@
 // And the stairs down to it, in the floor of the lounge. Its things are modelled in art/props/basement.json.
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { add, ball, block, box, breathe, footprint, group, merge, rod, seeded, stringLights, type Vec3 } from "./kit";
+import { add, ball, block, box, breathe, footprint, group, merge, mergeGently, rod, seeded, stringLights, type Vec3 } from "./kit";
 import { ARCADE, ARCH, BASEMENT, DRUM, FOOT, HOCKEY, LOW, OLD_TV, SEATS, STAIRS } from "./plan";
 import { prop } from "./props";
 import { sign } from "./shell";
@@ -265,7 +265,7 @@ export async function createBasement(stage: Stage, font: string) {
   const floor = group(root, [0, 0, 0]);
   sheet(floor, "concrete #978c7c", [56, 40], (u, v) => [x0 + u * (x1 - x0), 0, z1 - v * (z1 - z0)]);
   sheet(floor, "soil #3a2f28", [10, 8], (u, v) => [x0 - 3 + u * (x1 - x0 + 3), -0.02, z1 + 3 - v * (z1 - z0 + 6)]);
-  const ground = merge(floor, paint);
+  const ground = await mergeGently(floor, paint);
   ground.castShadow = false;
   tone(ground, ground.geometry.attributes.position.count, ({ x, y, z }, c) => {
     if (y < -0.01) return void c.multiplyScalar(Math.max(0, 1 - Math.max(x0 - x, Math.abs(z) - z1) / 1.6));
@@ -631,7 +631,7 @@ export async function createBasement(stage: Stage, font: string) {
   const meshes = (place: T.Object3D) => place.children.filter((m): m is T.Mesh => m instanceof T.Mesh);
   for (const [i, w] of [north, south, west, east].entries()) {
     await breathe();
-    const mesh = merge(w, paint);
+    const mesh = await mergeGently(w, paint);
     const [a, b] = i < 2 ? [-half, half] : [-end, end];
     tone(mesh, counts[i], ({ x, y }, c) => {
       const open = (1 - 0.42 * near(y, 0.22)) * (1 - 0.35 * near(TALL - y, 0.35)) * (1 - 0.4 * near(x - a, 0.4)) * (1 - 0.4 * near(b - x, 0.4));
@@ -647,14 +647,14 @@ export async function createBasement(stage: Stage, font: string) {
       c.multiplyScalar((1 - 0.5 * near(beam, 0.16)) * Math.max(0, 1 - beyond / OVER));
     });
   await breathe();
-  shadeVault(merge(above, paint), vaulted);
-  merge(stairs, paint);
-  await breathe();
-  for (const post of root.children.filter((c) => c.name === "post")) merge(post, paint);
-  merge(things, paint);
-  merge(rugs, paint);
+  shadeVault(await mergeGently(above, paint), vaulted);
+  await mergeGently(stairs, paint);
+  for (const post of root.children.filter((c) => c.name === "post")) await mergeGently(post, paint);
+  await mergeGently(things, paint);
+  await mergeGently(rugs, paint);
   await breathe();
   groundShade(root, meshes(things), 0.5);
+  await breathe();
   root.traverse((node) => {
     if (node instanceof T.Mesh) node.castShadow = false; // the lamps down here cast none
   });

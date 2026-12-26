@@ -11,7 +11,7 @@ import { createRide } from "./ride";
 import { later, t } from "./say";
 import { sounds } from "./sounds";
 import type { Stage, View } from "./stage";
-import { standStill } from "./still";
+import { standingStill } from "./still";
 import { shades } from "./surface";
 import { createStreet } from "./tunnel";
 import type { Solid, Spot2 } from "./walk";
@@ -164,7 +164,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
         part.group.visible = false;
         own.add(part.group);
         room.add(part.group);
-        standStill(part.group);
+        for (const steps = standingStill(part.group); !steps.next().done; ) await breathe();
         for (const list of lists) list.push(...part.solids);
       }
       warm ??= createRoomLight(stage.bake);

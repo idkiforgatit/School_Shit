@@ -282,7 +282,8 @@ export function asScreen(target: T.WebGLRenderTarget) {
  */
 export function createFinish(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, simple: boolean) {
   const picture = asScreen(new T.WebGLRenderTarget(1, 1, { samples: simple ? 0 : 4, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) }));
-  const half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  // How open a spot is, and how far away: the filter below then has one place to look instead of two, and it looks sixteen times for every pixel
+  const half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, format: T.RGFormat, type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
   const shared = {
     depth: { value: picture.depthTexture },
     back: { value: camera.projectionMatrixInverse },
@@ -298,7 +299,7 @@ export function createFinish(renderer: T.WebGLRenderer, camera: T.PerspectiveCam
     `${spot} uniform mat4 projection;
     void main() {
       vec3 p = spot(vUv);
-      if (-p.z > 60.0) { gl_FragColor = vec4(1.0); return; }
+      if (-p.z > 60.0) { gl_FragColor = vec4(1.0, p.z, 0.0, 1.0); return; }
       vec3 r = spot(vUv + vec2(pixel.x, 0.0)) - p, l = p - spot(vUv - vec2(pixel.x, 0.0));
       vec3 u = spot(vUv + vec2(0.0, pixel.y)) - p, d = p - spot(vUv - vec2(0.0, pixel.y));
       vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
@@ -316,7 +317,7 @@ export function createFinish(renderer: T.WebGLRenderer, camera: T.PerspectiveCam
         float far = dot(v, v);
         dark += max(0.0, dot(v, n) - 0.02 - 0.0012 * -p.z) / (far + 0.02) * max(0.0, 1.0 - far / (reach * reach)) * reach;
       }
-      gl_FragColor = vec4(vec3(clamp(1.0 - dark * 0.09, 0.0, 1.0)), 1.0);
+      gl_FragColor = vec4(clamp(1.0 - dark * 0.09, 0.0, 1.0), p.z, 0.0, 1.0);
     }`,
     { ...shared, projection: { value: camera.projectionMatrix } },
   );
@@ -326,9 +327,9 @@ export function createFinish(renderer: T.WebGLRenderer, camera: T.PerspectiveCam
       vec4 color = texture2D(picture, vUv);
       float z = spot(vUv).z, open = 0.0, sum = 0.0;
       for (int x = -2; x <= 1; x++) for (int y = -2; y <= 1; y++) {
-        vec2 at = vUv + (vec2(float(x), float(y)) + 0.5) * pixel * 2.0;
-        float k = max(0.001, 1.0 - abs(spot(at).z - z) * 6.0 / (1.0 - z * 0.1));
-        open += texture2D(dark, at).r * k;
+        vec2 there = texture2D(dark, vUv + (vec2(float(x), float(y)) + 0.5) * pixel * 2.0).rg;
+        float k = max(0.001, 1.0 - abs(there.g - z) * 6.0 / (1.0 - z * 0.1));
+        open += there.r * k;
         sum += k;
       }
       open = mix(1.0, open / sum, 1.0 - smoothstep(25.0, 55.0, -z));

@@ -36,6 +36,11 @@ function onlyInside(this: T.Object3D, force?: boolean) {
 
 /** Joins what stands still in a finished `world`: all but what has `userData.moves` and what is below that. Do it before any of it is drawn. */
 export function standStill(world: T.Object3D) {
+  for (const steps = standingStill(world); !steps.next().done; );
+}
+
+/** The same in small steps, to do something else in between. Nothing of `world` may be seen before the last one. */
+export function* standingStill(world: T.Object3D) {
   const kinds = new Map<string, Whole[]>(); // by the attributes they have
   const visit = (node: T.Object3D) => {
     if (node.userData.moves) return;
@@ -61,11 +66,12 @@ export function standStill(world: T.Object3D) {
   };
   world.updateWorldMatrix(true, true);
   visit(world);
-  for (const all of kinds.values()) if (all.length > 1) join(all);
+  yield;
+  for (const all of kinds.values()) if (all.length > 1) yield* join(all);
 }
 
 const same = new T.Matrix4();
-function join(all: Whole[]) {
+function* join(all: Whole[]) {
   const [first] = all;
   const counts = all.map(({ geometry }) => geometry.attributes.position.count);
   const total = counts.reduce((sum, count) => sum + count, 0);
@@ -107,13 +113,14 @@ function join(all: Whole[]) {
     mesh.matrixWorld.identity();
     corner += counts[n];
     at += long;
+    yield;
   }
   shared.setIndex(new T.BufferAttribute(index, 1));
-  shareCorners(shared);
+  yield* shareCorners(shared);
 }
 
 /** Leaves one of all corners that are the same in everything: less memory, and the chip works out each only once. */
-function shareCorners(shape: T.BufferGeometry) {
+function* shareCorners(shape: T.BufferGeometry) {
   const { count } = shape.attributes.position;
   const all = Object.entries(shape.attributes as Record<string, T.BufferAttribute>);
   const lists = all.map(([, { array, itemSize }]) => ({ list: new Uint32Array(array.buffer), size: (array.BYTES_PER_ELEMENT * itemSize) / 4 })); // bit by bit
@@ -125,6 +132,7 @@ function shareCorners(shape: T.BufferGeometry) {
   const now = new Uint32Array(count); // which one stands for each
   let kept = 0;
   for (let i = 0; i < count; i++) {
+    if (i % 4096 === 0) yield;
     let place = 0;
     for (const { list, size } of lists) for (let k = i * size; k < (i + 1) * size; k++) place = Math.imul(place ^ list[k], 0x9e3779b1) ^ (place >>> 15);
     place = (place ^ (place >>> 16)) & (seen.length - 1);
@@ -137,5 +145,6 @@ function shareCorners(shape: T.BufferGeometry) {
   }
   const { array } = shape.index!;
   for (let i = 0; i < array.length; i++) array[i] = now[array[i]];
+  yield;
   for (const [name, { array, itemSize, normalized }] of all) shape.setAttribute(name, new T.BufferAttribute(array.slice(0, kept * itemSize), itemSize, normalized));
 }

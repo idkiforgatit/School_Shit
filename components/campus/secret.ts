@@ -2,7 +2,7 @@
 import * as T from "three";
 import { sheet, tone } from "./basement";
 import { createCameraBoom, volume } from "./camera";
-import { add, angleTo, ball, box, breathe, footprint, group, merge, type Paint, seeded, stringLights, type Vec3 } from "./kit";
+import { add, angleTo, ball, box, breathe, footprint, group, merge, mergeGently, type Paint, seeded, stringLights, type Vec3 } from "./kit";
 import { buildCat } from "./pet";
 import { FOOT, HATCH, HATCH_VIEW, SECRET } from "./plan";
 import { prop } from "./props";
@@ -78,7 +78,7 @@ export async function createSecret(calm: boolean) {
     return [x0 + u * (x1 - x0), edge < 0.05 ? 0.05 : 0.004 + 0.008 * Math.sin(v * 90 + u * 30), z1 - v * long];
   }, [x1 - x0, long]);
   await breathe();
-  tone(merge(walls, paint), count, ({ x, y, z }, c) => {
+  tone(await mergeGently(walls, paint), count, ({ x, y, z }, c) => {
     const corner = Math.exp(-Math.max(0, y) / 0.3) * Math.exp(-Math.min(x - x0, x1 - x) / 0.3);
     c.multiplyScalar((1 - 0.4 * corner) * (1 - 0.45 * Math.exp(-(z - z0) / 1.5)));
   });
@@ -127,7 +127,7 @@ export async function createSecret(calm: boolean) {
     paw(things, x + side * 0.07, z, (random() - 0.5) * 0.3, "dull #d9c7a4");
   }
   await breathe();
-  merge(things, paint);
+  await mergeGently(things, paint);
 
   // Bulbs along the vault, and its face in neon over the throne
   const bulbs = new T.MeshBasicMaterial({ color: "#ffcf8a", toneMapped: false });

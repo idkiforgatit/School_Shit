@@ -3,7 +3,7 @@
 import * as T from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Hide, Lamp } from "./basement";
-import { add, ball, block, box, breathe, drawn, group, merge, onPaper, rod, seeded, type Vec3 } from "./kit";
+import { add, ball, block, box, breathe, drawn, group, merge, mergeGently, onPaper, rod, seeded, type Vec3 } from "./kit";
 import { PLATFORMS, RAILS, STREET } from "./plan";
 import { prop } from "./props";
 import type { Stage } from "./stage";
@@ -2761,7 +2761,9 @@ export async function createOldStation(stage: Stage, font: string): Promise<{ gr
   await breathe();
   furnish(parts, (a, b, c, d) => solids.push({ x0: RAILS.x + a, x1: RAILS.x + b, z0: middle + c, z1: middle + d }));
   mouth(parts.north, -1);
+  await breathe();
   mouth(parts.south, 1);
+  await breathe();
   prop(parts.floor, "rails/cart", [LANES[0], 0, 0]);
   for (const z of AXLES) prop(parts.floor, "rails/wheels", [LANES[0], WHEEL - 0.235, z]);
 
@@ -2789,11 +2791,11 @@ export async function createOldStation(stage: Stage, font: string): Promise<{ gr
   for (const name of ["west", "east", "north", "south", "roof"] as const) {
     const [axis, plane, box] = shell[name];
     await breathe();
-    finish(parts[name], paint);
+    await finish(parts[name], paint);
     hides.push({ whole: parts[name], axis, plane, box: box.clone() });
   }
   await breathe();
-  finish(parts.floor, paint);
+  await finish(parts.floor, paint);
 
   const names = createPrints(font, t(OLD_NAME));
   parts.west.add(new T.Mesh(hung(WEST), names.material));
@@ -2807,13 +2809,14 @@ export async function createOldStation(stage: Stage, font: string): Promise<{ gr
 }
 
 /** Joins what is below a root and darkens it where the tunnels go into the dark. */
-function finish(root: T.Object3D, paint: T.Material) {
+async function finish(root: T.Object3D, paint: T.Material) {
   const at = new T.Vector3();
-  merge(root, paint);
+  await mergeGently(root, paint);
   for (const node of root.children) {
     if (!(node instanceof T.Mesh)) continue;
     const { position, color } = node.geometry.attributes;
     if (!position || !color) continue;
+    await breathe();
     for (let i = 0; i < position.count; i++) {
       at.fromBufferAttribute(position, i);
       const k = fading(at.x, at.y, at.z);
@@ -2833,7 +2836,9 @@ export async function createBasementPlatform(font: string): Promise<{ group: T.G
   await breathe();
   const solids: Solid[] = [{ x0: x1, x1: x1 + 9, z0: z0 - 3, z1: z1 + 3 }, { x0, x1: x1 + 9, z0: z0 - 3, z1: z0 }, { x0, x1: x1 + 9, z0: z1, z1: z1 + 3 }];
   mouth(parts.north, -1);
+  await breathe();
   mouth(parts.south, 1);
+  await breathe();
   for (const z of [3, -3]) {
     prop(parts.floor, "rails/column", [-3.75, FLOOR, z]);
     solids.push({ x0: RAILS.x - 3.9, x1: RAILS.x - 3.6, z0: middle + z - 0.15, z1: middle + z + 0.15 });
@@ -2847,12 +2852,12 @@ export async function createBasementPlatform(font: string): Promise<{ group: T.G
     ["south", "z", s1, box3([w0, e1], [-1, up], [s1 - 0.1, s1 + 20])], ["roof", "y", up, box3([w0, e1], [up - 0.1, up + 1.4], [n0, s1])],
   ] as const) {
     await breathe();
-    finish(parts[name], paint);
+    await finish(parts[name], paint);
     hides.push({ whole: parts[name], axis, plane, box });
   }
-  finish(parts.west, paint);
+  await finish(parts.west, paint);
   await breathe();
-  finish(parts.floor, paint);
+  await finish(parts.floor, paint);
   const names = createPrints(font, t("Basement"));
   parts.east.add(new T.Mesh(hung(EAST), names.material));
   return { group: all, solids, hides, paints: [paint, names.material] };
