@@ -65,7 +65,31 @@ A walk through all rooms from a fresh start, 4 times slowed down, listing everyt
 
 The computer this was measured on is about half as fast as the owner's PC, so there the 0.2 s is about 0.1 s.
 
+### 4. Name tags, what is in sight, and the computer's friends
+
+- The page was laid out again for every name tag, because each one was measured right after the one before it had moved. Now all are measured first: 5.4% → 2.5% of a frame.
+- Whether a piece of a list is in sight no longer needs matrices, because the pieces stand in the world itself: 4.4% → 2.3%.
+- The computer's friends move their bones less often when they are far away or out of sight, as real ones already did.
+
+### Where the painting time goes (for weak graphics chips)
+
+The classic look of a computer (lounge, 800x450, painted by software), with one part of the shaders switched off at a time, in turns within one page:
+
+| without | time of painting |
+|---|---|
+| all of the material (one flat colour) | -56% |
+| light from the surroundings | -11% |
+| the relief of surfaces | -6% |
+| stains and wear | -4% |
+| shadows of the sun | -4% |
+| corners getting darker | -3% |
+| lamps | -3% |
+
+No single part stands out, and each of them is something you see. Software is also no judge of a real chip: texture lookups cost far more there. So nothing was taken away here; see the end for what to measure on the real one.
+
 ### Tried and dropped
+
+- **`WEBGL_multi_draw`** for pieces in a row (one call for many pieces): no gain in the page (+5%, within noise), and the browser's graphics process took three to four times as long.
 
 - **Sorting by shader program** on phones (41 → 31 program changes a frame) and **own shadow materials** for people and doors, so that nothing changes its program within a frame: no difference in the page (0.3%, 95% sure between -2.4 and 3.4%) nor in the browser's graphics process.
 

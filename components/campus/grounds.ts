@@ -260,15 +260,15 @@ function onlySeen(all: T.Mesh[]) {
       one.shape = mesh.geometry;
       const { parts } = one;
       const all = !camera || mesh.castShadow; // its shadow may be in sight
+      const piece = pieceOf(mesh);
       const seen = (part: Slice) => {
         if (all) return true;
-        box.copy(part.box).applyMatrix4(mesh.matrixWorld);
-        return view.intersectsBox(box) && (!indoors || ways.some((way) => shows(way, box)));
+        const at = piece ? part.box : box.copy(part.box).applyMatrix4(mesh.matrixWorld); // pieces stand in the world itself
+        return view.intersectsBox(at) && (!indoors || ways.some((way) => shows(way, at)));
       };
       const first = parts.findIndex(seen);
       mesh.visible = first >= 0;
       if (first < 0) continue;
-      const piece = pieceOf(mesh);
       const start = first ? parts[first - 1].end : (piece?.from ?? 0);
       const count = parts.findLast(seen)!.end - start;
       if (piece) Object.assign(piece, { start, count });

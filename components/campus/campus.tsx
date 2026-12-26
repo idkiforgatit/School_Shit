@@ -169,6 +169,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
     return world.current?.onLabels(() => {
       if (!world.current || !host.current) return;
       const width = host.current.clientWidth;
+      const wide = tags.current.map((tag) => tag?.offsetWidth ?? 0); // all before the first one moves, or the browser lays out the page for each
       const placed: { x: number; y: number; w: number }[] = [];
       const heads = tags.current.map((tag, i) => (tag ? world.current!.head(i) : undefined));
       // In a crowd only the ones next to you, or you'd see nothing but names
@@ -179,7 +180,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
         const shown = head.shown && head.far <= near;
         tag.style.visibility = shown ? "visible" : "hidden";
         if (!shown) continue;
-        const w = tag.offsetWidth;
+        const w = wide[i];
         const x = Math.max(6, Math.min(width - w - 6, head.x - w / 2));
         const top = Math.max(6, head.y - 24);
         // Slide up over a name this one would cover

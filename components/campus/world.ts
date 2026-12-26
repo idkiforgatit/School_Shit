@@ -488,7 +488,7 @@ export async function loadWorld() {
         const pose = i > MICHAEL ? moments[i]?.pose : walkers[i]!.emoting;
         const feels = pose && isEmote(pose) ? ABOUT[pose].mood : undefined;
         if (feels !== felt[i]) p.feel((felt[i] = feels) ?? "plain");
-        if (i > MICHAEL && !racing.has(i)) {
+        if (i && !racing.has(i)) {
           // Fewer steps a second for who is far away, and hardly any for who is not in the picture
           const { at } = walkers[i]!;
           const far = farOff(at);
