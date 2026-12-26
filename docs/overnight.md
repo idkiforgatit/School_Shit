@@ -91,6 +91,22 @@ The lines are a model, not real Wi-Fi: the differences count, not the exact numb
 
 Not built: sending every packet over two lines at once. On a line that loses packets it would take another 45 to 80 ms off, but on Wi-Fi hardly anything, and it doubles the traffic.
 
+### 6. The switch to simpler drawing no longer goes by one bad moment (`slow.ts`)
+
+It used to add up slow pictures until there were 2.5 seconds of them, so a program in the background was enough, and then it stayed for three days. Now:
+
+- The middle of every 2 seconds counts, so a hitch counts for nothing. Five of six such stretches in a row have to be slower than 26 ms.
+- Then it **tries** the simpler picture. If that isn't at least 15% faster, the graphics chip was not the reason, and the whole picture comes back and stays.
+- If it helps, it looks again after a minute: when everything runs well by then, the whole picture comes back once. Only when it is slow a second time, or still slow with the simpler picture, is it kept for the next visits.
+
+In a real browser, on a clock that was turned by hand for two minutes:
+
+| what happened | what it did |
+|---|---|
+| every picture takes 32 ms, whatever is drawn (another program, or a screen that shows 30 a second) | tried it for 8 seconds, went back for good, kept nothing |
+| 32 ms, and 20 ms with the simpler picture | stayed simple, and remembered it |
+| 6 slow seconds of every 30 (loading) | never switched |
+
 ### Where the painting time goes (for weak graphics chips)
 
 The classic look of a computer (lounge, 800x450, painted by software), with one part of the shaders switched off at a time, in turns within one page:

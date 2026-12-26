@@ -3,6 +3,7 @@ import * as T from "three";
 import { NEAR } from "./camera";
 import { angleTo, disposeTree, type Point, type Vec3 } from "./kit";
 import { bakeContact, createFinish } from "./light";
+import { createJudge } from "./slow";
 import { drawTogether } from "./still";
 import { disposeSurfaces } from "./surface";
 
@@ -86,7 +87,12 @@ export function createStage(host: HTMLElement) {
     renderer.render(room, camera);
     room.matrixWorldAutoUpdate = renderer.autoClearDepth = true;
   }
-  let slow = 0; // seconds that the frame rate has been low for
+  // What has enough to do goes without the dark in corners, but never without sharpness
+  const judge = finish && !finish.simple ? createJudge(finish.simplify, () => {
+    try {
+      localStorage.setItem(KEEP, String(Date.now()));
+    } catch {} // then it finds out again next time
+  }) : undefined;
   let width = 0;
   let height = 0;
   function fit() {
@@ -309,16 +315,7 @@ export function createStage(host: HTMLElement) {
     const seconds = (performance.now() - start) / 1000;
     const real = seconds - last;
     const delta = Math.min(0.05, real) || 0.001; // a slow frame can't jump through furniture
-    // What has enough to do goes without the dark in corners, but never without sharpness. Loading doesn't count
-    if (finish && !finish.simple && seconds > 8 && real < 0.5 && !document.hidden) {
-      slow = Math.max(0, slow + (real > 0.026 ? real : -real));
-      if (slow > 2.5) {
-        finish.simplify();
-        try {
-          localStorage.setItem(KEEP, String(Date.now()));
-        } catch {} // then it finds out again next time
-      }
-    }
+    judge?.(seconds > 8 && real < 0.5 && !held && !stage.hidden && !document.hidden ? real * 1000 : undefined);
     last = seconds;
     if (held) return;
     fit();

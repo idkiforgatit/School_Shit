@@ -344,10 +344,10 @@ export function createFinish(renderer: T.WebGLRenderer, camera: T.PerspectiveCam
     get simple() {
       return simple;
     },
-    simplify() {
-      simple = true;
-      picture.dispose(); // it is made again, with one sample
-      picture.samples = 0;
+    simplify(on: boolean) {
+      simple = on;
+      picture.dispose(); // it is made again, with one sample or with four
+      picture.samples = on ? 0 : 4;
     },
     /** `draw` draws the scene. */
     render(draw: () => void) {
