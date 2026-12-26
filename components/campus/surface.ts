@@ -247,8 +247,6 @@ export function surfaced(extra: T.MeshStandardMaterialParameters = {}, atlas?: {
 
 /* ---------- laying the surface over a part ---------- */
 
-const position = new T.Vector3();
-const normal = new T.Vector3();
 let parts = 0;
 
 /** Which layer a kind of surface is, the size of its tile and what goes into the attribute `finish`. */
@@ -272,51 +270,69 @@ export function dressed(geometry: T.BufferGeometry, matrix: T.Matrix4, paint: st
   const { min, max } = geometry.boundingBox!;
   const scale = new T.Vector3().setFromMatrixScale(matrix);
   const long = max.clone().sub(min).multiply(scale).toArray();
-  const local = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-  const part = local.clone().applyMatrix4(matrix);
-  const own = part.attributes.uv;
-  part.deleteAttribute("uv");
-  const count = part.attributes.position.count;
-  const surface = new Float32Array(count * 3);
+  // By hand and all at once: three's own ways would copy it four times, and there are thousands of parts
+  const [corners, ways, own] = ["position", "normal", "uv"].map((of) => geometry.attributes[of]?.array);
+  const index = geometry.index?.array;
+  const count = index?.length ?? geometry.attributes.position.count;
+  const [position, normal, surface, colors] = [0, 1, 2, 3].map(() => new Float32Array(count * 3));
+  const finishes = new Uint8Array(count * 4);
+  const [e, t] = [matrix.elements, new T.Matrix3().getNormalMatrix(matrix).elements];
+  const { r, g, b } = new T.Color(color);
   const { layer, finish } = finishOf(name);
+  for (let i = 0; i < count; i++) {
+    const from = (index ? index[i] : i) * 3;
+    const to = i * 3;
+    let x = corners[from], y = corners[from + 1], z = corners[from + 2];
+    position[to] = e[0] * x + e[4] * y + e[8] * z + e[12];
+    position[to + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+    position[to + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    x = ways[from];
+    y = ways[from + 1];
+    z = ways[from + 2];
+    const nx = t[0] * x + t[3] * y + t[6] * z, ny = t[1] * x + t[4] * y + t[7] * z, nz = t[2] * x + t[5] * y + t[8] * z;
+    const one = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+    normal[to] = nx * one;
+    normal[to + 1] = ny * one;
+    normal[to + 2] = nz * one;
+    colors[to] = r;
+    colors[to + 1] = g;
+    colors[to + 2] = b;
+    for (let k = 0; k < 4; k++) finishes[i * 4 + k] = finish[k];
+  }
   // Every board is cut from another piece of the tree
   const [shiftU, shiftV] = kind.flow ? [0, 0] : [(parts * 0.618) % 1, (parts * 0.381) % 1];
   parts++;
-  const from = kind.flow ? part : local;
   const round = type === "CylinderGeometry" && !kind.flow ? { u: Math.PI * (size.radiusTop! + size.radiusBottom!) * scale.x, v: long[1] } : type === "TorusGeometry" ? { u: Math.PI * 2 * size.radius!, v: Math.PI * 2 * size.tube! } : undefined;
   const metres = geometry.userData.metres as boolean | undefined; // its uv already is what we want
+  const at = (i: number) => (index && !kind.flow ? index[i] : i) * 3; // where a corner is in these two:
+  const [where, way] = kind.flow ? [position, normal] : [corners, ways];
+  const big = kind.flow ? [1, 1, 1] : scale.toArray();
   for (let i = 0; i < count; i += 3) {
-    normal.set(0, 0, 0);
-    for (let k = i; k < i + 3; k++) normal.add(position.fromBufferAttribute(from.attributes.normal, k));
-    const facing = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)];
-    const axis = facing.indexOf(Math.max(...facing));
-    const wrap = round && !(type === "CylinderGeometry" && axis === 1 && facing[1] > 2.9);
+    const p = at(i), q = at(i + 1), s = at(i + 2);
+    const x = Math.abs(way[p] + way[q] + way[s]), y = Math.abs(way[p + 1] + way[q + 1] + way[s + 1]), z = Math.abs(way[p + 2] + way[q + 2] + way[s + 2]);
+    const axis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    const wrap = round && !(type === "CylinderGeometry" && axis === 1 && y > 2.9);
     // u and v for each side; v follows the grain
-    let [a, b] = axis === 0 ? [2, 1] : axis === 1 ? [0, 2] : [0, 1];
+    let a = axis === 0 ? 2 : 0;
+    let b = axis === 1 ? 2 : 1;
     if (!kind.flow && long[a] > long[b]) [a, b] = [b, a];
     for (let k = i; k < i + 3; k++) {
       let u: number, v: number;
-      if (metres) [u, v] = [own.getX(k), own.getY(k)];
-      else if (wrap) [u, v] = [own.getX(k) * round.u, own.getY(k) * round.v];
-      else {
-        position.fromBufferAttribute(from.attributes.position, k);
-        if (!kind.flow) position.multiply(scale);
-        [u, v] = [position.getComponent(a), position.getComponent(b)];
+      if (metres || wrap) {
+        const uv = (index ? index[k] : k) * 2;
+        u = own[uv] * (metres ? 1 : round!.u);
+        v = own[uv + 1] * (metres ? 1 : round!.v);
+      } else {
+        u = where[at(k) + a] * big[a];
+        v = where[at(k) + b] * big[b];
         if (kind.flow && b === 1) v = -v; // rows of the picture run down
       }
-      surface.set([u / kind.size + shiftU, v / kind.size + shiftV, layer], k * 3);
+      surface[k * 3] = u / kind.size + shiftU;
+      surface[k * 3 + 1] = v / kind.size + shiftV;
+      surface[k * 3 + 2] = layer;
     }
   }
-  part.setAttribute("surface", new T.BufferAttribute(surface, 3));
-  const { r, g, b } = new T.Color(color);
-  const colors = new Float32Array(count * 3);
-  const finishes = new Uint8Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    colors.set([r, g, b], i * 3);
-    finishes.set(finish, i * 4);
-  }
-  part.setAttribute("color", new T.BufferAttribute(colors, 3));
-  part.setAttribute("finish", new T.BufferAttribute(finishes, 4, true));
-  for (const name of Object.keys(part.attributes)) if (!["position", "normal", "color", "surface", "finish"].includes(name)) part.deleteAttribute(name);
-  return part;
+  const part = new T.BufferGeometry();
+  for (const [name, list] of Object.entries({ position, normal, surface, color: colors })) part.setAttribute(name, new T.BufferAttribute(list, 3));
+  return part.setAttribute("finish", new T.BufferAttribute(finishes, 4, true));
 }

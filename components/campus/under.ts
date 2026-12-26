@@ -3,7 +3,7 @@ import * as T from "three";
 import type { createBasement, Hide } from "./basement";
 import { createStairs } from "./basement";
 import type { createBuilding } from "./building";
-import { breathe, type Person, type Place } from "./kit";
+import { breathe, hurry, type Person, type Place } from "./kit";
 import { createRoomLight } from "./light";
 import { areaAt, FOOT, type Flight, HATCH, HATCH_VIEW, OLD_FOOT, PLATFORMS, SECRET, STAIRS, STREET } from "./plan";
 import type { Near } from "./player";
@@ -321,7 +321,8 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
         if (crossing.gone > 0.75) black(true);
         if (crossing.gone > 0.8 + DARK) {
           crossing.busy = true;
-          load().then(
+          hurry(true);
+          load().finally(() => hurry(false)).then(
             () => way.to,
             () => way.from, // no connection: you stay where you were
           ).then((to) => {

@@ -71,80 +71,104 @@ export function* standingStill(world: T.Object3D) {
 }
 
 const same = new T.Matrix4();
+const nothing = () => {}; // out here: one made in `join` would keep all its lists in memory
+type List = { name: string; list: Float32Array; itemSize: number; normalized: boolean; bits: Uint32Array; size: number };
+/** Puts all of them into one list. Corners of a piece that are the same in everything are kept once: less memory, and the chip works out each only once. */
 function* join(all: Whole[]) {
-  const [first] = all;
   const counts = all.map(({ geometry }) => geometry.attributes.position.count);
   const total = counts.reduce((sum, count) => sum + count, 0);
   const shared = new T.BufferGeometry();
   const index = new Uint32Array(all.reduce((sum, { geometry }, i) => sum + (geometry.index?.count ?? counts[i]), 0));
-  for (const [name, { array, itemSize, normalized }] of Object.entries(first.geometry.attributes as Record<string, T.BufferAttribute>))
-    shared.setAttribute(name, new T.BufferAttribute(new (array.constructor as Float32ArrayConstructor)(total * itemSize), itemSize, normalized));
-  let [corner, at] = [0, 0];
-  const turned = new T.Matrix3();
+  const lists = Object.entries(all[0].geometry.attributes as Record<string, T.BufferAttribute>).map(([name, { array, itemSize, normalized }]): List => {
+    const list = new (array.constructor as Float32ArrayConstructor)(total * itemSize);
+    return { name, list, itemSize, normalized, bits: new Uint32Array(list.buffer), size: (list.BYTES_PER_ELEMENT * itemSize) / 4 };
+  });
+  const list = (of: string) => lists.find(({ name }) => name === of)?.list;
+  const places = (count: number) => 2 ** Math.ceil(Math.log2(count * 1.5));
+  const seen = new Int32Array(places(Math.max(...counts)));
+  const now = new Uint32Array(Math.max(...counts)); // which one stands for each
+  let [kept, at] = [0, 0];
   for (const [n, mesh] of all.entries()) {
     const { geometry, matrixWorld } = mesh;
-    for (const [name, { array, itemSize }] of Object.entries(geometry.attributes as Record<string, T.BufferAttribute>)) (shared.attributes[name].array as Float32Array).set(array, corner * itemSize);
+    const [from, count] = [kept, counts[n]];
+    for (const { name, list, itemSize } of lists) list.set((geometry.attributes[name] as T.BufferAttribute).array, from * itemSize);
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    if (!matrixWorld.equals(same)) {
-      const [position, normal] = [shared.attributes.position.array as Float32Array, shared.attributes.normal?.array as Float32Array | undefined];
-      turned.getNormalMatrix(matrixWorld);
-      const [e, t] = [matrixWorld.elements, turned.elements];
-      // By hand: three's own way takes five times as long, and there are a million of them
-      for (let i = corner * 3; i < (corner + counts[n]) * 3; i += 3) {
-        let [x, y, z] = [position[i], position[i + 1], position[i + 2]];
-        position[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
-        position[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-        position[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-        if (!normal) continue;
-        [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]];
-        const [a, b, c] = [t[0] * x + t[3] * y + t[6] * z, t[1] * x + t[4] * y + t[7] * z, t[2] * x + t[5] * y + t[8] * z];
-        const long = Math.sqrt(a * a + b * b + c * c) || 1;
-        normal[i] = a / long;
-        normal[i + 1] = b / long;
-        normal[i + 2] = c / long;
-      }
+    const room = seen.subarray(0, places(count)).fill(-1);
+    for (let i = 0; i < count; i += 4096) {
+      kept = keep(lists, from, i, Math.min(count, i + 4096), kept, room, now);
+      yield;
     }
-    const long = geometry.index?.count ?? counts[n];
-    const own = geometry.index?.array;
-    for (let i = 0; i < long; i++) index[at + i] = corner + (own ? own[i] : i);
+    if (!matrixWorld.equals(same)) put(matrixWorld, list("position")!, list("normal"), from, kept);
+    const long = geometry.index?.count ?? count;
+    point(index, at, long, now, geometry.index?.array);
     if (matrixWorld.determinant() < 0) for (let i = at; i < at + long; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]]; // a mirror turns them inside out
     mesh.userData.piece = { from: at, all: long, start: at, count: long, at: new T.Vector3().setFromMatrixPosition(matrixWorld) } satisfies Piece;
-    Object.assign(mesh, { geometry: shared, boundingSphere: geometry.boundingSphere!.clone().applyMatrix4(matrixWorld), matrixAutoUpdate: false, matrixWorldAutoUpdate: false, updateMatrixWorld: () => {} });
+    Object.assign(mesh, { geometry: shared, boundingSphere: geometry.boundingSphere!.clone().applyMatrix4(matrixWorld), matrixAutoUpdate: false, matrixWorldAutoUpdate: false, updateMatrixWorld: nothing });
     mesh.matrixWorld.identity();
-    corner += counts[n];
     at += long;
     yield;
   }
   shared.setIndex(new T.BufferAttribute(index, 1));
-  yield* shareCorners(shared);
+  for (const { name, list, itemSize, normalized } of lists) {
+    shared.setAttribute(name, new T.BufferAttribute(list.slice(0, kept * itemSize), itemSize, normalized));
+    yield;
+  }
 }
 
-/** Leaves one of all corners that are the same in everything: less memory, and the chip works out each only once. */
-function* shareCorners(shape: T.BufferGeometry) {
-  const { count } = shape.attributes.position;
-  const all = Object.entries(shape.attributes as Record<string, T.BufferAttribute>);
-  const lists = all.map(([, { array, itemSize }]) => ({ list: new Uint32Array(array.buffer), size: (array.BYTES_PER_ELEMENT * itemSize) / 4 })); // bit by bit
-  const twins = (a: number, b: number) => {
-    for (const { list, size } of lists) for (let k = 0; k < size; k++) if (list[a * size + k] !== list[b * size + k]) return false;
-    return true;
-  };
-  const seen = new Int32Array(2 ** Math.ceil(Math.log2(count * 1.5))).fill(-1); // by a number made of the corner, or the next free place
-  const now = new Uint32Array(count); // which one stands for each
-  let kept = 0;
-  for (let i = 0; i < count; i++) {
-    if (i % 4096 === 0) yield;
+// The long loops stand on their own: a browser makes a loop quick while it runs, but not one in a function that can wait
+
+/** Moves the corners `i` to `end` after `from` up to the ones already `kept`, but for those that are there. `seen` finds them by a number made of the corner, or in the next free place. */
+function keep(lists: List[], from: number, i: number, end: number, kept: number, seen: Int32Array, now: Uint32Array) {
+  const mask = seen.length - 1;
+  for (; i < end; i++) {
     let place = 0;
-    for (const { list, size } of lists) for (let k = i * size; k < (i + 1) * size; k++) place = Math.imul(place ^ list[k], 0x9e3779b1) ^ (place >>> 15);
-    place = (place ^ (place >>> 16)) & (seen.length - 1);
-    while (seen[place] >= 0 && !twins(seen[place], i)) place = (place + 1) & (seen.length - 1);
+    for (let l = 0; l < lists.length; l++) {
+      const { bits, size } = lists[l];
+      for (let k = (from + i) * size, last = k + size; k < last; k++) place = Math.imul(place ^ bits[k], 0x9e3779b1) ^ (place >>> 15);
+    }
+    place = (place ^ (place >>> 16)) & mask;
+    while (seen[place] >= 0 && !twins(lists, seen[place], from + i)) place = (place + 1) & mask;
     if (seen[place] < 0) {
-      for (const { list, size } of lists) for (let k = 0; k < size; k++) list[kept * size + k] = list[i * size + k];
+      for (let l = 0; l < lists.length; l++) {
+        const { bits, size } = lists[l];
+        for (let k = 0; k < size; k++) bits[kept * size + k] = bits[(from + i) * size + k];
+      }
       seen[place] = kept++;
     }
     now[i] = seen[place];
   }
-  const { array } = shape.index!;
-  for (let i = 0; i < array.length; i++) array[i] = now[array[i]];
-  yield;
-  for (const [name, { array, itemSize, normalized }] of all) shape.setAttribute(name, new T.BufferAttribute(array.slice(0, kept * itemSize), itemSize, normalized));
+  return kept;
+}
+
+/** Whether two corners are the same, bit by bit. */
+function twins(lists: List[], a: number, b: number) {
+  for (let l = 0; l < lists.length; l++) {
+    const { bits, size } = lists[l];
+    for (let k = 0; k < size; k++) if (bits[a * size + k] !== bits[b * size + k]) return false;
+  }
+  return true;
+}
+
+/** Puts corners where they stand in the world. By hand: three's own way takes five times as long, and there are a million of them. */
+function put(matrix: T.Matrix4, position: Float32Array, normal: Float32Array | undefined, from: number, till: number) {
+  const [e, t] = [matrix.elements, new T.Matrix3().getNormalMatrix(matrix).elements];
+  for (let i = from * 3; i < till * 3; i += 3) {
+    const [x, y, z] = [position[i], position[i + 1], position[i + 2]];
+    position[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+    position[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+    position[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+  }
+  if (!normal) return;
+  for (let i = from * 3; i < till * 3; i += 3) {
+    const [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]];
+    const [a, b, c] = [t[0] * x + t[3] * y + t[6] * z, t[1] * x + t[4] * y + t[7] * z, t[2] * x + t[5] * y + t[8] * z];
+    const long = Math.sqrt(a * a + b * b + c * c) || 1;
+    normal[i] = a / long;
+    normal[i + 1] = b / long;
+    normal[i + 2] = c / long;
+  }
+}
+
+function point(index: Uint32Array, at: number, long: number, now: Uint32Array, own?: ArrayLike<number>) {
+  for (let i = 0; i < long; i++) index[at + i] = now[own ? own[i] : i];
 }

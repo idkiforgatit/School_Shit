@@ -123,7 +123,7 @@ function flight(to: T.Object3D, [x, y, z]: Vec3, count: number, rise: number, tr
 }
 
 /** Soft darkness round everything that stands on the floor: a picture over floor and rugs. `surfaced` only knows that of the school. */
-function groundShade(to: T.Object3D, standing: T.Mesh[], corner = 0) {
+async function groundShade(to: T.Object3D, standing: T.Mesh[], corner = 0) {
   const cell = 0.06;
   const [wide, deep] = [Math.round((x1 - x0) / cell), Math.round((z1 - z0) / cell)];
   const [touch, over] = [new Float32Array(wide * deep), new Float32Array(wide * deep)];
@@ -133,6 +133,7 @@ function groundShade(to: T.Object3D, standing: T.Mesh[], corner = 0) {
     const { index, attributes } = mesh.geometry;
     const count = index ? index.count : (attributes.position?.count ?? 0);
     for (let i = 0; i < count; i += 3) {
+      if (i % 1500 === 0) await breathe();
       for (let k = 0; k < 3; k++) p[k].fromBufferAttribute(attributes.position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld);
       const low = Math.max(0, Math.min(p[0].y, p[1].y, p[2].y));
       // The walls themselves would leave a black line where they are cut away
@@ -164,8 +165,11 @@ function groundShade(to: T.Object3D, standing: T.Mesh[], corner = 0) {
         }
       }
   };
+  await breathe();
   blur(touch, 1);
+  await breathe();
   blur(over, 4);
+  await breathe();
   const pixels = new Uint8Array(wide * deep * 4);
   for (let i = 0; i < wide * deep; i++) {
     const [x, z] = [x0 + ((i % wide) + 0.5) * cell, z0 + (Math.floor(i / wide) + 0.5) * cell];
@@ -638,7 +642,7 @@ export async function createBasement(stage: Stage, font: string) {
       c.multiplyScalar(open);
     });
     await breathe();
-    w.attach(groundShade(root, meshes(w))); // it goes when what stands there goes
+    w.attach(await groundShade(root, meshes(w))); // it goes when what stands there goes
   }
   const shadeVault = (mesh: T.Mesh, count: number) =>
     tone(mesh, count, ({ x, z }, c) => {
@@ -653,7 +657,7 @@ export async function createBasement(stage: Stage, font: string) {
   await mergeGently(things, paint);
   await mergeGently(rugs, paint);
   await breathe();
-  groundShade(root, meshes(things), 0.5);
+  await groundShade(root, meshes(things), 0.5);
   await breathe();
   root.traverse((node) => {
     if (node instanceof T.Mesh) node.castShadow = false; // the lamps down here cast none

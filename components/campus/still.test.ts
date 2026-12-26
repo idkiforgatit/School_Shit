@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as T from "three";
 // @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { drawTogether, pieceOf, standStill } from "./still.ts";
+import { drawTogether, pieceOf, standingStill, standStill } from "./still.ts";
 
 const paint = new T.MeshBasicMaterial();
 /** All triangles of a world where they stand, with the side they face. */
@@ -53,6 +53,20 @@ test("What stands still looks the same afterwards, and only that is joined", () 
   assert.ok(!room.children.includes(left));
   left.add(new T.Mesh(new T.BoxGeometry(), paint));
   assert.ok(room.children.includes(left));
+});
+
+test("Something big is joined in steps, and no corner of it is kept twice", () => {
+  const room = new T.Scene();
+  const big = new T.Mesh(new T.PlaneGeometry(1, 1, 40, 40).toNonIndexed(), paint); // 9600 corners, 41 x 41 different ones
+  const small = new T.Mesh(new T.PlaneGeometry().toNonIndexed(), paint);
+  small.position.x = 2;
+  room.add(big, small);
+  const before = triangles(room);
+  let count = 0;
+  for (const steps = standingStill(room); !steps.next().done; ) count++;
+  assert.ok(count > 4);
+  assert.deepEqual(triangles(room), before);
+  assert.equal(big.geometry.attributes.position.count, 41 * 41 + 4);
 });
 
 test("Pieces of one material in a row are set up once, and each draws its own part", () => {

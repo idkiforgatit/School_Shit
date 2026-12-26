@@ -169,7 +169,7 @@ function* merging(root: T.Object3D, paint: T.Material) {
       yield;
     } else {
       // These have the same material as the plain parts. They share corners between triangles, so the others need an index too
-      for (const part of parts) part.setIndex(Array.from({ length: part.attributes.position.count }, (_, i) => i));
+      for (const part of parts) part.setIndex(new T.BufferAttribute(new Uint32Array(part.attributes.position.count).map((_, i) => i), 1));
       parts.push(...shapes);
     }
   return add(root, parts.length ? mergeGeometries(parts) : new T.BufferGeometry(), paint, [0, 0, 0]);
@@ -178,9 +178,13 @@ function* merging(root: T.Object3D, paint: T.Material) {
 export { plant };
 
 let since = 0;
+let step = 6;
+/** While you wait for it in the dark, there is nothing to see that could stop. */
+export const hurry = (on: boolean) => void (step = on ? 50 : 6);
 /** Between the steps of something big that is built while you play: after a few milliseconds of work it lets the picture go on. */
 export async function breathe() {
-  if (performance.now() - since > 4) await new Promise((next) => setTimeout(next));
+  if (performance.now() - since < step) return;
+  await new Promise((next) => setTimeout(next));
   since = performance.now();
 }
 

@@ -2,6 +2,48 @@
 
 Started from `main` at `011d723`. Work happens on the branch `claude/sharp-mccarthy-ubm5z4`.
 
+## Where it stands
+
+Old (`011d723`) against new, in turns in the same minutes, milliseconds of the processor's work per frame, median / 95th percentile:
+
+| Place | 4x, alone | 4x, with 15 friends | 6x, alone |
+|---|---|---|---|
+| Lounge | 9.0 / 11.6 → 6.7 / 10.4 | 18.1 / 22.0 → 14.2 / 17.5 | 25.8 / 29.6 → 18.7 / 22.1 |
+| Hall | 7.8 / 10.9 → 5.9 / 8.2 | 19.5 / 24.1 → 14.9 / 21.3 | 21.7 / 26.9 → 17.1 / 21.3 |
+| Classroom | 9.0 / 11.3 → 6.4 / 8.6 | 16.9 / 21.3 → 14.2 / 17.9 | 21.4 / 23.8 → 14.2 / 17.9 |
+| Yard | 7.9 / 10.4 → 5.9 / 7.7 | 15.2 / 19.6 → 12.8 / 15.5 | 16.1 / 21.6 → 11.9 / 16.2 |
+| Basement | 5.9 / 7.1 → 4.8 / 5.6 | 13.0 / 15.2 → 10.1 / 12.3 | 11.0 / 15.2 → 8.0 / 10.5 |
+| Rail tunnel | 8.0 / 10.3 → 6.7 / 10.3 | | |
+
+These are other minutes than the ones of the baseline further down, and the machine was about twice as fast in them. An hour earlier the same comparison gave 7.2 → 5.2 for the lounge. **What counts is the difference: 16 to 29% less alone, 16 to 24% less with 15 friends, 21 to 34% less at 6x.**
+On a computer screen (1280x720, 4x) it is 22 to 41% less.
+
+| | before | now |
+|---|---|---|
+| Drawing calls in the lounge, alone / with 15 friends | 121 / 138 | the same |
+| Memory (JavaScript), alone / with 15 friends | 251 / 266 MB | 222 / 237 MB |
+| Shapes on the graphics chip | 116 MB | 83 MB |
+| Memory after five more tours through the whole school | 53 MB in use | 51 MB, not growing |
+| Downloaded until you can walk, with the basement | 10.2 MB | 10.2 MB |
+| Longest stop you can see while walking round (4x, from two seconds after the start) | 1.9 s | 0.08 s |
+
+**The picture:** the first version against this one, from the same spots by day on a phone screen: basement, both platforms and the secret tunnel 0 to 0.01% of the pixels clearly different, lounge, hall, classroom, yard and cellar 0.02 to 0.5%, all of it people breathing at another moment. At night and in the simpler look it was compared with the version after round 1, with the same result.
+(Looking at the pictures themselves at the end showed that the secret tunnel had been dark in the earlier comparisons, which therefore meant nothing. These are new ones, reached on foot.)
+
+**The targets:**
+
+- *6 ms, and 8.3 ms for the slowest 5%, at 4x*: alone, hall, yard and basement are within it, lounge and classroom are just above in this run and were within it an hour before. With 15 friends it is missed on this machine: about twice as much as it should be.
+- *No stop above 50 ms while walking*: not quite. Single ones of 50 to 80 ms are left, and one of about 0.1 s while the screen is black on the stairs.
+- *120 frames a second on weak devices*: **not shown, and not claimed.** Nothing here has a graphics chip. On a weak one the limit is painting, and no way was found to paint clearly less without a visible difference; only round 8 helps there.
+
+**What to measure on the PC and the phone** (old version against this one, same spot, a minute each):
+
+1. PC, Chrome's developer tools, *Performance*, processor slowed 4 times, lounge: 8.8 ms before. If the difference holds there, about 6.6.
+2. The weak integrated graphics chip, whole screen: lounge (37 frames a second before) and yard (45 before). Does it switch to the simpler look after a while, and does that look all right?
+3. An ordinary phone with 5 or more real people in the lounge, ten minutes: does it get warm, does it stay smooth?
+4. The same phone on mobile data, talking to somebody on Wi-Fi: is the voice quicker, and does it ever hum or crackle?
+5. Going to the basement for the first time: any stop on the way?
+
 ## How it is measured
 
 Playwright with Chromium on a cloud machine **without a graphics card**, a phone-sized touch screen (740x340, pixel ratio 2), with the processor slowed 4 or 6 times.
@@ -48,7 +90,7 @@ A script played every game and used every thing to see that nothing in the list 
 ### 2. Corners that are the same are kept once
 
 A third of the 1.6 million corners in the lists were exact copies (triangles that share an edge had their own each).
-Merging them takes 33 MB off the graphics memory (116 → 83 MB of shapes) and 6% off the time of painting when only the corners count (software, tiny picture). Not one pixel differs. It costs about 0.15 s once, at the start.
+Merging them takes 33 MB off the graphics memory (116 → 83 MB of shapes) and 6% off the time of painting when only the corners count (software, tiny picture). Not one pixel differs. It cost 0.3 s once, at the start (I first thought 0.15), which round 9 made good.
 
 ### 3. No more freezes while you walk
 
@@ -107,9 +149,43 @@ In a real browser, on a clock that was turned by hand for two minutes:
 | 32 ms, and 20 ms with the simpler picture | stayed simple, and remembered it |
 | 6 slow seconds of every 30 (loading) | never switched |
 
+### 7. The last stops while you walk
+
+What was left of round 3 were about twelve stops of 50 to 130 ms, all from building the basement while you stand in the lounge. The small steps weren't small: `breathe` started its clock anew at every step, so twenty steps of 3 ms each never let a picture through. Now it counts from the last picture, and joining, dressing and shading the parts are cut into steps too.
+
+The walk through all rooms, 4 times slowed down, as it is now:
+
+| | before tonight | now |
+|---|---|---|
+| longest stop you can see, from two seconds after the start | 1.9 s | 0.08 s |
+| stops over 50 ms in the lounge while the basement is built (two starts) | 12 and 14 (after round 3) | 2 and 1 |
+| waiting in the dark when you go to the basement straight after the start | 9.8 s | 7.7 s |
+
+One stop of 0.13 s is still there on the way down, while the screen is black. While you wait in that dark, the steps are longer (`hurry`), so that you don't wait longer for a smoothness you can't see.
+
+### 8. The dark in corners costs half (computers)
+
+The last pass over the picture looked up 34 values for every pixel: sixteen times how dark, and sixteen times how far away. Both now lie in one place, so it looks up 17. That pass alone takes 46% less time (84 → 46 ms at 1280x720, software; how much that is on a real chip has to be measured there).
+Compared on one frozen frame in lounge, hall, classroom and yard by day, and in hall and yard at night: no pixel is off by more than 9 of 255, on average 0.1.
+Phones and the simpler look don't have this pass, so nothing changes there.
+
+### 9. The start, which I had made slower
+
+A check of everything against the first version showed it: joining the world at the start (rounds 1 and 2) took 0.34 s longer, 1.7 s at 4x. Now:
+
+- Equal corners are looked for within one piece instead of in the whole world, and before they are moved to their place: 0.31 → 0.16 s, tested on the real shapes, taken out of the running game. (One more thing learned: Chrome doesn't make a loop quick when the function around it can pause, so the long loops stand on their own.)
+- `dressed`, which lays a surface over each of about 15,000 parts, made four copies of each on the way. Now it writes the result directly: 0.48 → 0.23 s for all of them. Compared part by part: every number is the same to the last bit.
+
+| until you can walk | before tonight | after round 8 | now |
+|---|---|---|---|
+| no slowdown | 4.3 s | 4.7 s | 4.4 s |
+| 4x | 13.2 s | (12.1 → 13.8 s, another minute) | 12.7 s |
+
+So the start is as long as it was. What is left of it is spread over building the rooms, reading files and the first picture; no single thing stands out.
+
 ### Where the painting time goes (for weak graphics chips)
 
-The classic look of a computer (lounge, 800x450, painted by software), with one part of the shaders switched off at a time, in turns within one page:
+The simpler look that a slow computer gets (lounge, 800x450, painted by software), with one part of the shaders switched off at a time, in turns within one page:
 
 | without | time of painting |
 |---|---|
@@ -128,6 +204,10 @@ No single part stands out, and each of them is something you see. Software is al
 - **`WEBGL_multi_draw`** for pieces in a row (one call for many pieces): no gain in the page (+5%, within noise), and the browser's graphics process took three to four times as long.
 
 - **Sorting by shader program** on phones (41 → 31 program changes a frame) and **own shadow materials** for people and doors, so that nothing changes its program within a frame: no difference in the page (0.3%, 95% sure between -2.4 and 3.4%) nor in the browser's graphics process.
+
+- **Rust or WebAssembly**: not tried, because the profile speaks against it. The game's own code is spread over dozens of small things of which none takes 5% of a frame, so there is nothing to move there.
+
+- **A false alarm**: in between, the new version suddenly measured slower than the old one. That was the measuring tool: a second, small renderer for the faces was sometimes made first, and the main picture was then really painted by software. It is fixed there, and the numbers in "Where it stands" come from after that.
 
 From round 2 on, small changes are measured within one page: the change is switched on and off about 30 times in turn, because one start of a browser can be up to 20% faster than the next one of the same version.
 
