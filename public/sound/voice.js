@@ -104,16 +104,29 @@ class Mouth extends AudioWorkletProcessor {
   }
 }
 
-/** Plays packets as smoothly as they allow: a bit later on a line that stutters, and never later than it has to be. */
+const FADE = 120; // samples, 5 ms: one bit of sound goes over into another in so many
+const WAVE = [60, 360]; // samples in one wave of a voice, 400 to 67 Hz
+const SPAN = 2.5; // ms in one of the 100 drawers for how late packets come
+
+/**
+ * Plays what a friend says as soon as their line allows. It counts how late packets come, and stays only as far behind as nearly all of them need.
+ * When one is missing it hums on for a moment, and when they come in a heap it leaves out single waves of the voice until it has caught up.
+ */
 class Ear extends AudioWorkletProcessor {
   constructor() {
     super();
     this.step = RATE / sampleRate;
     this.tape = new Tape(this.step);
-    this.wait = 0.018; // seconds to have ready before it starts
-    this.least = Infinity; // that was ready lately
-    this.since = 0; // seconds that counts
-    this.hurry = 0; // seconds to catch up
+    this.time = 0; // all these in seconds
+    this.due = 0; // when the last packet would have come on a line without hiccups
+    this.late = new Float32Array(100);
+    this.late[5] = 1;
+    this.want = 0.018; // how far behind that it should play
+    this.have = 0; // and does
+    this.go = 0; // when to start
+    this.leave = 0; // from where on the tape something may be left out again
+    this.hummed = 0; // samples, just now
+    this.wave = 0; // how long the wave was that it hums
     this.on = false;
     this.last = true;
     this.gain = 0;
@@ -122,41 +135,85 @@ class Ear extends AudioWorkletProcessor {
   }
   take(packet) {
     if (packet.length !== HEAD + FRAME / 2) return;
+    this.plan();
     const state = { index: Math.min(88, packet[0] & 127), value: ((packet[1] | (packet[2] << 8)) << 16) >> 16 };
     this.last = packet[0] > 127;
-    for (let i = 0; i < FRAME; i++) this.tape.write(follow(state, i & 1 ? packet[HEAD + (i >> 1)] >> 4 : packet[HEAD + (i >> 1)] & 15) / 32768);
-    // Everything that was stuck came at once: go on with the newest
-    if (this.tape.left > (this.wait + 0.2) * RATE) this.tape.at = this.tape.end - this.tape.half - this.wait * RATE;
+    const { tape, wave } = this;
+    for (let i = 0; i < FRAME; i++) {
+      const real = follow(state, i & 1 ? packet[HEAD + (i >> 1)] >> 4 : packet[HEAD + (i >> 1)] & 15) / 32768;
+      const k = this.hummed && i < FADE ? i / FADE : 1;
+      tape.write(k < 1 ? real * k + tape.ring[(tape.end - wave) & (RING - 1)] * (1 - k) : real);
+    }
+    this.hummed = 0;
+    const spare = Math.floor(tape.left - this.want * RATE);
+    if (spare > RATE / 4) this.skip(spare); // far too much at once: go on with the newest
+  }
+  /** A packet is here: how late is it, and how far behind should we be? */
+  plan() {
+    const { time, late } = this;
+    this.due = this.last ? time : Math.min(time, this.due + FRAME / RATE);
+    const by = time - this.due;
+    this.due += by * 0.0005; // two clocks never run quite the same
+    for (let i = 0; i < 100; i++) late[i] *= 0.998;
+    late[Math.min(99, Math.floor((by * 1000) / SPAN))] += 0.002;
+    let [drawer, sum] = [0, late[0]];
+    while (sum < 0.97 && drawer < 99) sum += late[++drawer];
+    this.want = ((drawer + 1) * SPAN + 1) / 1000;
+    this.have = Math.max(0, this.tape.left) / RATE + by;
+    if (!this.on) this.go = time + this.want - this.have;
+  }
+  /** After how many samples the sound from there on repeats itself best, and how well: 1 is exactly. `way` is where to look, 1 ahead and -1 back. */
+  repeat(from, way) {
+    const { ring } = this.tape;
+    let [wave, like, own] = [WAVE[1], -1, 0];
+    for (let i = 0; i < FADE; i += 2) own += ring[(from + i) & (RING - 1)] ** 2;
+    if (own < 1e-4) return { wave, like: 1 }; // too quiet to hear
+    for (let to = WAVE[0]; to <= WAVE[1]; to += 2) {
+      let [both, other] = [0, 1e-9];
+      for (let i = 0; i < FADE; i += 2) {
+        const v = ring[(from + way * to + i) & (RING - 1)];
+        both += ring[(from + i) & (RING - 1)] * v;
+        other += v * v;
+      }
+      const now = both / Math.sqrt(own * other);
+      if (now > like) [wave, like] = [to, now];
+    }
+    return { wave, like };
+  }
+  /** Leaves out so many samples, without a click. */
+  skip(many) {
+    const { tape } = this;
+    const from = Math.floor(tape.at);
+    for (let i = -tape.half - 1; i < FADE; i++) {
+      const [k, to] = [Math.max(0, i / FADE), (from + many + i) & (RING - 1)];
+      tape.ring[to] = tape.ring[(from + i) & (RING - 1)] * (1 - k) + tape.ring[to] * k;
+    }
+    tape.at += many;
+    this.have -= many / RATE;
+    this.leave = tape.at + 2 * FADE;
   }
   process(_, [[out]]) {
-    const ready = this.tape.left / RATE;
-    const block = out.length / sampleRate;
-    if (!this.on && ready > (this.last ? 0 : this.wait)) this.on = true;
-    if (this.on && ready <= block) {
-      this.on = false;
-      this.hurry = 0;
-      if (this.last) this.tape.at = this.tape.end; // they stopped talking
+    const { tape } = this;
+    const need = out.length * this.step + 1;
+    this.time += out.length / sampleRate;
+    if (!this.on && tape.left > need && (this.last || this.time >= this.go)) this.on = true;
+    if (this.on && tape.left <= need) {
+      if (this.last) [this.on, tape.at] = [false, tape.end]; // they stopped talking
+      else if (this.hummed > 1200) this.on = false; // 50 ms are enough
       else {
-        this.wait = Math.min(0.25, this.wait + 0.015);
-        [this.least, this.since] = [Infinity, -4]; // careful for a while
+        if (!this.hummed) this.wave = this.repeat(tape.end - FADE, -1).wave;
+        for (; tape.left <= need; this.hummed++) tape.write(tape.ring[(tape.end - this.wave) & (RING - 1)] * 0.9985);
       }
     }
-    if (this.on && !this.last) {
-      // What was never needed in two seconds only makes them later: play a bit faster until most of it is gone
-      if (this.since >= 0) this.least = Math.min(this.least, ready);
-      if ((this.since += block) > 2) {
-        const spare = Math.max(0, this.least - 0.01) * 0.7;
-        this.hurry = Math.max(this.hurry, spare);
-        this.wait = Math.max(0.012, this.wait - spare);
-        [this.least, this.since] = [Infinity, 0];
-      }
-      this.hurry = Math.max(this.hurry, ready - this.wait - 0.05); // held up, and then all at once
+    const over = this.have - this.want;
+    if (this.on && over > 0.002 && tape.at > this.leave && tape.left > WAVE[1] + FADE + need) {
+      const { wave, like } = this.repeat(Math.floor(tape.at), 1);
+      if (like > (over > 0.05 ? 0.3 : 0.7)) this.skip(wave);
+      else this.leave = tape.at + FADE;
     }
-    const step = this.step * (this.hurry > 0 ? 1.03 : 1);
-    if (this.on) this.hurry -= 0.03 * block;
     for (let i = 0; i < out.length; i++) {
       this.gain += ((this.on ? 1 : 0) - this.gain) * 0.02; // no clicks
-      out[i] = this.on ? this.tape.read(step) * this.gain : 0;
+      out[i] = this.on ? tape.read(this.step) * this.gain : 0;
     }
     return true;
   }

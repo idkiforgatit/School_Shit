@@ -3,6 +3,7 @@ import { file } from "./file";
 import { onSpeaker, playOn } from "./piano-sound";
 
 const REST = 20_000; // ms that a muted microphone stays ready
+const LOUDEST = 8; // times what a speaker can do: all friends shouting at once
 
 /** What you chose in settings.tsx: which microphone ("" is the one of the device), without the noise round you, and how strong it and your friends are. */
 const wishes = { mic: "", clean: true, strength: 1, voices: 1 };
@@ -34,9 +35,11 @@ export async function openSoundLine(send: (packet: Uint8Array<ArrayBuffer>) => v
     void context.close();
     throw error;
   }
-  const all = new DynamicsCompressorNode(context, { threshold: -12, ratio: 8 }); // many at once don't crackle
+  // Many at once don't crackle. A compressor would do it too, but holds everything back for 6 ms
+  const soft = (v: number) => (Math.abs(v) < 0.8 ? v : Math.sign(v) * (0.8 + 0.2 * Math.tanh((Math.abs(v) - 0.8) / 0.2)));
+  const all = new WaveShaperNode(context, { curve: Float32Array.from({ length: 4097 }, (_, i) => soft((i / 2048 - 1) * LOUDEST)) });
   all.connect(context.destination);
-  const voices = new GainNode(context, { gain: wishes.voices });
+  const voices = new GainNode(context, { gain: wishes.voices / LOUDEST });
   voices.connect(all);
   const ears = new Map<number, { ear: AudioWorkletNode; loud: GainNode; side: StereoPannerNode }>();
   let mic: { stream: MediaStream; source: MediaStreamAudioSourceNode; boost: GainNode; level: AnalyserNode; mouth: AudioWorkletNode; id: string; clean: boolean } | undefined;
@@ -94,7 +97,7 @@ export async function openSoundLine(send: (packet: Uint8Array<ArrayBuffer>) => v
     tune(); // you may have chosen another one meanwhile
   }
   function tune() {
-    voices.gain.setTargetAtTime(wishes.voices, context.currentTime, 0.03);
+    voices.gain.setTargetAtTime(wishes.voices / LOUDEST, context.currentTime, 0.03);
     if (!mic) return;
     mic.boost.gain.setTargetAtTime(wishes.strength, context.currentTime, 0.03);
     if (mic.id === wishes.mic && mic.clean === wishes.clean) return;

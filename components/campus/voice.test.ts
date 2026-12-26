@@ -76,6 +76,7 @@ test("a line that stutters makes it later but not broken, and a long hold-up is 
   const jumpy = packets.map((p, i) => (last = Math.max(last, p.at + 0.02 + ((i * 7919) % 50) / 1000)) - p.at); // 20 to 70 ms, in order as on a real line
   const quiet = (out: number[]) => out.filter((_, i) => i % 128 === 0 && out.slice(i, i + 128).every((v) => Math.abs(v) < 0.01)).length * (128 / 48);
   const missing = quiet(listen(48000, 6, packets, (i) => jumpy[i]).slice(48000 * 2, 48000 * 5.8));
+  if (process.env.SHOW) console.log(missing, "ms missing on a line that stutters");
   assert.ok(missing < 80, `${missing} ms are missing`);
   const stuck = listen(48000, 6, packets, (i) => (packets[i].at > 2 && packets[i].at < 3 ? 3.02 - packets[i].at : 0.02));
   // The end comes when it is said, not a second later
@@ -85,8 +86,11 @@ test("a line that stutters makes it later but not broken, and a long hold-up is 
   const late = listen(48000, 7, louder, (i) => 0.02 + ((i * 7919) % 8) / 1000).findIndex((v) => Math.abs(v) > 0.2) / 48000 - 6;
   if (process.env.SHOW) console.log("later by", Math.round(late * 1000), "ms on a line of 20 to 28 ms");
   assert.ok(late < 0.065, `${late} s late`);
-  const after = say(48000, 1, () => 0);
-  assert.equal(after.length, 0);
+  // 0.15 s without a packet, and then all of them at once: half a second later they are nearly as close as before
+  const after = listen(48000, 7, louder, (i) => (louder[i].at > 5.35 && louder[i].at < 5.5 ? 5.52 - louder[i].at : 0.02)).findIndex((v) => Math.abs(v) > 0.2) / 48000 - 6;
+  if (process.env.SHOW) console.log("later by", Math.round(after * 1000), "ms half a second after a hold-up");
+  assert.ok(after < 0.075, `${after} s late after a hold-up`);
+  assert.equal(say(48000, 1, () => 0).length, 0);
 });
 
 test("you hear who is near you, less through a wall, and not from far away", () => {

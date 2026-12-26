@@ -71,6 +71,26 @@ The computer this was measured on is about half as fast as the owner's PC, so th
 - Whether a piece of a list is in sight no longer needs matrices, because the pieces stand in the world itself: 4.4% → 2.3%.
 - The computer's friends move their bones less often when they are far away or out of sight, as real ones already did.
 
+### 5. Voices arrive sooner
+
+What was slow was not the line but the player at the other end. After each hiccup it stayed further behind, up to a quarter of a second, and caught up by playing 3% faster, which takes seconds.
+The new one (`public/sound/voice.js`) counts how late packets come and stays only as far behind as 97% of them need. When a packet is missing it hums on for up to 50 ms, and when they come in a heap it leaves out single waves of the voice, so nobody's pitch changes. The compressor behind it held every voice back for 6 ms; a curve that only bends the loudest peaks does the same job at once.
+
+From mouth to ear, in a real browser and through the real server, over simulated lines (milliseconds, median, without what a microphone and a speaker need):
+
+| Line | before | after |
+|---|---|---|
+| good (20 ms there and back) | 44 | 34 |
+| Wi-Fi that holds everything up now and then (30 ms, 0.3% lost) | 160 | 97 |
+| mobile (60 ms, 1% lost) | 206 | 168 |
+
+In a simulation of a whole minute of speech, less of it is missing too: silent gaps on that Wi-Fi 3.5% → 2.0% of the time (and 2.8% hummed), on a bad line 11.2% → 7.9%. Half a second after a hold-up of 0.15 s a voice used to be 154 ms behind, now 47 ms.
+The lines are a model, not real Wi-Fi: the differences count, not the exact numbers.
+
+**Movement of friends**: measured the same way, somebody who starts, stops and turns is seen 2 to 4 cm from where they really are (95% within 6 to 16 cm). There was nothing left to gain, so it stayed as it is.
+
+Not built: sending every packet over two lines at once. On a line that loses packets it would take another 45 to 80 ms off, but on Wi-Fi hardly anything, and it doubles the traffic.
+
 ### Where the painting time goes (for weak graphics chips)
 
 The classic look of a computer (lounge, 800x450, painted by software), with one part of the shaders switched off at a time, in turns within one page:
