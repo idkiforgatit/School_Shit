@@ -85,7 +85,7 @@ function RoomPicker({ invite, onEnter }: { invite: string | null; onEnter: (id: 
   }, []);
 
   const choices = [...rooms.map(({ id }, i) => ({ id: id as string, name: t(NAMES[i]), ready: true })), ...(open?.topics ?? [])];
-  const invitedTo = invite && open && !choices.some(({ id }) => id === invite) ? invite : null; // a private one
+  const invitedTo = invite && !choices.some(({ id }) => id === invite) ? invite : null; // a private one, or one of the topics that are still to come: a quick tap has to end up there too
   const first = invite ?? rooms[0].id;
   const detail = ({ id, ready }: (typeof choices)[number]) => {
     const [here, voice] = [open?.here[id], open?.voice[id]];
