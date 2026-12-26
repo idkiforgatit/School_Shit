@@ -44,3 +44,16 @@ Now everything that never moves shares one list of corners and stands in the wor
 6x: lounge 20.9 → 15.6, classroom 19.7 → 14.9, yard 19.6 → 15.6. Pictures: the same (less than 0.2% of the pixels differ, on people who breathe).
 A first version drew the lawn in the lounge, because three.js calls its instanced meshes plain meshes too; the picture comparison caught it.
 A script played every game and used every thing to see that nothing in the list is ever moved.
+
+### 2. Corners that are the same are kept once
+
+A third of the 1.6 million corners in the lists were exact copies (triangles that share an edge had their own each).
+Merging them takes 33 MB off the graphics memory (116 → 83 MB of shapes) and 6% off the time of painting when only the corners count (software, tiny picture). Not one pixel differs. It costs about 0.15 s once, at the start.
+
+### Tried and dropped
+
+- **Sorting by shader program** on phones (41 → 31 program changes a frame) and **own shadow materials** for people and doors, so that nothing changes its program within a frame: no difference in the page (0.3%, 95% sure between -2.4 and 3.4%) nor in the browser's graphics process.
+
+From round 2 on, small changes are measured within one page: the change is switched on and off about 30 times in turn, because one start of a browser can be up to 20% faster than the next one of the same version.
+
+What is left of a frame in the lounge without slowdown, 1.6 ms: drawing calls 0.7, three.js looking through the world and the shadow 0.25, the game's own code 0.65. Before round 1 it was 2.7 to 3.3.

@@ -100,4 +100,33 @@ function join(all: Whole[]) {
     at += long;
   }
   shared.setIndex(new T.BufferAttribute(index, 1));
+  shareCorners(shared);
+}
+
+/** Leaves one of all corners that are the same in everything: less memory, and the chip works out each only once. */
+function shareCorners(shape: T.BufferGeometry) {
+  const { count } = shape.attributes.position;
+  const all = Object.entries(shape.attributes as Record<string, T.BufferAttribute>);
+  const lists = all.map(([, { array, itemSize }]) => ({ list: new Uint32Array(array.buffer), size: (array.BYTES_PER_ELEMENT * itemSize) / 4 })); // bit by bit
+  const twins = (a: number, b: number) => {
+    for (const { list, size } of lists) for (let k = 0; k < size; k++) if (list[a * size + k] !== list[b * size + k]) return false;
+    return true;
+  };
+  const seen = new Int32Array(2 ** Math.ceil(Math.log2(count * 1.5))).fill(-1); // by a number made of the corner, or the next free place
+  const now = new Uint32Array(count); // which one stands for each
+  let kept = 0;
+  for (let i = 0; i < count; i++) {
+    let place = 0;
+    for (const { list, size } of lists) for (let k = i * size; k < (i + 1) * size; k++) place = Math.imul(place ^ list[k], 0x9e3779b1) ^ (place >>> 15);
+    place = (place ^ (place >>> 16)) & (seen.length - 1);
+    while (seen[place] >= 0 && !twins(seen[place], i)) place = (place + 1) & (seen.length - 1);
+    if (seen[place] < 0) {
+      for (const { list, size } of lists) for (let k = 0; k < size; k++) list[kept * size + k] = list[i * size + k];
+      seen[place] = kept++;
+    }
+    now[i] = seen[place];
+  }
+  const { array } = shape.index!;
+  for (let i = 0; i < array.length; i++) array[i] = now[array[i]];
+  for (const [name, { array, itemSize, normalized }] of all) shape.setAttribute(name, new T.BufferAttribute(array.slice(0, kept * itemSize), itemSize, normalized));
 }

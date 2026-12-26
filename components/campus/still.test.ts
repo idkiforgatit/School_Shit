@@ -12,9 +12,9 @@ function triangles(world: T.Object3D) {
   world.traverse((node) => {
     if (!(node instanceof T.Mesh) || node instanceof T.InstancedMesh) return;
     const { index, attributes: { position } } = node.geometry as T.BufferGeometry;
-    const { start, count } = pieceOf(node) ?? { start: 0, count: index!.count };
+    const { start, count } = pieceOf(node) ?? { start: 0, count: position.count };
     for (let i = start; i < start + count; i += 3) {
-      const [a, b, c] = [0, 1, 2].map((k) => new T.Vector3().fromBufferAttribute(position, index!.getX(i + k)).applyMatrix4(node.matrixWorld));
+      const [a, b, c] = [0, 1, 2].map((k) => new T.Vector3().fromBufferAttribute(position, index?.getX(i + k) ?? i + k).applyMatrix4(node.matrixWorld));
       const face = new T.Triangle(a, b, c).getNormal(new T.Vector3()).multiplyScalar(node.matrixWorld.determinant() < 0 ? -1 : 1);
       found.push([...[a, b, c].map((v) => v.toArray().map((x) => x.toFixed(3)).join()).sort(), ...face.toArray().map((x) => Math.round(x * 100) + 0)].join(" "));
     }
@@ -29,7 +29,7 @@ function world() {
   shelf.rotation.y = 0.7;
   cat.userData.moves = true;
   room.add(shelf, cat, left);
-  const box = () => new T.Mesh(new T.BoxGeometry(1, 2, 3), paint);
+  const box = () => new T.Mesh(new T.BoxGeometry(1, 2, 3).toNonIndexed(), paint);
   const [a, mirrored, moving, many] = [box(), box(), box(), new T.InstancedMesh(new T.BoxGeometry(), paint, 2)];
   mirrored.scale.x = -1;
   mirrored.position.x = 4;
@@ -45,6 +45,7 @@ test("What stands still looks the same afterwards, and only that is joined", () 
   standStill(room);
   assert.deepEqual(triangles(room), before);
   assert.equal(a.geometry, mirrored.geometry);
+  assert.equal(a.geometry.attributes.position.count, 48);
   assert.ok(!pieceOf(moving) && !pieceOf(many));
   moving.parent!.position.x = 9;
   assert.notDeepEqual(triangles(room), before);
