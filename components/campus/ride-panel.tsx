@@ -2,12 +2,11 @@
 
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { cx } from "@/utils/cx";
-import { botsWith, type Call, COUNT } from "./calls";
+import { type Call, COUNT } from "./calls";
 import type { Question } from "./questions";
 import { Ended, Explained, type Quiz, Sheet, type Tried, useQuiz } from "./quiz-panel";
 import { inOrder, nth, readQuestions, writeQuestions } from "./race";
-import { GATES } from "./rail";
-import type { News } from "./ride";
+import { GATES, type News } from "./rail";
 import { t } from "./say";
 import { Lobby, useHost } from "./together";
 import { Answer, Face, Slab, useKey } from "./ui";
@@ -17,15 +16,12 @@ import type { Me } from "./wardrobe";
 import type { World } from "./world";
 
 type WorldRef = RefObject<World | null>;
-/** A race you ride in. `ms` is how long the computer's friends took. */
-type Racing = { id: number; who: number[]; ms: Record<number, number> };
+/** A race you ride in, and who else does, by id. */
+type Racing = { id: number; who: number[] };
 /** How the ride stands. `read` is what you got wrong and may read about now. */
 type State = { quiet: boolean; race?: Racing; question?: Question; read?: { question: Question; hint: string }; asked: number; say: string; good: boolean; tried: Tried[]; /** It is over, but you still see how. */ ended?: boolean; over?: "won" | "lost" };
 
 const SWIPE = 24; // px
-
-/** Who rides, by id. Alone you ride against two of the computer's friends. */
-const ridersOf = ({ joined }: Call, { you, real }: Together) => (joined.length > 1 ? joined : [you, ...botsWith(real).slice(0, 2).map((n) => -n)]);
 
 /** The rail chase, alone or against your friends: what it asks, the ride, and what to look at again. */
 export function RidePanel({ world, together, me }: { world: WorldRef; together: Together; me: Me }) {
@@ -34,14 +30,14 @@ export function RidePanel({ world, together, me }: { world: WorldRef; together: 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { calls: { race }, say, now } = together;
-  const { mine, lobby, other } = useHost(race, together);
+  const { mine, lobby, other, note } = useHost(race, together);
+  const alone = !together.mates.length;
 
   async function start(quiet: boolean, call?: Call) {
     if (busy) return;
     setBusy(true);
     setFailed(false);
     const round = quiz.round((tried) => setState((s) => s && { ...s, tried: [...s.tried, tried] }));
-    const who = call ? ridersOf(call, together) : [];
     const questions = call && (readQuestions(call.text) ?? Array.from({ length: GATES }, round.next));
     const begins = call?.begun ? call.begun.at + COUNT : 0;
     let i = 0;
@@ -49,7 +45,6 @@ export function RidePanel({ world, together, me }: { world: WorldRef; together: 
     const next = questions ? () => questions[i++ % questions.length] : round.next;
     const on = await world.current
       ?.ride(quiet, next, quiz.skill, (news: News) => {
-        if (news.kind === "home") return setState((s) => s?.race && { ...s, race: { ...s.race, ms: { ...s.race.ms, [news.id]: news.ms } } });
         if (news.kind === "ask") round.asked();
         if (news.kind === "right" || news.kind === "wrong") round.tried(news.question, news.kind === "right");
         if (news.kind === "right" && questions) knew |= 1 << questions.indexOf(news.question);
@@ -60,9 +55,9 @@ export function RidePanel({ world, together, me }: { world: WorldRef; together: 
           setTimeout(() => setState((s) => s && { ...s, over: news.won ? "won" : "lost" }), news.won ? 900 : 2600); // first you see how it ended
         }
         setState((s) => s && { ...s, ...told(news, s) });
-      }, call && questions && { id: call.id, start: begins, seed: call.seed, questions, who })
+      }, call && { id: call.id, start: begins, seed: call.seed, who: call.joined })
       .catch(() => setFailed(true));
-    if (on) setState({ quiet, race: call && { id: call.id, who, ms: {} }, asked: 0, say: quiet || call ? "" : t("Blot is behind you. Look in the mirror."), good: false, tried: [] });
+    if (on) setState({ quiet, race: call && { id: call.id, who: call.joined }, asked: 0, say: quiet || call ? "" : t("Blot is behind you. Look in the mirror."), good: false, tried: [] });
     setBusy(false);
   }
 
@@ -90,10 +85,10 @@ export function RidePanel({ world, together, me }: { world: WorldRef; together: 
   }, [id, begun]);
 
   if (state && !state.over) return <Riding world={world} state={state} together={together} me={me} />;
-  if (race && (lobby || (mine && busy))) return <Lobby world={world} call={race} who={race.begun ? ridersOf(race, together) : race.joined} together={together} me={me} />;
-  if (state?.race) return <Raced world={world} state={state} race={state.race} together={together} later={quiz.later} other={other} onAgain={other ? join : challenge} />;
+  if (race && (lobby || (mine && busy))) return <Lobby world={world} call={race} who={race.joined} together={together} me={me} />;
+  if (state?.race) return <Raced world={world} state={state} race={state.race} together={together} later={quiz.later} note={note} other={other} onAgain={other ? join : alone ? () => setState(undefined) : challenge} />;
   if (state) return <Result world={world} state={state} later={quiz.later} onAgain={() => start(false)} />;
-  return <Choose world={world} quiz={quiz} busy={busy} failed={failed} other={other} onRace={other ? join : challenge} onGo={start} />;
+  return <Choose world={world} quiz={quiz} busy={busy} failed={failed} note={note} other={other} onRace={alone ? undefined : other ? join : challenge} onGo={start} />;
 }
 
 /** What happened, in a few words. `was` is how it stood before. */
@@ -111,15 +106,16 @@ function told(news: News, was: State): Partial<State> {
   }
 }
 
-function Choose({ world, quiz, busy, failed, other, onRace, onGo }: {
-  world: WorldRef; quiz: Quiz; busy: boolean; failed: boolean;
+function Choose({ world, quiz, busy, failed, note, other, onRace, onGo }: {
+  world: WorldRef; quiz: Quiz; busy: boolean; failed: boolean; note: string;
   /** Who is waiting for you to race. */
   other?: string;
-  onRace: () => void; onGo: (quiet: boolean) => void;
+  /** Not when nobody else is here. */
+  onRace?: () => void; onGo: (quiet: boolean) => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   useCover(world, panel);
-  useKey("KeyE", (down) => down && !busy && onRace());
+  useKey("KeyE", (down) => down && !busy && (onRace ? onRace() : onGo(false)));
   // Loads while you read
   useEffect(() => void import("./blot").then((m) => m.loadBlot()).catch(() => {}), []);
   return (
@@ -132,8 +128,8 @@ function Choose({ world, quiz, busy, failed, other, onRace, onGo }: {
       quiz={quiz}
       actions={
         <>
-          <Slab size="l" tone="tomato" letter="E" disabled={busy} onClick={onRace} className="grow-[1.6]">{other ? t`Join ${other}` : t("Race")}</Slab>
-          <Slab size="l" tone="ink" disabled={busy} onClick={() => onGo(false)} className="px-2"><span className="shout-sm block text-center whitespace-normal">{t("Escape Blot")}</span></Slab>
+          {onRace ? <Slab size="l" tone="tomato" letter="E" disabled={busy} onClick={onRace} className="grow-[1.6]">{other ? t`Join ${other}` : t("Race")}</Slab> : null}
+          <Slab size="l" tone={onRace ? "ink" : "tomato"} letter={onRace ? undefined : "E"} disabled={busy} onClick={() => onGo(false)} className="px-2"><span className="shout-sm block text-center whitespace-normal">{t("Escape Blot")}</span></Slab>
           <Slab size="l" disabled={busy} onClick={() => onGo(true)} className="px-2"><span className="shout-sm block text-center whitespace-normal">{t("Just ride")}</span></Slab>
         </>
       }
@@ -141,7 +137,7 @@ function Choose({ world, quiz, busy, failed, other, onRace, onGo }: {
       <p className="text-title-3-medium">
         {t("Three arches, three answers. The right one makes you faster.")}
       </p>
-      <p role="status" className={cx("text-headline-medium", !failed && "sr-only")}>{failed ? t("The railway didn't load. Check your connection and try again.") : ""}</p>
+      <p role="status" className="text-headline-medium empty:hidden">{failed ? t("The railway didn't load. Check your connection and try again.") : note || (onRace ? "" : t("When friends are here you can race them."))}</p>
     </Sheet>
   );
 }
@@ -336,18 +332,18 @@ function Result({ world, state, later, onAgain }: { world: WorldRef; state: Stat
 }
 
 /** After a race: who came when. The others may still be on their way. */
-function Raced({ world, state, race, together, later, other, onAgain }: { world: WorldRef; state: State; race: Racing; together: Together; later: string; other?: string; onAgain: () => void }) {
+function Raced({ world, state, race, together, later, note, other, onAgain }: { world: WorldRef; state: State; race: Racing; together: Together; later: string; note: string; other?: string; onAgain: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   useCover(world, panel);
   const { you, name, last } = together;
   const [off, setOff] = useState<Record<number, boolean>>({}); // who got off before the end
-  const look = useEffectEvent(() => setOff(Object.fromEntries(race.who.map((id) => [id, id > 0 && id !== you && last(id)?.race !== race.id]))));
+  const look = useEffectEvent(() => setOff(Object.fromEntries(race.who.map((id) => [id, id !== you && last(id)?.race !== race.id]))));
   useEffect(() => {
     const timer = setInterval(() => look(), 1000);
     return () => clearInterval(timer);
   }, []);
   const times = together.times[race.id] ?? [];
-  const ms: Record<number, number> = { ...race.ms, ...Object.fromEntries(times.map(([id, time]) => [id, time * 10])) };
+  const ms: Record<number, number> = Object.fromEntries(times.map(([id, time]) => [id, time * 10]));
   const riders = inOrder(race.who.map((id) => ({ id, far: 0, ms: ms[id] })));
   const place = riders.findIndex((r) => r.id === you) + 1;
   return (
@@ -356,6 +352,7 @@ function Raced({ world, state, race, together, later, other, onAgain }: { world:
       tone="marigold"
       shape="tunnel"
       title={place === 1 ? t("You won") : t`You're ${nth(place)}`}
+      note={note}
       none={t("You didn't get to a question.")}
       tried={state.tried}
       later={later}

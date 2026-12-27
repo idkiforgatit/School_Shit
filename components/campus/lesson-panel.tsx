@@ -4,7 +4,6 @@ import { RiDoorOpenLine } from "@remixicon/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "@/utils/cx";
 import { boardLines, type LessonAction, type LessonState } from "./lesson";
-import { FRIENDS } from "./people";
 import { t } from "./say";
 import { AnswerButton, Face, HandIcon, MicButton, Quick, Slab, TalkingBars, useKey } from "./ui";
 import { useCover, useFaces } from "./use-room";
@@ -12,15 +11,12 @@ import type { Voice } from "./use-voice";
 import type { World } from "./world";
 
 const HIM = ["michael" as const];
-const FRIEND_WAIT = 12_000;
 const readingTime = (text: string) => 1200 + text.length * 70;
 
 /** What Michael says and how you answer, along the bottom of the picture, or beside it on a phone held sideways. */
-export function LessonPanel({ world, voice, real, state, title, send, onNext, onLearn, onLeave, onExam }: {
+export function LessonPanel({ world, voice, state, title, send, onNext, onLearn, onLeave, onExam }: {
   world: RefObject<World | null>;
   voice: Voice;
-  /** How many of the others are real friends. */
-  real: number;
   state: LessonState;
   /** The class it is for. */
   title?: string;
@@ -41,7 +37,6 @@ export function LessonPanel({ world, voice, real, state, title, send, onNext, on
   const last = state.beat === state.beats.length - 1;
   const talking = heard !== state.say;
   const yourTurn = Boolean(beat.answers) && state.hand;
-  const waiting = Boolean(beat.answers) && !state.hand && !state.friend;
 
   // Michael finishes the line, then moves on unless it was a question
   useEffect(() => {
@@ -53,17 +48,10 @@ export function LessonPanel({ world, voice, real, state, title, send, onNext, on
   }, [state.say, send]);
 
   useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => send("wait"), FRIEND_WAIT);
-    return () => clearTimeout(timer);
-  }, [waiting, send]);
-
-  useEffect(() => {
     const here = world.current;
-    // Real friends take the place of the computer's, who are not here to raise a hand then
-    here?.setHands([state.hand, ...FRIENDS.map((f, i) => f.name === state.friend && i >= real)]);
-    return () => here?.setHands([]);
-  }, [world, state.hand, state.friend, real]);
+    here?.setHand(state.hand);
+    return () => here?.setHand(false);
+  }, [world, state.hand]);
 
   useEffect(() => {
     world.current?.setBoard(boardLines(state));

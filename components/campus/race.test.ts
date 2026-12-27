@@ -6,7 +6,7 @@ import type { Question } from "./questions";
 // The app leaves out the ".ts" that Node needs
 registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
 const { createRail, GATES } = await import("./rail");
-const { createRider, inOrder, readQuestions, writeQuestions } = await import("./race");
+const { inOrder, readQuestions, writeQuestions } = await import("./race");
 
 const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const questions: Question[] = Array.from({ length: GATES }, (_, i) => ({ id: `${i}`, ask: `${i} + 3`, why: `It is ${i + 3}`, options: [0, 1, 2].map((k) => ({ text: `${i + 3 + k}`, ...(k && { hint: "Count again." }) })) }));
@@ -32,21 +32,6 @@ test("the same luck gives everybody the same line, and Blot can't end a race", (
   assert.ok(a.over === "won" && caught > 0, `${a.over} ${caught}`);
 });
 
-test("the computer rides to the end, better with more skill", () => {
-  const time = (skill: number) => {
-    let sum = 0;
-    for (let game = 1; game <= 12; game++) {
-      let i = 0;
-      const rail = createRail({ next: () => questions[i++ % GATES], skill: 0.3, race: true, luck: seeded(game) });
-      const ride = createRider(rail, skill, seeded(game * 31));
-      let t = 0;
-      for (; t < 400 && !rail.over; t += 1 / 30) rail.tick(1 / 30, ride(1 / 30));
-      assert.equal(rail.over, "won");
-      sum += t / 12;
-    }
-    return sum;
-  };
-  const [slow, fast] = [time(0), time(1)];
-  assert.ok(slow > fast + 8 && fast > 70 && slow < 220, `${slow} ${fast}`);
+test("who is there comes first, then who is nearer", () => {
   assert.deepEqual(inOrder([{ far: 5 }, { far: 9, ms: 90 }, { far: 7 }, { far: 9, ms: 80 }]).map((r) => r.ms ?? r.far), [80, 90, 7, 5]);
 });

@@ -21,6 +21,7 @@ export type Under = ReturnType<typeof createUnder>;
 
 const PACE = 1.5; // metres a second on the stairs
 const STEEP = 0.93; // how much you go down for a metre ahead
+const LONGEST = 15_000; // ms to wait in the dark for what is down there
 const DARK = 0.3; // seconds the picture takes to go black
 
 /** `flat` is through a door, `yaw` where the camera is then, if not behind you. */
@@ -152,10 +153,8 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
   /** Loads the rooms down there, once. */
   function load() {
     loading ??= (async () => {
-      const [basement, tunnel, secret, { loadProps, propNames }] = await Promise.all([import("./basement"), import("./tunnel"), import("./secret"), import("./props")]);
-      const zones = ["basement", "rails"];
-      await loadProps(zones);
-      if (zones.some((zone) => !propNames(zone).length)) throw new Error("no connection"); // or it stays empty until you reload
+      const [basement, tunnel, secret, { loadProps }] = await Promise.all([import("./basement"), import("./tunnel"), import("./secret"), import("./props")]);
+      await loadProps(["basement", "rails"]);
       if (gone) throw new Error("left");
       const made = { basement: [await basement.createBasement(stage, font), await tunnel.createBasementPlatform(font)], street: [await tunnel.createOldStation(stage, font)], secret: [await secret.createSecret(calm)], tunnel };
       for (const part of [...made.basement, ...made.street, ...made.secret]) {
@@ -322,7 +321,9 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
         if (crossing.gone > 0.8 + DARK) {
           crossing.busy = true;
           hurry(true);
-          load().finally(() => hurry(false)).then(
+          // Up here everything is there already. For the rest nobody waits in the dark for ever: it goes on loading, for the next time
+          const there = levelOf(way.to) === "up" ? Promise.resolve() : Promise.race([load(), new Promise((_, stop) => setTimeout(stop, LONGEST))]);
+          there.finally(() => hurry(false)).then(
             () => way.to,
             () => way.from, // no connection: you stay where you were
           ).then((to) => {

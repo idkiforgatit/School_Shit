@@ -76,6 +76,30 @@ test("a room that starts again is news to everybody", () => {
   assert.ok(again.version > last.version && again.seq > last.seq);
   assert.equal((all.hello(room, hello(a, { version: last.version, seen: last.seq }), 60_100) as Reply<string>).guests?.length, 1);
   assert.equal(typeof all.hello(room, hello(a, { state: [Date.now()] }), 60_200), "object", "the number of a race fits");
+  // Who still knows the whiteboard of before hears that it is another one, also when somebody has drawn on it already
+  const board = (of: ReturnType<typeof rooms>, key: string, now: number, more: object) => (of.hello(room, hello(key, { profile: profile("X"), ...more }), now) as Reply<string>).board;
+  const old = rooms();
+  const pen = { id: "one", kind: "pen", ink: "#26303d", size: 1, points: [0, 0, 9, 9] };
+  const before = board(old, a, 1000, { board: 0, draw: { put: [pen] } })!;
+  assert.equal(board(old, a, 1100, { board: before.v }), undefined, "nothing new");
+  const next = board(all, a, 60_300, { board: before.v })!;
+  assert.ok(next.all && next.all !== before.all);
+  board(all, b, 60_400, { draw: { put: [pen] } });
+  assert.deepEqual([board(all, a, 60_500, { board: before.v })!.all, board(all, a, 60_600, { board: next.v })!.all], [next.all, undefined]);
+});
+
+test("one address can't take every place and every room, and a class at school fits", () => {
+  const all = rooms();
+  const come = (room: string, who?: string, key = randomUUID(), now = 1000) => typeof all.hello(room, hello(key, { profile: profile("X") }), now, who);
+  const [open, mine] = [Array.from({ length: 4 }, () => randomUUID()), randomUUID()];
+  assert.equal(come(open[0], "school", mine), "object");
+  for (let i = 0; i < 39; i++) assert.equal(come(open[i % 2], "school"), "object", `${i} from one school`);
+  for (let i = 0; i < 200; i++) come(randomUUID(), "one script");
+  assert.ok(all.size < 40, String(all.size));
+  assert.equal(come(open[2], "one script"), "number");
+  assert.equal(come(open[2], "somebody else"), "object");
+  assert.equal(come(open[0], "school", mine), "object", "who is in stays in");
+  assert.equal(come(open[3], "one script", undefined, 60_000), "object", "it counts who is there now");
 });
 
 test("who is gone leaves, a full room is full, and nonsense is refused", () => {

@@ -150,6 +150,7 @@ export const THINGS: Thing[] = [
   })),
   {
     kind: "boss",
+    many: true,
     label: later("Boss exam"),
     place: { x: SHEET.x - 0.55, z: -4.25, turn: 2.7, pose: "Stand" },
     at: [SHEET.x, SHEET.y + 0.1, HOUSE.z0 + 0.1],

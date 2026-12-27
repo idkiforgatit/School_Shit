@@ -54,6 +54,8 @@ test("a route to a closed-off place is refused", () => {
 test("a route to somewhere past the walls gives up", () => {
   const start = performance.now();
   assert.equal(route({ x: 0, z: 0 }, { x: 40, z: 0 }, outside(10, 8)), undefined);
+  // What a changed page of a friend could say: this used up all the memory
+  for (const x of [-900, -5000, -90_000, 1e13]) assert.equal(route({ x: 0, z: 0 }, { x, z: 5 }, outside(10, 8)), undefined, String(x));
   assert.ok(performance.now() - start < 2000);
 });
 

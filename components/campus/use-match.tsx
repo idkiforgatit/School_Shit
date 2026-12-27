@@ -1,17 +1,18 @@
 "use client";
 // Calling a friend to a game for two, and starting it on both screens. The rules are in match.ts, duel.ts and hockey.ts.
 
-import { type RefObject, useEffect, useEffectEvent, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type Call, isOn } from "./calls";
 import { ACT, type Match, READY } from "./match";
-import { FRIENDS, type Look, RIVAL } from "./people";
+import type { Look } from "./people";
 import type { Question } from "./questions";
-import type { Quiz } from "./quiz-panel";
+import { type Poster, type Quiz, Sheet } from "./quiz-panel";
 import { readQuestions, writeQuestions } from "./race";
 import { t } from "./say";
-import { Lobby, useHost } from "./together";
-import { Slab, type Tone } from "./ui";
+import { Lobby, useHost, useInvite } from "./together";
+import { Slab, useKey } from "./ui";
 import type { Together } from "./use-friends";
+import { useCover } from "./use-room";
 import type { Me } from "./wardrobe";
 import type { World } from "./world";
 
@@ -23,13 +24,13 @@ export type Rival = { name: string; look: Look; start: number };
 export function useMatch(kind: "planes" | "hockey", { world, together, quiz, me, onStart }: { world: RefObject<World | null>; together: Together; quiz: Quiz; me: Me; onStart: (match: Match, next: () => Question, rival: Rival) => void }) {
   const call = together.calls[kind];
   const { you, say, now, last, mates, name } = together;
-  const { mine, lobby, other } = useHost(call, together);
-  const [asked, setAsked] = useState<number>(); // the call you know has come to nothing
+  const { mine, lobby, other, note } = useHost(call, together);
+  const { invite, note: sent } = useInvite();
+  const alone = !mates.length;
 
   /** Calls a friend. Both get the same questions. */
   function challenge() {
     const round = quiz.round(() => {});
-    setAsked(undefined);
     say({ kind, text: writeQuestions(Array.from({ length: MOST }, round.next)) });
   }
   const join = () => {
@@ -49,7 +50,7 @@ export function useMatch(kind: "planes" | "hockey", { world, together, quiz, me,
       id, foe, start, now, side: call.by === you ? 0 : 1,
       last() {
         const there = last(foe);
-        return there?.race === id ? there : undefined;
+        return there && Math.abs(there.race) === id ? there : undefined;
       },
       say: (...n) => say({ kind: "act", of: id, n }),
     };
@@ -62,18 +63,14 @@ export function useMatch(kind: "planes" | "hockey", { world, together, quiz, me,
     return () => clearTimeout(timer);
   }, [begun]);
 
-  const off = call?.off && call.by === you && call.id !== asked;
   return {
-    challenge,
-    join,
-    /** Who waits for you to join. */
+    alone,
+    /** On to a game, or to get somebody for it, and what the button for that says. `other` waits for you to join. */
+    go: other ? join : alone ? invite : challenge,
+    label: other ? t`Join ${other}` : alone ? t("Invite a friend") : t("Play a friend"),
     other,
-    /** Somebody real is here. */
-    friends: mates.some((m) => m.id > 0),
-    /** Nobody came. */
-    note: off ? t("Nobody could play just now.") : "",
-    /** You play the computer instead. */
-    forget: () => setAsked(call?.id),
+    /** What came of it. */
+    note: alone ? sent : note,
     waiting: call && (lobby || (begun && isOn(call, now()))) ? <Lobby world={world} call={call} who={call.joined} together={together} me={me} /> : null,
   };
 }
@@ -95,13 +92,15 @@ export function Countdown({ start, now }: { start: number; now: () => number }) 
   );
 }
 
-/** Who to play: a friend when there is one, or the computer. */
-export function Against({ duo: { other, friends, join, challenge }, tone, alone, onGo }: { duo: ReturnType<typeof useMatch>; tone: Tone; /** What it says when you play the computer. */ alone: string; onGo: () => void }) {
-  if (!other && !friends) return <Slab size="l" tone={tone} letter="E" onClick={onGo}>{alone}</Slab>;
+/** Before a game for two. It takes a friend who is here. */
+export function Choose({ world, quiz, duo, title, children, ...poster }: Poster & { world: RefObject<World | null>; quiz: Quiz; duo: ReturnType<typeof useMatch>; title: [label: string, big: string]; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useCover(world, panel);
+  useKey("KeyE", (down) => void (down && duo.go()));
   return (
-    <>
-      <Slab size="l" tone={tone} letter="E" onClick={other ? join : challenge} className="flex-auto!">{other ? t`Join ${other}` : t("Play a friend")}</Slab>
-      <Slab size="l" tone="ink" aria-label={t`Play ${t(FRIENDS[RIVAL].name)}`} onClick={onGo} className="flex-none!">{t(FRIENDS[RIVAL].name)}</Slab>
-    </>
+    <Sheet ref={panel} label={title[0]} title={title[1]} {...poster} quiz={quiz} actions={<Slab size="l" tone={poster.tone === "blue" ? "marigold" : "tomato"} letter="E" onClick={duo.go}>{duo.label}</Slab>}>
+      <p className="text-title-3-medium">{children}</p>
+      <p role="status" className="text-title-3-semibold empty:hidden">{duo.note || (duo.alone ? t("It takes two, and you're the only one here.") : "")}</p>
+    </Sheet>
   );
 }

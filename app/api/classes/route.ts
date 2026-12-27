@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { ROOM } from "@/components/campus/meet";
 import { type Classes, countOf, line, MOST } from "@/components/campus/study";
-import { addTopic, all, type Kept, open, save, topicOf, topics } from "./kept";
+import { whoIs } from "../friends/who";
+import { addTopic, all, type Kept, open, save, saveToday, today, topicOf, topics } from "./kept";
 import { failed, type Piece, readFile, study } from "./teacher";
 
 const A_DAY = 40; // materials for everybody together: whoever has the link spends the money of who has the key
+const FROM_ONE = 15; // of them from one address: a whole class at school shares one
 
 const no = (status: number) => new Response(null, { status });
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -49,6 +51,11 @@ export async function POST(request: Request) {
   const id = roomOf(request);
   if (!id) return no(400);
   if (!hasKey()) return no(503);
+  const who = whoIs((name) => request.headers.get(name)) ?? "";
+  const made = await today();
+  const enough = () => (all.busy.has(id) ? 409 : made[1] >= A_DAY || (who && (all.from.get(who) ?? 0) >= FROM_ONE) ? 429 : undefined); // one at a time
+  const early = enough();
+  if (early) return no(early); // before it has all come in
   const from = await form(request);
   if (from === undefined) return no(413);
   if (!from) return no(400);
@@ -69,10 +76,9 @@ export async function POST(request: Request) {
   const topic = from.has("topic");
   if (topic && (room.length || (await topicOf(id)))) return no(400);
   if (topic && (await topics()).length >= MOST.topics) return no(507);
-  const today = new Date().toISOString().slice(0, 10);
-  if (all.day !== today) Object.assign(all, { day: today, today: 0 });
-  if (all.busy.has(id)) return no(409); // one at a time
-  if (all.today >= A_DAY) return no(429);
+  await today(); // it may be tomorrow by now
+  const late = enough();
+  if (late) return no(late);
   const name = line(from.get("name"), MOST.name);
   if (!name) return no(400);
   let place = room.find((c) => c.name.toLowerCase() === name.toLowerCase());
@@ -84,7 +90,9 @@ export async function POST(request: Request) {
   const material: Kept = { id: randomUUID(), title, state: "making" };
   place.materials = [...place.materials.filter((m) => m.state !== "failed"), material];
   all.busy.add(id);
-  all.today++;
+  made[1]++;
+  all.from.set(who, (all.from.get(who) ?? 0) + 1);
+  void saveToday();
   if (topic) await addTopic(id, name);
   after(async () => {
     const course = await study(pieces, place.name, (made) => (material.made = made)).catch(failed).finally(() => all.busy.delete(id));

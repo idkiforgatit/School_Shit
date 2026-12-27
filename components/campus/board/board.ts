@@ -4,7 +4,7 @@ import { block, box, COLOR, drawn, group, merge, onPaper, rod, seeded, type Vec3
 import { HOUSE } from "../plan";
 import { spoken, t } from "../say";
 import type { Stage, View } from "../stage";
-import { apply, bounds, compare, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, LONGEST, MARKS, newId, type News, read, rub, SHEET, shift, type Step, straight, type Wide, widthOf } from "./items";
+import { apply, bounds, changes, compare, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, LONGEST, MARKS, newId, type News, read, rub, SHEET, shift, type Step, straight, type Wide, widthOf } from "./items";
 
 /** Where the board hangs, in metres. */
 export const BOARD = { x: 0.93, y: 1.53, z: HOUSE.z0 + 0.05, width: 2, height: 1.25 };
@@ -213,6 +213,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
 
   let line: { room: string; draw: (id: string, item?: Item) => void } | undefined;
   const told = new Map<string, { item: Item; long: number }>(); // what they know
+  let number = 0; // which board of this room yours is, see News
   let telling: ReturnType<typeof setTimeout> | undefined;
   let next = 0; // when they can hear more
   /** Tells them what is new, also while you still draw it: the longer a line gets, the less often, or voices would have to wait for it. */
@@ -246,7 +247,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   /** Keeps the board of the last room on this device: the server forgets it when everybody has left. */
   function save() {
     try {
-      localStorage.setItem(SAVED, JSON.stringify({ room: line?.room, items }));
+      localStorage.setItem(SAVED, JSON.stringify({ room: line?.room, number, items }));
     } catch {} // storage full or blocked: it stays until the page closes
   }
   const swap = (next: Item) => void (items = items.map((item) => (item.id === next.id ? next : item)));
@@ -325,32 +326,32 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
       const same = line?.room === to.room;
       line = to;
       if (same) return;
-      items = [];
+      [items, number] = [[], 0];
       [past, future] = [[], []];
       try {
         const kept = JSON.parse(localStorage.getItem(SAVED) ?? "{}");
-        if (kept.room === to.room) items = read(JSON.stringify(kept.items));
+        if (kept.room === to.room) [items, number] = [read(JSON.stringify(kept.items)), kept.number ?? 0];
       } catch {} // no storage: it starts empty
       know();
       set({ picked: undefined, typing: undefined });
       say();
     },
     /** What the others drew, or all that is on it when you come in. */
-    hear({ put, off, all, fresh }: News) {
-      if (all && fresh) {
-        told.clear(); // nobody has it any more: you bring it back
-        return share();
-      }
+    hear(news: News) {
       const busy = state.typing?.id ?? (act && "item" in act ? act.item.id : undefined); // what you have in hand is yours until you let go
-      const step: Step = [...(all ? compare(items, put) : [...put.map((item) => ({ id: item.id, item })), ...off.map((id) => ({ id }))])].filter(({ id }) => id !== busy);
+      const step = changes(items, news, number).filter(({ id }) => id !== busy);
+      if (news.all && news.all !== number) {
+        number = news.all;
+        told.clear(); // so `share` tells them what they don't have
+      }
       items = apply(items, step);
       before = apply(before, step);
-      for (const { id, item } of step as Step)
+      for (const { id, item } of step)
         if (item) told.set(id, { item, long: item.points.length });
         else told.delete(id);
       const { picked } = state;
       set({ picked: picked && items.find(({ id }) => id === picked.id) });
-      if (put.some(isWritten)) say(); // it may need letters that aren't here yet
+      if (news.put.some(isWritten)) say(); // it may need letters that aren't here yet
       save();
     },
     /** Hears about every change; the last one who asks. Returns how to stop. */

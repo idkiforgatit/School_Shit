@@ -1,7 +1,5 @@
 // What people look like: everything you can choose in the lockers. The model has a part for each (see person.ts and art/person.py).
 
-import { later } from "./say";
-
 export const STYLES = ["short", "spiky", "buzz", "curls", "afro", "long", "wavy", "ponytail", "bun", "braids", "headscarf"] as const;
 export const WEARS = ["tee", "hoodie", "sweater", "jersey", "jacket", "overalls"] as const;
 export const PRINTS = ["plain", "stripes", "block", "bolt", "smile", "ten", "mfc", "sixseven", "yalla", "error", "penguin", "cat", "stonks", "michael", "blot", "aura", "chic", "monday", "dog", "shark"] as const;
@@ -78,16 +76,6 @@ export const OUTFITS: Look[] = [
 const UNDER = ["style", "hair", "face", "eyes", "glasses"] as const;
 /** A look with a change. What covers the whole head comes off for something that would be under it. */
 export const changed = (look: Look, part: Partial<Look>): Look => ({ ...look, ...(COVERS.includes(look.hat) && UNDER.some((key) => key in part) ? { hat: "none" } : {}), ...part });
-
-/** They are played by the computer until real friends come and take their place. */
-export const FRIENDS: { name: string; look: Look }[] = [
-  { name: later("Maya"), look: { ...BASE, skin: "#b87650", hair: "#2a1a1c", style: "long", wear: "sweater", top: "#5f9f78", print: "stripes", second: "#f3ead8", shoes: "#f3ead8", glasses: "round" } },
-  { name: later("Leo"), look: { ...BASE, skin: "#f0c09a", hair: "#c2703a", face: "freckles", eyes: "#3f7f94", wear: "hoodie", top: "#4c8fd0", print: "bolt", second: "#efb13c", shoes: "#f3ead8", hat: "cap", hatColor: "#e2654f", tall: 2 } },
-  { name: later("Noa"), look: { ...BASE, skin: "#8a5538", hair: "#1f1719", style: "bun", wear: "jacket", top: "#ef8fa3", second: "#f3ead8", legs: "skirt", pants: "#24262e", feet: "boots", shoes: "#6a55a8", tall: 0, extra: "backpack", extraColor: "#6a55a8" } },
-];
-
-/** Which friend flies against you. */
-export const RIVAL = 1;
 
 const COLOR = /^#[0-9a-f]{6}$/;
 const LISTS: Partial<Record<keyof Look, readonly unknown[]>> = { style: STYLES, wear: WEARS, print: PRINTS, legs: LEGS, feet: FEET, hat: HATS, glasses: GLASSES, extra: EXTRAS, face: FACES, pet: PETS, tall: SIZES, wide: SIZES };

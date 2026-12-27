@@ -4,7 +4,7 @@
 import { RiPencilLine } from "@remixicon/react";
 import { useState } from "react";
 import { BigButton, Prompt } from "@/components/campus/controls";
-import { FRIENDS } from "@/components/campus/people";
+import { OUTFITS } from "@/components/campus/people";
 import { Answer, AnswerButton, DockButton, Face, HandIcon, NameTag, Quick, Slab, type Tone } from "@/components/campus/ui";
 import { useFaces } from "@/components/campus/use-room";
 
@@ -12,7 +12,7 @@ const TONES: [Tone, string][] = [
   ["tomato", "What you do next"], ["marigold", "Yours"], ["green", "Right"], ["pink", "A קטלה"],
   ["white", "Everything else"], ["ink", "On a white poster"], ["sky", "Air hockey"], ["blue", "Paper planes"],
 ];
-const looks = FRIENDS.map((f) => f.look);
+const looks = OUTFITS.slice(0, 3);
 
 export function Kit() {
   const faces = useFaces(looks);
@@ -56,8 +56,8 @@ export function Kit() {
         <p role="status" className="min-h-7 text-title-3-medium">{says}</p>
       </section>
       <section aria-label="Faces" className="flex">
-        {FRIENDS.map((f, i) => <Face key={f.name} src={faces[i]} className="size-24" />)}
-        <div className="relative ms-6 w-32"><NameTag name="Maya" talking /></div>
+        {looks.map((_, i) => <Face key={i} src={faces[i]} className="size-24" />)}
+        <div className="relative ms-6 w-32"><NameTag name="Dana" talking /></div>
       </section>
     </main>
   );

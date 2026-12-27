@@ -11,7 +11,7 @@ import type { Voice } from "./use-voice";
 
 export function VoiceSheet({ voice, together, onDone }: { voice: Voice; together: Together; onDone: () => void }) {
   const { party, say, ringing } = together;
-  const friends = together.mates.filter((m) => m.id > 0);
+  const friends = together.mates;
   const faces = useFaces(friends.map((m) => m.look));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onDone();

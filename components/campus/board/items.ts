@@ -188,14 +188,18 @@ export function read(saved: string | null): Item[] {
 
 /** One thing that is new, different (`item`) or gone (without), and how it was. */
 export type Step = { id: string; was?: Item; item?: Item }[];
-/** What the others did, or everything that is on it. `fresh` is a board nobody has touched yet. */
-export type News = { v: number; put: Item[]; off: string[]; all?: boolean; fresh?: boolean };
+/** What the others did, or everything that is on it: then `all` says which board that is. The server forgets a board when it starts again or everybody has left, and the next one has another number.
+ * ponytail: `fresh` is only for pages that were open before 2026-12-27, take it out some day */
+export type News = { v: number; put: Item[]; off: string[]; all?: number; fresh?: boolean };
 
 /** What has to happen to `from` to get `to`. */
 export function compare(from: Item[], to: Item[]): Step {
   const [old, now] = [from, to].map((items) => new Map(items.map((item) => [item.id, item])));
   return [...from.filter((i) => now.get(i.id) !== i).map((was) => ({ id: was.id, was, item: now.get(was.id) })), ...to.filter((i) => !old.has(i.id)).map((item) => ({ id: item.id, item }))];
 }
+/** What news change on your board, which is the one with the number `mine`. When the server has another one it has forgotten yours: what only you have stays, and you bring it back. */
+export const changes = (items: Item[], { put, off, all }: News, mine: number): Step =>
+  all ? compare(items, put).filter(({ item }) => item || all === mine) : [...put.map((item) => ({ id: item.id, item })), ...off.map((id) => ({ id }))];
 /** Does that. What isn't there yet comes on top. */
 export function apply(items: Item[], step: Step): Item[] {
   const next = new Map(items.map((item) => [item.id, item]));

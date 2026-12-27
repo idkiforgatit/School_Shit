@@ -169,8 +169,13 @@ export async function study(pieces: Piece[], name: string, onMade: (made: Materi
     inTurn(() => check(sheets.clued)),
     inTurn(() => check(sheets.bare, " They are from a game where you also get clues, which are left out here: the option is 0 wherever you would need them to be sure.")),
   ]) : undefined;
+  const lost: Failure[] = [];
   const parts = await Promise.all(units.map(({ say }, i) => inTurn(async () => {
-    const written = await ask(`the questions about unit ${i + 1}. These are all the units:\n${titles}\n\nStudents learned this in unit ${i + 1}:\n${say.join("\n")}`);
+    if (lost.length) return { questions: [], exam: [] }; // it would only cost money
+    const write = () => ask(`the questions about unit ${i + 1}. These are all the units:\n${titles}\n\nStudents learned this in unit ${i + 1}:\n${say.join("\n")}`);
+    let written = await write();
+    if (written === "broken") written = await write(); // whatever was wrong may be over by now
+    if (typeof written === "string") lost.push(written);
     let part: Part = readPart(typeof written === "string" ? {} : written, i);
     if (part.questions.length || part.exam.length) {
       const sheet = sheetOf(part);
@@ -179,6 +184,7 @@ export async function study(pieces: Piece[], name: string, onMade: (made: Materi
     onMade([++done, units.length]);
     return part;
   })));
+  if (lost.length) return lost[0]; // a course with a part missing looks finished, and nobody would know
   const questions = once(parts.flatMap((p) => p.questions));
   const exam = once([...questions, ...parts.flatMap((p) => p.exam)]).slice(questions.length); // nor what the games asked already
   if (questions.length < 3) return questions.length || exam.length ? "empty" : "broken"; // the games need a few
@@ -190,7 +196,7 @@ export async function study(pieces: Piece[], name: string, onMade: (made: Materi
 /** The text of a Word document, a PowerPoint or an Excel sheet: both are zips with XML in them. Throws when it is something else. */
 function office(zip: Buffer) {
   const end = zip.lastIndexOf("PK\x05\x06", undefined, "latin1");
-  let [at, room] = [zip.readUInt32LE(end + 16), 20e6]; // room: a small zip can unpack to something huge
+  let [at, room] = [zip.readUInt32LE(end + 16), 10e6]; // room: a small zip can unpack to something huge, and everybody who plays waits while it is read. A long chapter has 1 or 2 MB
   const files = new Map<string, string>();
   for (let i = zip.readUInt16LE(end + 10); i > 0; i--) {
     const [how, packed, long, from] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 20), zip.readUInt16LE(at + 28), zip.readUInt32LE(at + 42)];
@@ -200,21 +206,27 @@ function office(zip: Buffer) {
       const bytes = zip.subarray(start, start + packed);
       const xml = how ? inflateRawSync(bytes, { maxOutputLength: room }) : bytes;
       room -= xml.length;
+      if (room < 0) throw new Error("too big"); // what isn't packed has no limit of its own
       files.set(name, xml.toString("utf8"));
     }
     at += 46 + long + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
   }
   const signs: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  /** What is in every `<tag>`, up to its end. Looking for start and end in one go takes minutes when a thousand of them have no end. */
+  const each = (xml = "", tag: string) => xml.split(new RegExp(`<${tag}(?=[\\s/>])`)).slice(1).map((piece) => {
+    const [about, inside] = [piece.slice(0, piece.indexOf(">")), piece.slice(piece.indexOf(">") + 1)];
+    return { about, inside: about.endsWith("/") ? "" : inside.split(`</${tag}>`, 1)[0] };
+  });
   // Only what is written: between the other tags are the names of animations, and codes
   const wordsOf = (xml = "") =>
-    [...xml.matchAll(/<(?:[awm]:)?t(?:\s[^>]*)?>([^<]*)|<\/[aw]:p>|<[aw]:br\b|<w:tab\/>/g)].map(([tag, said]) => said ?? (tag === "<w:tab/>" ? "\t" : "\n")).join("")
+    [...xml.matchAll(/<(?:[awm]:)?t(?:\s[^<>]*)?>([^<]*)|<\/[aw]:p>|<[aw]:br\b|<w:tab\/>/g)].map(([tag, said]) => said ?? (tag === "<w:tab/>" ? "\t" : "\n")).join("")
       .replace(/&(amp|lt|gt|quot|apos);/g, (_, sign) => signs[sign]).replace(/\n\s*\n/g, "\n").trim();
   const words = (name: string) => wordsOf(files.get(name));
   const numbered = (name: RegExp) => [...files.keys()].flatMap((file) => name.exec(file)?.[1] ?? []).map(Number).sort((a, b) => a - b);
   // A cell says which of the shared texts is in it, or has a number or a text of its own
-  const texts = [...(files.get("xl/sharedStrings.xml") ?? "").matchAll(/<si>([^]*?)<\/si>/g)].map(([, xml]) => wordsOf(xml));
-  const sheet = (n: number) => [...files.get(`xl/worksheets/sheet${n}.xml`)!.matchAll(/<row\b[^]*?<\/row>/g)].map(([row]) =>
-    [...row.matchAll(/<c\b([^>]*?)(?:\/>|>([^]*?)<\/c>)/g)].map(([, about, cell = ""]) => {
+  const texts = each(files.get("xl/sharedStrings.xml"), "si").map(({ inside }) => wordsOf(inside));
+  const sheet = (n: number) => each(files.get(`xl/worksheets/sheet${n}.xml`), "row").map((row) =>
+    each(row.inside, "c").map(({ about, inside: cell }) => {
       const value = /<v>([^<]*)/.exec(cell)?.[1] ?? "";
       return /\bt="s"/.test(about) ? texts[Number(value)] : value || wordsOf(cell);
     }).filter(Boolean).join(" | ")).filter(Boolean).join("\n");

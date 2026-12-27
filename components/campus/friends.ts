@@ -8,7 +8,7 @@ import type { Look } from "./people";
 
 export type Friend = Guest<Look>;
 export type Friends = ReturnType<typeof createFriends>;
-/** "off" is no connection: then you play with the computer's friends. */
+/** "off" is no connection: then you are on your own. */
 export type Line = "joining" | "on" | "full" | "off";
 
 /** Sent by their number, so new ones go at the end. */
@@ -57,6 +57,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
   const draws = new Map<string, Item | undefined>(); // what is new on the whiteboard, and what is gone
   let sure = new Map<string, { item?: Item; at: number }>(); // what we said of it lately, in case it gets lost
   let board = 0; // which of it we know
+  let [within, quit] = [0, 0]; // the group you talk in with others, and the one you left yourself
   let ahead: number | undefined; // the server's clock minus ours
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
@@ -249,6 +250,16 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
       for (const id of heard.keys()) if (!here.has(id)) heard.delete(id);
       tell.guests(guests);
     } else if (moved) tell.guests(guests);
+    // Your group is over and you didn't leave it: what you say now was only for them
+    const party = group && guests.some((g) => g.group === group) ? group : 0;
+    const alone = within && !party && within !== quit;
+    within = party;
+    if (group !== quit) quit = 0;
+    if (alone) {
+      friends.onAlone?.();
+      // Nobody hears you until you are out of it too, and that waits for the last of your voice: it goes another way, and could come after this
+      setTimeout(() => group && !within && !over && friends.say({ kind: "quit" }), 400);
+    }
     for (const [id, ago, state] of reply.states) {
       const at = reply.now - ago;
       const friend = heard.get(id) ?? { line: [], behind: 0, wanted: 0, looked: got, lead: [0, 0, 0] };
@@ -284,7 +295,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
   }
 
   let count = 1e9; // numbers for what you say while there is nobody to number it
-  /** Without a connection you hear yourself, so everything works with the computer's friends. */
+  /** Without a connection you hear yourself, so what you can do alone still works. */
   function alone(saying: Word[]) {
     for (const word of saying) tell.said({ ...word, seq: ++count, by: you, at: now() });
   }
@@ -337,9 +348,12 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     },
     /** Hears voices: who it is, in the first byte, and then the packet. */
     onVoice: undefined as ((data: ArrayBuffer) => void) | undefined,
+    /** The others in your group are gone. Switch the microphone off: from now on anybody near you could hear it. */
+    onAlone: undefined as (() => void) | undefined,
     /** Sends a packet of your voice, unless the line can't keep up. */
     speak(packet: Uint8Array<ArrayBuffer>) {
-      if (socket && guests.length && socket.bufferedAmount < 1500) socket.send(packet);
+      // Without a version the server doesn't know you yet, and you don't know whether your group is still there
+      if (socket && version && guests.length && socket.bufferedAmount < 1500) socket.send(packet);
     },
     get guests() {
       return guests;
@@ -347,6 +361,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     /** The server's time in ms: the same for everybody. */
     now,
     say(word: Word) {
+      if (word.kind === "quit") quit = group;
       if (line === "off" || line === "full") return alone([word]);
       words.push(word);
       if (socket) again();

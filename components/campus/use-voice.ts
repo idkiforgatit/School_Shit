@@ -82,6 +82,7 @@ export function useVoice(net: RefObject<Friends | null>, world: RefObject<World 
       change({ blocked: line.blocked, status: friends?.live ? "connected" : performance.now() - since > PATIENCE ? "offline" : "connecting" });
       if (!friends) return;
       friends.onVoice = line.hear;
+      friends.onAlone = () => void (sound.current && listen(false).then(() => setNotice(t("Your group is over, so your microphone is off."))));
       if (friends.guests.length && friends.live) line.link(friends.room, friends.key);
       else if (!friends.guests.length) line.link();
       line.keep(friends.guests.map((g) => g.id));
@@ -106,7 +107,7 @@ export function useVoice(net: RefObject<Friends | null>, world: RefObject<World 
       removeEventListener("pointerdown", wake);
       removeEventListener("pagehide", leave);
     };
-  }, [inCall, net, world, change, leave]);
+  }, [inCall, net, world, change, leave, listen]);
   useEffect(() => leave, [leave]);
 
   return {

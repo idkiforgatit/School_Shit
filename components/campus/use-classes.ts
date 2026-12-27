@@ -40,13 +40,13 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export async function refreshClasses() {
   clearTimeout(timer);
   const room = here();
-  const answer = await call().catch(() => undefined);
-  if (!answer?.ok) return;
-  const { on, topic, classes }: Classes = await answer.json();
+  // `null` is a no, and nothing at all is no connection, or a server that is just starting again
+  const got: Classes | null | undefined = await call("", { signal: AbortSignal.timeout(15_000) }).then((answer) => (answer.ok ? answer.json() : answer.status < 500 ? null : undefined)).catch(() => undefined);
   if (room !== here()) return;
-  change({ on, topic, classes, known: true });
+  if (got) change({ on: got.on, topic: got.topic, classes: got.classes, known: true });
   clearTimeout(timer);
-  if (classes.some((c) => c.materials.some((m) => m.state === "making"))) timer = setTimeout(refreshClasses, 2500);
+  if (got === undefined) timer = setTimeout(refreshClasses, 5000);
+  else if (got?.classes.some((c) => c.materials.some((m) => m.state === "making"))) timer = setTimeout(refreshClasses, 2500);
 }
 
 /** What was made from the material of a class, once all of it is here. */

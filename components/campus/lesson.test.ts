@@ -24,10 +24,8 @@ test("the right answers reach x = 5, and restart clears the board", () => {
   assert.deepEqual(boardLines(lesson(end, "restart")), ["3x + 5 = 20"]);
 });
 
-test("questions wait for the student, even when a friend raises a hand", () => {
-  const state = play("next", "next", "wait", "next", { answer: "Subtract 5" });
-  assert.equal(state.beat, 1);
-  assert.equal(state.friend, "Maya");
+test("questions wait for the student, and an answer needs a hand up", () => {
+  assert.equal(play("next", "next", "next", { answer: "Subtract 5" }).beat, 1);
 });
 
 test("another lesson starts at its beginning, and the board keeps three lines", () => {
@@ -42,12 +40,9 @@ test("in Hebrew it is the same lesson", () => {
   speak("he");
   const hebrew: Beat[] = ourBeats();
   assert.equal(ourBeats(), hebrew); // or it would start again all the time
-  assert.deepEqual(hebrew.map((b) => [b.board, b.friend, b.answers?.map((a) => !a.hint)]), beats.map((b) => [b.board, b.friend, b.answers?.map((a) => !a.hint)]));
+  assert.deepEqual(hebrew.map((b) => [b.board, b.answers?.map((a) => !a.hint)]), beats.map((b) => [b.board, b.answers?.map((a) => !a.hint)]));
   for (const { say, answers = [] } of hebrew)
     for (const text of [say, ...answers.flatMap((a) => [a.label, a.hint ?? a.label])]) assert.match(text.replace(/\u2066[^\u2069]*\u2069/g, ""), /^[^A-Za-z+=]*[א-ת][^A-Za-z+=]*$/);
-  const waits = play({ learn: hebrew }, "next", "wait");
-  assert.match(waits.say, /מאיה/);
-  assert.equal(waits.friend, "Maya");
   const end = play({ learn: hebrew }, "next", "hand", { answer: hebrew[1].answers![0].label }, "next", "hand", { answer: hebrew[3].answers![1].label });
   assert.deepEqual(boardLines(end), ["3x + 5 = 20", "3x = 15", "x = 5"]);
   speak("en");

@@ -10,6 +10,7 @@ import ws from "next/dist/compiled/ws";
 import { ROOM } from "@/components/campus/meet";
 import { gently } from "./gently";
 import { rooms } from "./rooms";
+import { whoIs } from "./who";
 
 const LONGEST = 40_000; // bytes
 const MOST = 250; // messages a second from one line
@@ -55,7 +56,7 @@ function speak(id: string, key: string, packet: Uint8Array) {
   }
 }
 
-function open(id: string, socket: Socket) {
+function open(id: string, socket: Socket, who?: string) {
   let key = "";
   let [count, quiet] = [0, 0];
   const check = setInterval(() => {
@@ -92,7 +93,7 @@ function open(id: string, socket: Socket) {
     if (mouths.get(`${id} ${key}`) === socket) return socket.send("{}");
     const now = Date.now();
     if (typeof from?.ping === "number") socket.send(JSON.stringify({ pong: from.ping, now }));
-    const no = rooms.hear(id, from, now);
+    const no = rooms.hear(id, from, now, who);
     if (no === 409) {
       forget();
       return socket.send('{"again":true}');
@@ -120,7 +121,7 @@ export function answer(server: Server) {
     // Another site can't open one with your browser
     const ours = !origin || (URL.canParse(origin) && [host, forwarded].includes(new URL(origin).host));
     if (!ours || !ROOM.test(id)) return void socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-    sockets.handleUpgrade(request, socket, head, (line: Socket) => open(id, line));
+    sockets.handleUpgrade(request, socket, head, (line: Socket) => open(id, line, whoIs((name) => request.headers[name]?.toString(), request.socket.remoteAddress)));
   });
 }
 

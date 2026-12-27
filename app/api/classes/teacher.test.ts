@@ -50,6 +50,15 @@ test("a presentation is read with what the speaker says, in order, without the n
   assert.deepEqual(readFile(Buffer.from("\ufeffשלום", "utf16le")), { type: "text", text: "שלום" });
 });
 
+test("a sheet with thousands of empty rows, or one that was made to be slow, is read at once", () => {
+  const rows = '<row r="3" spans="1:4" ht="15.75" x14ac:dyDescent="0.25"/>'.repeat(20_000);
+  const start = performance.now();
+  assert.equal(read({ "xl/sharedStrings.xml": "<si/><si><t>dog</t></si>", "xl/worksheets/sheet1.xml": `<sheetData>${rows}<row r="1"><c r="A1" t="s"><v>1</v></c></row>${rows}</sheetData>` }), "dog");
+  for (const [name, part] of [["xl/worksheets/sheet1", "<row"], ["xl/worksheets/sheet1", "<row><c "], ["xl/sharedStrings", "<si>"], ["word/document", "<t "]]) read({ [`${name}.xml`]: part.repeat(100_000) });
+  assert.ok(performance.now() - start < 1500, `${performance.now() - start} ms`); // it was minutes
+  assert.equal(read({ "word/document.xml": `<w:t>${"a".repeat(21e6)}</w:t>` }), undefined); // also when nothing is packed
+});
+
 test("a Word document is read without its codes", () => {
   assert.equal(read({ "word/document.xml": `<w:p><w:r><w:instrText>HYPERLINK x</w:instrText><w:t xml:space="preserve">Na </w:t><w:t>+ Cl</w:t></w:r></w:p><w:p><w:t>Salt</w:t></w:p>` }), "Na + Cl\nSalt");
 });

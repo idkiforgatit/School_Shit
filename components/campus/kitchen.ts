@@ -4,7 +4,7 @@ import { MICHAEL } from "./calls";
 import { createBits, foodPaint, foodShape, paintOf, roast } from "./food";
 import { add, block, box, group, merge, mug, rod, type Vec3 } from "./kit";
 import { type Sheet } from "./lounge-furniture";
-import { loadProps, prop, propNames } from "./props";
+import { loadProps, prop } from "./props";
 import { BITES, brown, BURNT, done, FLAT, FOODS, type Held, numberOf, pack, RECIPES, SALT, sizeOf, SPOON, unpack } from "./recipes";
 import { later, t } from "./say";
 import { sounds } from "./sounds";
@@ -145,12 +145,11 @@ export function createKitchen(room: Room): Toy & {
   merge(waiting, inside);
   let scene: ReturnType<typeof build> | undefined;
   const ready = loadProps(["food"]).then(() => {
-    if (!propNames("food").length) return;
     waiting.removeFromParent();
     scene = build();
     stage.prepare();
     stage.settle();
-  });
+  }, () => {}); // without it the old one stays
 
   /** Or the vending machine would hide what you do at the wall. */
   const aside = () => void (stage.yaw = -0.85);

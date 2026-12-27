@@ -11,8 +11,8 @@ import { strike } from "./piano-sound";
 
 export type Rink = ReturnType<typeof createRink>;
 
-export function createRink(stage: Stage, next: () => Question, skill: number, tell: (news: News) => void, match?: Match) {
-  const game = createHockey(next, skill, match);
+export function createRink(stage: Stage, next: () => Question, tell: (news: News) => void, match: Match) {
+  const game = createHockey(next, match);
   const table = new T.Group();
   table.position.set(HOCKEY.x, HOCKEY.y, HOCKEY.z);
   const puck = prop(table, "basement/puck", [0, 0, 0]);
@@ -33,8 +33,8 @@ export function createRink(stage: Stage, next: () => Question, skill: number, te
     for (const news of all) {
       if (news.kind === "hit") sounds.clack(0.4 + news.hard);
       if (news.kind === "goal") sounds.whoosh();
-      if (news.kind === "right" || (news.kind === "settled" && news.who === 0 && !news.hint)) for (const [i, note] of [7, 11, 14].entries()) setTimeout(() => strike(note)(), i * 70);
-      if (news.kind === "wrong" || ((news.kind === "settled" || news.kind === "missed") && news.who === 0 && news.hint)) sounds.wrong();
+      if (news.kind === "settled" && news.who === 0 && !news.hint) for (const [i, note] of [7, 11, 14].entries()) setTimeout(() => strike(note)(), i * 70);
+      if ((news.kind === "settled" || news.kind === "missed") && news.who === 0 && news.hint) sounds.wrong();
       tell(news);
     }
   };
@@ -46,7 +46,7 @@ export function createRink(stage: Stage, next: () => Question, skill: number, te
       hand.x = hit.x - HOCKEY.x;
       hand.z = hit.z - HOCKEY.z;
     },
-    answer: (i: number) => react(game.answer(i)),
+    answer: game.answer,
     /** Every frame. `right` and `ahead` are the keys, -1 to 1. */
     tick(delta: number, right: number, ahead: number) {
       if (right || ahead) {

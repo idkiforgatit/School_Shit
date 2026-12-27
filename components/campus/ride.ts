@@ -9,25 +9,21 @@ import { asScreen } from "./light";
 import { strike } from "./piano-sound";
 import { RAILS } from "./plan";
 import type { Question } from "./questions";
-import { createRider } from "./race";
-import { createRail, type News as RailNews } from "./rail";
+import { createRail, type News } from "./rail";
 import { sounds } from "./sounds";
 import type { Stage, View } from "./stage";
 import type { createTunnel, Look } from "./tunnel";
 
 export type Ride = ReturnType<typeof createRide>;
-/** `home`: one of the computer's friends has reached the end. */
-export type News = RailNews | { kind: "home"; id: number; ms: number };
-/** All of it the same for everybody in it, except `lane`, the track you begin on. `last` is what was heard of a friend: nothing when the computer rides. */
+/** All of it the same for everybody in it, except `lane`, the track you begin on. `last` is what was heard of a friend. */
 export type Race = {
   id: number;
   /** When it starts, on the clock of `now`, in ms. */
   start: number;
   now: () => number;
   seed: number;
-  questions: Question[];
   lane: number;
-  others: { id: number; person: Person; lane: number; last?: () => (Moment & { ago: number }) | undefined }[];
+  others: { id: number; person: Person; lane: number; last: () => (Moment & { ago: number }) | undefined }[];
 };
 
 const BIG = 1.45; // Blot down here
@@ -45,8 +41,7 @@ export function createRide(
   tell: (news: News) => void,
 ) {
   const { room, camera, renderer, calm } = stage;
-  const lines = (questions: () => Question, start: number) => createRail({ next: questions, skill, quiet: !source, race: true, luck: seeded(race!.seed), start });
-  const rail = race ? lines(next, race.lane % 3) : createRail({ next, skill, quiet: !source });
+  const rail = createRail({ next, skill, quiet: !source, ...(race && { race: true, luck: seeded(race.seed), start: race.lane % 3 }) });
   const { cart, seat } = tunnel;
   const looks = DOWN; // the jumps and the trains are made for this order
   tunnel.lay(source ? looks.map((look, i) => ({ from: i ? rail.wall(i - 1) : 0, look })) : (["brick", "crystal", "lava", "brick"] as const).map((look, i) => ({ from: [0, 170, 370, 600][i], look })), rail.length, names, rail.jumps);
@@ -65,35 +60,26 @@ export function createRide(
   sit(you, cart);
   tunnel.paint(PAINTS[race?.lane ?? 0]);
 
-  // The others. The computer's friends ride by the same rules as you, of real ones you hear where they are
+  // The others: you hear where they are
   const riders = (race?.others ?? []).slice(0, tunnel.rivals.length).map((other, i) => {
     const rival = tunnel.rivals[i];
-    let asked = 0;
-    const theirs = other.last ? undefined : lines(() => race!.questions[asked++ % race!.questions.length], other.lane % 3);
-    const drive = theirs && createRider(theirs, clamp(skill + 0.1 - i * 0.15, 0, 1), seeded(race!.seed + 31 * (i + 1)));
     sit(other.person, rival.cart);
     rival.paint(PAINTS[other.lane]);
     const [side, ahead] = [other.lane % 3, other.lane > race!.lane]; // `ahead`: you see them in front of you
-    return { ...other, ...rival, theirs, drive, far: 0, side, ahead, push: ahead && side === race!.lane % 3 ? NEAR : 0, hop: 0, here: true, home: false, seen: new T.Vector3() };
+    return { ...other, ...rival, far: 0, side, ahead, push: ahead && side === race!.lane % 3 ? NEAR : 0, hop: 0, here: true, home: false, seen: new T.Vector3() };
   });
   let count = 9; // seconds to the start that you have heard
 
   /** Moves everybody else. */
-  function ridden(delta: number, waits: boolean) {
+  function ridden(delta: number) {
     for (const r of riders) {
-      if (r.theirs) {
-        if (!waits) r.theirs.tick(delta, r.drive!(delta));
-        [r.far, r.side] = [r.theirs.at, r.theirs.side];
-        if (r.theirs.over && !r.home) tell({ kind: "home", id: r.id, ms: race!.now() - race!.start });
-      } else {
-        const last = r.last!();
-        r.here = last?.race === race!.id;
-        if (last && r.here) {
-          // Where they must be by now
-          const goal = Math.min(rail.length, last.far + last.fast * Math.min(1.2, last.ago));
-          r.far = Math.abs(goal - r.far) > 25 ? goal : damp(r.far + last.fast * delta, goal, 5, delta);
-          r.side = damp(r.side, last.side, 12, delta);
-        }
+      const last = r.last();
+      r.here = last?.race === race!.id;
+      if (last && r.here) {
+        // Where they must be by now
+        const goal = Math.min(rail.length, last.far + last.fast * Math.min(1.2, last.ago));
+        r.far = Math.abs(goal - r.far) > 25 ? goal : damp(r.far + last.fast * delta, goal, 5, delta);
+        r.side = damp(r.side, last.side, 12, delta);
       }
       r.home ||= r.far > rail.length - 1 && !rail.over;
     }
@@ -222,7 +208,7 @@ export function createRide(
       sounds.clang(0.8);
     } else if (news.kind === "light") strike(19 + (Math.floor(rail.at) % 3) * 2)();
     else if (news.kind === "near") sounds.growl(1, 0.3 * beside);
-    else if (!source || news.kind === "home") return;
+    else if (!source) return;
     else if (news.won) for (const [i, note] of [7, 12, 16, 19, 24].entries()) setTimeout(() => strike(note)(), 200 + i * 120);
     else {
       sounds.growl(1, 0);
@@ -290,7 +276,7 @@ export function createRide(
         shake = Math.max(shake, 0.6);
         sounds.clang(0.45);
       }
-      ridden(delta, waits);
+      ridden(delta);
       const { at, side, lane, speed, boost, held, over: end } = rail;
       const [right, rise] = tunnel.bend(at);
       if (end) ended += delta;

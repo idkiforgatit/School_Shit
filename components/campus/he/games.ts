@@ -144,7 +144,6 @@ const he: Record<string, string> = {
   "Not quite. 3x means 3 times x. What undoes times 3?": "לא בדיוק. \u20663x\u2069 זה 3 כפול \u2066x\u2069. מה מבטל כפל ב־3?",
   "x is 5. Check it: 3 times 5, plus 5, is 20. Nice work, everyone.": "מצאנו אותו: \u2066x\u2069 הוא 5. בודקים: 3 כפול 5, ועוד 5, זה 20. כל הכבוד לכולם!",
   "Go ahead, what's your idea?": "יאללה, מה הרעיון?",
-  "{0} has an idea too. I'll wait a little longer for you. {1}": "גם ל{0} יש רעיון. אחכה לכם עוד קצת. {1}",
   "You turned it over.": "הפכתם את השבר.",
   "One piece too many.": "חלק אחד יותר מדי.",
   "Too many pieces. Count the tops once more.": "יותר מדי חלקים. חברו את המונים שוב.",

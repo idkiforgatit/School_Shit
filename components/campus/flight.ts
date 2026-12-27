@@ -32,10 +32,10 @@ const BALLOONS = ["#d9604a", "#2f8f8c", "#7a5fb8"];
 const TAIL = 28; // pieces of the line behind a plane
 const SCRAPS = 48;
 
-export function createFlight(stage: Stage, next: () => Question, skill: number, tell: (news: News) => void, match?: Match) {
+export function createFlight(stage: Stage, next: () => Question, tell: (news: News) => void, match: Match) {
   const { room, calm } = stage;
   const high = roofs(stage);
-  const duel = createDuel(next, skill, high, { x: LAUNCH.x, y: 4.2, z: LAUNCH.z - 1.5 }, match);
+  const duel = createDuel(next, high, { x: LAUNCH.x, y: 4.2, z: LAUNCH.z - 1.5 }, match);
   const all = new T.Group();
   const [you, rival] = duel.planes;
 
@@ -106,7 +106,6 @@ export function createFlight(stage: Stage, next: () => Question, skill: number, 
       const flat = Math.max(1, Math.hypot(turn, climb));
       const news = duel.tick(delta, { turn: turn / flat, climb: climb / flat, fire: firing });
       firing = false;
-      const time = duel.slow ? delta * 0.18 : delta;
       for (const n of news) {
         if (n.kind === "pop") {
           const colour = BALLOONS[n.question.options.findIndex((o) => o.hint === n.hint)] ?? BALLOONS[0];
@@ -132,7 +131,7 @@ export function createFlight(stage: Stage, next: () => Question, skill: number, 
         const flutter = calm ? 0 : Math.sin(seconds * 9 + i * 2) * 0.03;
         body.rotation.set(p.pitch, p.yaw, -p.turning * 0.95 + flutter + (p.dazed ? p.dazed * 9 : 0));
         body.visible = !p.safe || p.dazed > 0 || Math.floor(p.safe * 8) % 2 === 0; // blinks while it can't be hit
-        tail.add(p, time);
+        tail.add(p, delta);
       });
 
       balloons.forEach((mesh, i) => {
@@ -152,9 +151,9 @@ export function createFlight(stage: Stage, next: () => Question, skill: number, 
       balls.instanceMatrix.needsUpdate = true;
 
       bits.forEach((bit, i) => {
-        bit.left = Math.max(0, bit.left - time);
-        bit.way.multiplyScalar(1 - Math.min(0.9, time * 2.4)).setY(bit.way.y - time * 4);
-        bit.at.addScaledVector(bit.way, time);
+        bit.left = Math.max(0, bit.left - delta);
+        bit.way.multiplyScalar(1 - Math.min(0.9, delta * 2.4)).setY(bit.way.y - delta * 4);
+        bit.at.addScaledVector(bit.way, delta);
         bit.spin.set(bit.left * 8 + i, bit.left * 5, i);
         scraps.setMatrixAt(i, spot.compose(bit.at, turned.setFromEuler(bit.spin), size.setScalar(Math.min(1, bit.left * 2.5) || 0.0001)));
       });

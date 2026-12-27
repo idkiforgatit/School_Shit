@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+// @ts-expect-error newer than its types here
+import { registerHooks } from "node:module";
 import { test } from "node:test";
-// @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { ASK, type Calls, HAMSTER, hear, isOn, isOpen, MICHAEL, MOST, numberOf } from "./calls.ts";
+import type { Calls } from "./calls";
 import type { Kind, Said } from "./meet";
+// The app leaves out the ".ts" that Node needs
+registerHooks({ resolve: (name: string, context: unknown, next: (name: string, context: unknown) => unknown) => next(/^\.\/[\w/-]+$/.test(name) ? `${name}.ts` : name, context) });
+const { ASK, HAMSTER, hear, isOn, isOpen, MICHAEL, MOST, numberOf } = await import("./calls");
 
 const say = (...words: Partial<Said>[]) => words.reduce<Calls>((calls, word, i) => hear(calls, { seq: i + 1, by: 1, at: i * 100, ...word } as Said), {});
 
@@ -12,15 +16,13 @@ test("a call for a pile fills up, and who it is for says where", () => {
   const spot = { kind: "spot", of: 1, n: [5, -6, 1] } satisfies Partial<Said>;
   assert.equal(say({ kind: "pile", n: [2] }, { ...spot, by: 3 }).pile!.begun, undefined, "not for others to say");
   assert.deepEqual(say({ kind: "pile", n: [2] }, { ...spot, by: 2 }).pile!.begun, { at: 100, x: 5, z: -6, out: true });
-  assert.ok(say({ kind: "pile", n: [-2] }, spot).pile!.begun, "the caller says it for the computer's friends");
 });
 
-test("Michael can be jumped on, and whoever plays the friends that called it says where", () => {
+test("Michael can be jumped on, and who called it says where", () => {
   assert.equal(numberOf(HAMSTER, 1), MICHAEL);
   const spot = { kind: "spot", of: 1, n: [5, -6, 1] } satisfies Partial<Said>; // he never gets away
   assert.deepEqual(say({ kind: "pile", n: [HAMSTER] }, { kind: "in", of: 1, by: 2 }, spot).pile!.begun, { at: 200, x: 5, z: -6, out: false });
-  const bored = say({ kind: "pile", n: [HAMSTER, -2] }, { kind: "in", of: 1 }, spot).pile!;
-  assert.deepEqual([bored.by, bored.joined, Boolean(bored.begun)], [-2, [-2, 1], true]);
+  assert.equal(say({ kind: "pile", n: [HAMSTER] }, { kind: "in", of: 1, by: 2 }, { ...spot, by: 2 }).pile!.begun, undefined, "nobody else does");
 });
 
 test("no from who it is for ends it, and only one runs at a time", () => {
@@ -37,7 +39,7 @@ test("who leaves the room is out of every call, and takes along what only they c
   assert.deepEqual([on.off, on.joined], [false, [3]], "the others still jump");
   assert.ok(say(pile, { kind: "in", of: 1, by: 3 }, gone(2)).pile!.off, "nobody left to jump on");
   assert.ok(say(pile, gone(1)).pile!.off, "nobody left to jump");
-  assert.ok(say({ kind: "pile", n: [-2] }, { kind: "in", of: 1, by: 3 }, gone(1)).pile!.off, "nobody to say where");
+  assert.ok(say({ kind: "pile", n: [HAMSTER] }, { kind: "in", of: 1, by: 3 }, gone(1)).pile!.off, "nobody to say where");
   for (const kind of ["race", "boss"] as const) {
     assert.ok(say({ kind }, { kind: "in", of: 1, by: 2 }, gone(1))[kind]!.off);
     assert.deepEqual(say({ kind }, { kind: "in", of: 1, by: 2 }, gone(2))[kind]!.joined, [1]);
@@ -52,7 +54,9 @@ test("when more want to come than fit, the first ones do", () => {
 });
 
 test("nonsense starts nothing", () => {
-  for (const n of [[], [-7], [1.5], [2, -9], [2, 3]]) assert.equal(say({ kind: "pile", n }).pile, undefined, String(n));
+  for (const n of [[], [0], [-2], [-7], [1.5]]) assert.equal(say({ kind: "pile", n }).pile, undefined, String(n));
+  for (const n of [[-90000, 5], [5, 5e4], [150, 0], [5]]) assert.equal(say({ kind: "pile", n: [2] }, { kind: "spot", of: 1, by: 2, n }).pile!.begun, undefined, `nobody can be at ${n}`);
+  for (const n of [[-12, 17], [313, 4], [315, -57], [301, 70]]) assert.ok(say({ kind: "pile", n: [2] }, { kind: "spot", of: 1, by: 2, n }).pile!.begun, `somebody can be at ${n}`);
 });
 
 test("a race starts when who called it says so, and stands beside a pile", () => {
@@ -65,6 +69,9 @@ test("a game for two takes two, starts without waiting, and comes to nothing whe
   const call = { kind: "planes", text: "q" } as const;
   assert.deepEqual(say(call, { kind: "in", of: 1, by: 2 }, { kind: "in", of: 1, by: 3 }).planes!.joined, [1, 2], "the first one who comes plays");
   assert.ok(say(call, { kind: "in", of: 1, by: 2 }, { kind: "go", of: 1 }).planes!.begun);
-  const alone = say(call, { kind: "go", of: 1 }).planes!;
-  assert.ok(alone.off && !alone.begun);
+  for (const kind of ["planes", "race"] as const) {
+    const alone = say({ ...call, kind }, { kind: "go", of: 1 })[kind]!;
+    assert.ok(alone.off && !alone.begun, kind);
+  }
+  assert.ok(say({ kind: "boss", text: "q" }, { kind: "go", of: 1 }).boss!.begun, "you can fight the exam alone");
 });

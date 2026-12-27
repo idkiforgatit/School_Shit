@@ -9,7 +9,7 @@ import { Sheet, useQuiz } from "./quiz-panel";
 import { later, list, t, tx } from "./say";
 import { Answer, Face, Slab, type Tone, useKey } from "./ui";
 import { useCover, useFaces } from "./use-room";
-import { jumpers, type Mate, type Together } from "./use-friends";
+import type { Mate, Together } from "./use-friends";
 import type { Me } from "./wardrobe";
 import type { World } from "./world";
 
@@ -112,7 +112,7 @@ const some = (n: number) => (n === 1 ? t("1 kid") : t`${n} kids`);
 
 /** A call for a קטלה: join in, or get away when it is on you. Then what came of it. */
 export function PileCall({ together, world, me }: { together: Together; world: WorldRef; me: Look }) {
-  const { calls: { pile }, you, name, now, real } = together;
+  const { calls: { pile }, you, name, now } = together;
   const open = useOpen(pile, now);
   const [after, setAfter] = useState<Call>(); // it has just happened
   const old = useEffectEvent((at: number) => now() - at > 5000); // you did something else meanwhile
@@ -127,7 +127,7 @@ export function PileCall({ together, world, me }: { together: Together; world: W
 
   if (after && after.id === pile?.id) {
     const { begun, on, off } = after;
-    const n = jumpers(after, real).length;
+    const n = after.joined.length;
     if (off && ![after.by, ...after.joined].includes(you)) return null;
     const who = <bdi key="who">{name(on)}</bdi>;
     return (
@@ -146,16 +146,12 @@ export function PileCall({ together, world, me }: { together: Together; world: W
 }
 
 function Asked({ call, together, world, me }: { call: Call; together: Together; world: WorldRef; me: Look }) {
-  const { you, name, now, say, mates, real } = together;
+  const { you, name, now, say, mates } = together;
   const joined = call.joined.includes(you);
-  // The computer's friends think about it for a moment
-  const waited = now() - call.at;
-  const all = jumpers(call, real).filter((id, i) => call.joined.includes(id) || waited > 900 + i * 700);
-  const faces = useFaces(all.map((id) => (id === you ? me : (mates.find((m) => m.id === id)?.look ?? me))));
+  const faces = useFaces(call.joined.map((id) => (id === you ? me : (mates.find((m) => m.id === id)?.look ?? me))));
   const join = () => {
     say({ kind: "in", of: call.id });
-    // Maya, Leo and Noa may be somewhere else on every screen: it happens where the caller is
-    world.current?.hurry(call.on < 0 && call.on !== HAMSTER && call.by > 0 ? call.by : call.on);
+    world.current?.hurry(call.on);
   };
   const no = () => say({ kind: "no", of: call.id });
   useKey("KeyJ", (down) => down && !joined && join());
@@ -167,8 +163,8 @@ function Asked({ call, together, world, me }: { call: Call; together: Together; 
       tone="pink"
       title={tx("{0} on {1}!", <Katla key="k" />, <bdi key="who">{name(call.on)}</bdi>)}
       more={
-        <span className="flex shrink-0" role="img" aria-label={t`${some(all.length)} in`}>
-          {faces.slice(0, 6).map((src, i) => <Face key={all[i]} src={src} className="-ms-1 size-11" />)}
+        <span className="flex shrink-0" role="img" aria-label={t`${some(call.joined.length)} in`}>
+          {faces.slice(0, 6).map((src, i) => <Face key={call.joined[i]} src={src} className="-ms-1 size-11" />)}
         </span>
       }
       actions={joined ? null : (
@@ -264,8 +260,8 @@ export function Invited({ together, world }: { together: Together; world: WorldR
   );
 }
 
-/** Who may still come. To a game for two also who is busy: they may be looking at how the last one ended. */
-const undecided = (call: Call, mates: Mate[]) => mates.filter((m) => m.id > 0 && (!m.busy || isDuo(call)) && !call.joined.includes(m.id) && !call.not.includes(m.id));
+/** Who may still come. Also who is busy: they may stand at the same platform, or look at how the last one ended. */
+const undecided = (call: Call, mates: Mate[]) => mates.filter((m) => !call.joined.includes(m.id) && !call.not.includes(m.id));
 
 /** For what you call each other to in a panel. Who called it starts it: when everybody has answered, or the time is up. Who leaves the panel before that is out. */
 export function useHost(call: Call | undefined, { you, now, say, mates, name }: Together) {
@@ -285,7 +281,26 @@ export function useHost(call: Call | undefined, { you, now, say, mates, name }: 
   useEffect(() => () => left(), []);
   /** Who waits for you to join. */
   const other = call && !mine && open && call.joined.length < MOST[call.kind] ? name(call.by) : undefined;
-  return { mine, lobby, other };
+  const [old] = useState(call?.id); // from before you came here
+  /** Nobody came. */
+  const note = call?.off && call.by === you && call.id !== old && !call.not.includes(you) ? t("Nobody could play just now.") : "";
+  return { mine, lobby, other, note };
+}
+
+/** Gives a friend the link to this room, and what to say about it. */
+export function useInvite() {
+  const [note, setNote] = useState("");
+  async function invite() {
+    const url = `${location.origin}/${location.hash}`;
+    try {
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) return await navigator.share({ title: "Recess", url });
+      await navigator.clipboard.writeText(url);
+      setNote(t("Link copied, send it to a friend"));
+    } catch (error) {
+      if ((error as Error).name !== "AbortError") setNote(t("Copy the link from the address bar"));
+    }
+  }
+  return { invite, note };
 }
 
 /** While friends make up their mind. */

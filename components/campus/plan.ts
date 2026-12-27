@@ -147,7 +147,6 @@ export const ARCADE: Place = { x: 311.4, z: -3.55, turn: Math.PI, pose: "Stand" 
 /** The table made of a cable drum, for board games. */
 export const DRUM = { x: 307.3, z: 2.65 };
 
-/** The first three of the lounge, the class and the basement are taken by FRIENDS, in the same order. */
 export const SEATS: { lounge: Place[]; class: Place[]; yard: Place[]; basement: Place[] } = {
   lounge: [
     den(-0.44, -2.86, 0.1, "Sofa"), den(1.9, -0.85, -0.85, "Beanbag"), at(TABLES[0], -0.68, -0.9),
@@ -188,6 +187,10 @@ export function examSpot(i: number, n: number): Place {
   const out = 1 + (row * 0.45) / Math.hypot(dx, dz);
   return { x: CLASS_X + dx * out, z: dz * out - 4.35, turn: Math.atan2(-dx, -dz), pose: "Stand" };
 }
+
+/** Whether anybody can be there, up here or underground. */
+export const isInside = (x: number, z: number) =>
+  [WORLD, BASEMENT, SECRET, PLATFORMS.basement, PLATFORMS.street].some((s) => x > s.x0 - 0.5 && x < s.x1 + 0.5 && z > s.z0 - 0.5 && z < s.z1 + 0.5);
 
 export function areaAt(x: number, z: number): Area {
   if (x > 200) return "basement";

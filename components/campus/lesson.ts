@@ -1,6 +1,6 @@
 // A lesson: what Michael says, writes and asks. Plain data plus a pure reducer. The one here is ours, the ones about your own material are Claude's (teacher.ts).
-import { createQuiz, own, type Topic } from "./questions";
-import { type Lang, later, spoken, t } from "./say";
+import { createQuiz, type Topic } from "./questions";
+import { type Lang, spoken, t } from "./say";
 
 /** An answer without a hint is the correct one. */
 type Answer = { label: string; hint?: string };
@@ -11,15 +11,12 @@ export type Beat = {
   board?: string;
   /** Makes this beat a question: the lesson waits here for the student. */
   answers?: Answer[];
-  /** Who raises a hand if the student hasn't after a while. */
-  friend?: string;
 };
 
 const write = (): Beat[] => [
   { say: t("Hi everyone, I'm Michael. Today we find x. Here is our problem."), board: "3x + 5 = 20" },
   {
     say: t("What should we do first? Raise your hand if you know."),
-    friend: "Maya",
     answers: [
       { label: t("Subtract 5") },
       { label: t("Divide by 3"), hint: t("That can work, but it gives messy fractions. What would undo the + 5?") },
@@ -28,7 +25,6 @@ const write = (): Beat[] => [
   { say: t("Yes. Take 5 away from both sides."), board: "3x = 15" },
   {
     say: t("Now how do we get x by itself?"),
-    friend: "Leo",
     answers: [
       { label: t("Subtract 3"), hint: t("Not quite. 3x means 3 times x. What undoes times 3?") },
       { label: t("Divide by 3") },
@@ -53,10 +49,10 @@ export function askingBeats(topic: Topic): Beat[] {
   ];
 }
 
-export type LessonState = { beats: Beat[]; beat: number; say: string; hand: boolean; friend?: string };
+export type LessonState = { beats: Beat[]; beat: number; say: string; hand: boolean };
 
-/** `next` is Michael moving on unasked; `wait` is nobody raising a hand for a while; `learn` is another lesson. */
-export type LessonAction = "next" | "wait" | "hand" | "restart" | { answer: string } | { learn: Beat[] };
+/** `next` is Michael moving on unasked; `learn` is another lesson. */
+export type LessonAction = "next" | "hand" | "restart" | { answer: string } | { learn: Beat[] };
 
 const at = (beats: Beat[], beat: number): LessonState => ({ beats, beat, say: beats[beat].say, hand: false });
 
@@ -67,7 +63,7 @@ export const boardLines = ({ beats, beat }: LessonState) => beats.slice(0, beat 
 
 export function lesson(state: LessonState, action: LessonAction): LessonState {
   const { beats, beat } = state;
-  const { say, answers, friend = beat % 2 ? later("Maya") : later("Leo") } = beats[beat];
+  const { say, answers } = beats[beat];
   if (action === "restart") return at(beats, 0);
   if (action === "next") {
     // A hand raised early stays up, so the answers show as soon as Michael asks
@@ -76,10 +72,6 @@ export function lesson(state: LessonState, action: LessonAction): LessonState {
   if (action === "hand") {
     const hand = !state.hand;
     return { ...state, hand, say: hand && answers ? t("Go ahead, what's your idea?") : say };
-  }
-  if (action === "wait") {
-    if (!answers || state.hand || state.friend) return state;
-    return { ...state, friend, say: t`${t(friend)} has an idea too. I'll wait a little longer for you. ${own(say)}` };
   }
   if ("learn" in action) return action.learn === beats ? state : at(action.learn, 0);
   const answer = state.hand && answers?.find((a) => a.label === action.answer);

@@ -7,8 +7,8 @@ import type { Class, Content, Material } from "@/components/campus/study";
 export type Kept = Omit<Material, "count"> & { content?: Content };
 export type Room = (Omit<Class, "materials"> & { materials: Kept[] })[];
 type Named = { id: string; name: string }[];
-const kept = globalThis as { recessClasses?: { files: Map<string, Promise<unknown>>; busy: Set<string>; day: string; today: number; writing: Promise<unknown> } };
-export const all = (kept.recessClasses ??= { files: new Map(), busy: new Set(), day: "", today: 0, writing: Promise.resolve() });
+const kept = globalThis as { recessClasses?: { files: Map<string, Promise<unknown>>; busy: Set<string>; from: Map<string, number>; writing: Promise<unknown> } };
+export const all = (kept.recessClasses ??= { files: new Map(), busy: new Set(), from: new Map(), writing: Promise.resolve() });
 
 const FOLDER = process.env.RECESS_DATA || path.join(/* turbopackIgnore: true */ process.cwd(), "data");
 const fileOf = (name: string) => path.join(/* turbopackIgnore: true */ FOLDER, `${name}.json`);
@@ -38,6 +38,18 @@ function write(name: string, what: unknown) {
 
 export const open = (id: string) => list<Room>(id);
 export const save = (id: string, room: Room) => write(id, room.map((c) => ({ ...c, materials: c.materials.filter((m) => m.state === "ready") })).filter((c) => c.materials.length));
+
+/** The day and how many courses were made on it, always the same list. A restart doesn't start it again. `all.from` has how many of them came from which address, only in memory. */
+export async function today() {
+  const made = await list<[day: string, count: number]>("today");
+  const day = new Date().toISOString().slice(0, 10);
+  if (made[0] !== day) {
+    [made[0], made[1]] = [day, 0];
+    all.from.clear();
+  }
+  return made;
+}
+export const saveToday = async () => write("today", await today());
 
 /** The rooms somebody made for a topic, as long as there is something to learn in them. */
 export async function topics() {

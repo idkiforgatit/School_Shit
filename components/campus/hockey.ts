@@ -1,6 +1,5 @@
-// Air hockey, without any 3D. After every goal there is a question: get yours right and it counts, get it right after your rival's and that one doesn't.
-// You are 0 and play from +z, your rival is 1. Metres, from the middle of the field.
-// Against a friend (see match.ts) both get the question, and the first right answer decides. The puck belongs to whose half it is in: only there it is hit,
+// Air hockey against a friend (see match.ts), without any 3D. After every goal both get a question, and the first right answer decides whether it counts.
+// You are 0 and play from +z, your friend is 1. Metres, from the middle of the field. The puck belongs to whose half it is in: only there it is hit,
 // and the other one sees where it must be by now. So your own hand is never late.
 import { ACT, type Match } from "./match";
 import { HOCKEY } from "./plan";
@@ -11,10 +10,8 @@ type Moving = Spot & { vx: number; vz: number };
 export type News =
   | { kind: "hit"; hard: number }
   | { kind: "goal"; by: number; question: Question }
-  | { kind: "right"; by: number; question: Question }
-  | { kind: "wrong"; by: number; question: Question; hint: string }
   | { kind: "over"; won: boolean }
-  /** Against a friend: `by` scored, and `who` decided it. Nobody did when the time was up. */
+  /** `by` scored, and `who` decided it. Nobody did when the time was up. */
   | { kind: "settled"; by: number; who?: number; counts: boolean; question: Question; hint?: string }
   /** `who` was wrong, and the other one still has a try. */
   | { kind: "missed"; who: number; question: Question; hint: string }
@@ -22,33 +19,23 @@ export type News =
   | { kind: "left" };
 export type Hockey = ReturnType<typeof createHockey>;
 
-export const POINTS = 5;
-export const DUO = 3; // against a friend, who also knocks goals out by being right
+export const POINTS = 3; // being right also knocks goals out
 export const GOAL = 0.52; // how wide
 const PUCK = 0.036; // radius
 const MALLET = 0.052;
 const [W, L] = [HOCKEY.wide / 2, HOCKEY.long / 2];
 const TOP = 3.4; // metres a second, for the puck
 const HAND = 4; // and for your mallet
-const THINK = 25_000; // ms for a question against a friend
+const THINK = 25_000; // ms for a question
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
-export function createHockey(next: () => Question, skill: number, match?: Match) {
+export function createHockey(next: () => Question, match: Match) {
   const puck: Moving = { x: 0, z: 0.3, vx: 0, vz: 0 };
   const mallets: [Moving, Moving] = [{ x: 0, z: L * 0.7, vx: 0, vz: 0 }, { x: 0, z: -L * 0.7, vx: 0, vz: 0 }];
   const score: [number, number] = [0, 0];
   let asking: { question: Question; by: number } | undefined;
-  let held = false; // you read what was wrong
   let over = false;
-  let slip = 0; // how far off your rival aims now
   let still = 0; // seconds the puck has been lying about
-
-  /** The puck lies in front of `who`, when you play the computer. */
-  function serve(who: number) {
-    Object.assign(puck, { x: (Math.random() - 0.5) * 0.3, z: who ? -0.3 : 0.3, vx: 0, vz: 0 });
-    still = 0;
-    Object.assign(mallets[1], { x: 0, z: -L * 0.7 });
-  }
 
   /** Moves a mallet towards a spot in its own half. */
   function move(who: number, to: Spot, fast: number, delta: number) {
@@ -60,19 +47,6 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
     [m.vx, m.vz] = [((x - m.x) * part) / delta, ((z - m.z) * part) / delta];
     m.x += (x - m.x) * part;
     m.z += (z - m.z) * part;
-  }
-
-  /** How good your rival plays. Even the best one leaves gaps. */
-  const hand = 0.15 + 0.45 * skill;
-
-  /** What your rival does: waits before its goal, and strikes when the puck comes over. */
-  function rival(delta: number) {
-    const m = mallets[1];
-    const fast = 0.8 + 1.5 * hand;
-    const comes = puck.z < -0.02;
-    if (comes && puck.z > m.z && Math.hypot(puck.vx, puck.vz) < 1.2 + hand) move(1, { x: puck.x + slip, z: puck.z }, fast, delta);
-    else if (comes && puck.z <= m.z) move(1, { x: puck.x + (puck.x > 0 ? -0.2 : 0.2), z: -L }, fast, delta); // round it, back to the goal
-    else move(1, { x: clamp((puck.vz < 0 ? puck.x : puck.x * 0.4) + slip, -GOAL / 2, GOAL / 2), z: -L * 0.8 }, 0.28 + 0.75 * hand, delta);
   }
 
   function slide(p: Moving, delta: number) {
@@ -95,9 +69,9 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
     }
   }
 
-  function step(delta: number, news: News[], hands: Moving[] = mallets) {
+  function step(delta: number, news: News[]) {
     slide(puck, delta);
-    for (const m of hands) {
+    for (const m of mallets.slice(0, 1)) {
       const [dx, dz] = [puck.x - m.x, puck.z - m.z];
       const far = Math.hypot(dx, dz) || 0.001;
       if (far >= PUCK + MALLET) continue;
@@ -107,7 +81,6 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
         puck.vx -= 1.8 * into * nx;
         puck.vz -= 1.8 * into * nz;
         news.push({ kind: "hit", hard: Math.min(1, -into / 3) });
-        slip = (Math.random() - 0.5) * 0.22 * (1.2 - hand);
       }
       puck.x = m.x + nx * (PUCK + MALLET);
       puck.z = m.z + nz * (PUCK + MALLET);
@@ -125,8 +98,6 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
     bounce(puck);
   }
 
-  /* ---------- against a friend ---------- */
-
   const heard: News[] = []; // what your friend and you said, for the next tick to tell
   let serves = 0;
   let turn = 0; // counts up whenever the puck changes sides: even is the half of who called, odd the other one
@@ -138,19 +109,19 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
   let tried = [false, false];
   let said = false; // your answer, the goal you let in, or that the time is up
   const glide = { x: 0, z: 0 }; // from where the puck is to where you still see it: what you hear late doesn't make it jump
-  const mine = () => turn % 2 === match!.side;
+  const mine = () => turn % 2 === match.side;
   const place = (who: number) => ({ x: 0, z: who ? -0.3 : 0.3, vx: 0, vz: 0 });
 
   /** Both do this for the same words, so both know whose puck it is. */
   function begin(who: number) {
-    turn = ++serves * 1000 + (who ? 1 - match!.side : match!.side);
+    turn = ++serves * 1000 + (who ? 1 - match.side : match.side);
     Object.assign(puck, place(who));
     Object.assign(glide, { x: 0, z: 0 });
     theirs = place(who);
     still = 0;
     said = false;
   }
-  if (match) begin(match.side); // who called has the first puck
+  begin(match.side); // who called has the first puck
 
   function pass() {
     turn++;
@@ -169,14 +140,14 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
     const fade = Math.exp(-delta * 13);
     glide.x *= fade;
     glide.z *= fade;
-    const { now, last, side, say, start } = match!;
+    const { now, last, side, say, start } = match;
     const word = last();
     const more = word && word.more.length > 6 ? word.more : undefined;
     for (let i = 0; i < 4; i++) {
       if (more) move(1, { x: -more[5] / 100, z: -more[6] / 100 }, HAND * 1.5, delta / 4);
       move(0, to, HAND, delta / 4);
       if (asking || now() < Math.max(waits, start) || said || !mine()) continue;
-      step(delta / 4, news, [mallets[0]]);
+      step(delta / 4, news);
       if (puck.z >= L + PUCK) {
         said = true;
         say(ACT.goal, serves);
@@ -232,7 +203,7 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
     heard.push({ kind: "settled", by, who, counts, question, hint });
     waits = at + (hint !== undefined || tried.filter(Boolean).length > Number(who !== undefined) ? 5000 : 2400);
     asking = undefined;
-    over = score[by] >= DUO;
+    over = score[by] >= POINTS;
     if (over) heard.push({ kind: "over", won: !by });
     begin(1 - by);
   }
@@ -247,7 +218,7 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
     },
     /** What your friend said, or you. It counts now. */
     hear(by: number, at: number, [what, a, b]: number[]) {
-      if (over || !match) return;
+      if (over) return;
       if (what === ACT.goal && a === serves && !asking) {
         asks++;
         tried = [false, false];
@@ -274,49 +245,17 @@ export function createHockey(next: () => Question, skill: number, match?: Match)
     mallets,
     score,
     get asking() { return asking; },
-    get held() { return held; },
     get over() { return over; },
     /** One try. */
-    answer(i: number): News[] {
-      if (!asking || over) return [];
-      if (match) {
-        if (!said) match.say(ACT.answer, asks, i);
-        said = true;
-        return [];
-      }
-      const { question, by } = asking;
-      const { hint } = question.options[i];
-      asking = undefined;
-      const right = hint === undefined;
-      if (right !== Boolean(by)) score[by]++; // yours when you are right, your rival's when you aren't
-      held = !right;
-      const news: News[] = [right ? { kind: "right", by, question } : { kind: "wrong", by, question, hint }];
-      serve(by ? 0 : 1);
-      if (score[by] >= POINTS) {
-        over = true;
-        news.push({ kind: "over", won: !by });
-      }
-      return news;
+    answer(i: number) {
+      if (!asking || over || said) return;
+      said = true;
+      match.say(ACT.answer, asks, i);
     },
-    /** On with it, after reading what was wrong. */
-    leave: () => void (held = false),
     /** `to` is where your hand is. */
     tick(delta: number, to: Spot): News[] {
       const news = heard.splice(0);
-      if (match && !over) against(delta, to, news);
-      if (match || asking || held || over) return news;
-      // Hands and puck in the same small steps, or a quick hand jumps over the puck on a slow phone
-      for (let i = 0; i < 4 && Math.abs(puck.z) < L + PUCK; i++) {
-        move(0, to, HAND, delta / 4);
-        rival(delta / 4);
-        step(delta / 4, news);
-      }
-      still = Math.hypot(puck.vx, puck.vz) < 0.05 ? still + delta : 0;
-      if (still > (puck.z > 0.09 ? 9 : 2.5)) serve(puck.z > 0 ? 0 : 1); // on the line or in a corner, where nobody gets it
-      if (Math.abs(puck.z) >= L + PUCK) {
-        asking = { by: puck.z < 0 ? 0 : 1, question: next() };
-        news.push({ kind: "goal", ...asking });
-      }
+      if (!over) against(delta, to, news);
       return news;
     },
   };

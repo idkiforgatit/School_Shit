@@ -23,23 +23,21 @@ import type { World } from "./world";
 type WorldRef = RefObject<World | null>;
 
 /** What is on screen while you use a thing. */
-export function UsePanel({ kind, world, me, change, faces, together }: {
+export function UsePanel({ kind, world, me, change, together }: {
   kind: Kind;
   world: WorldRef;
   me: Me;
   change: (to: (me: Me) => Me) => void;
-  /** Yours, and your rival's. */
-  faces: [you?: string, rival?: string];
   together: Together;
 }) {
   if (kind === "board") return <BoardPanel world={world} />;
   if (kind === "piano") return <PianoPanel world={world} />;
   if (kind === "lockers") return <Wardrobe world={world} me={me} change={change} />;
   if (kind === "hunt") return <HuntPanel world={world} />;
-  if (kind === "planes") return <DuelPanel world={world} faces={faces} together={together} me={me} />;
+  if (kind === "planes") return <DuelPanel world={world} together={together} me={me} />;
   if (kind === "rails") return <RidePanel world={world} together={together} me={me} />;
   if (kind === "boss") return <BossPanel world={world} together={together} me={me} />;
-  if (kind === "hockey") return <HockeyPanel world={world} faces={faces} together={together} me={me} />;
+  if (kind === "hockey") return <HockeyPanel world={world} together={together} me={me} />;
   if (kind === "arcade") return <ArcadePanel world={world} />;
   if (kind === "tv") return <TvPanel world={world} />;
   if (kind === "kitchen") return <KitchenPanel world={world} />;

@@ -26,7 +26,7 @@ export type Room = {
   you: Walker;
   /** Where you can't walk. What you add or take away goes for everybody who walks by hand. */
   blocks: Solid[];
-  /** Everybody who is here now, you first (`i` is 0). `doing` has the bits of friends.ts; the computer's friends have none. */
+  /** Everybody who is here now, you first (`i` is 0). `doing` has the bits of friends.ts. */
   people: () => { i: number; at: Walker["at"]; person?: Person; doing: number }[];
   /** A line at a thing, for a few seconds: what happened, or something to read. */
   note: (text: string, at: Vec3) => void;

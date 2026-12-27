@@ -14,6 +14,7 @@ const { createFriends } = await import(`${root}components/campus/friends.ts`);
 const { OUTFITS } = await import(`${root}components/campus/people.ts`);
 const { goLive } = await import("./live.ts" as string);
 const { rooms } = await import("./rooms.ts" as string);
+const { whoIs } = await import("./who.ts" as string);
 goLive();
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -141,6 +142,16 @@ test("what somebody draws is on everybody's whiteboard, also for who comes later
   await net.stop();
 });
 
+test("an address is found behind the tunnel too, and a home with long ones counts as one", () => {
+  const from = (headers: Record<string, string>, socket?: string) => whoIs((name: string) => headers[name], socket);
+  assert.equal(from({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "1.1.1.1" }, "127.0.0.1"), "203.0.113.7");
+  assert.equal(from({ "x-forwarded-for": "203.0.113.7, 10.0.0.1" }), "203.0.113.7");
+  assert.equal(from({}, "::ffff:192.168.1.5"), "192.168.1.5");
+  assert.equal(from({}), undefined);
+  assert.equal(from({ "cf-connecting-ip": "2001:db8:1:2:aaaa::1" }), from({ "cf-connecting-ip": "2001:db8:1:2:3:4:5:6" }));
+  assert.equal(from({ "cf-connecting-ip": "2001:db8::5" }), "2001:db8:0:0");
+});
+
 test("another site can't open a line with your browser, and nonsense closes it", async () => {
   const net = await start();
   const a = net.join("A");
@@ -206,5 +217,31 @@ test("voices go through the line to who may hear them, at once", async () => {
   await wait(100);
   a.speak(new Uint8Array(123).fill(4));
   await until(() => heard.c.length === 2, 300);
+
+  // When the group is over nobody else hears what was meant for it
+  let over = 0;
+  for (const one of [a, c]) one.onAlone = () => {
+    over++;
+    one.speak(new Uint8Array(123).fill(3)); // on its way before you know
+  };
+  const before = heard.b.length;
+  c.leave();
+  rooms.leave(net.room, c.key); // the goodbye goes another way, which isn't here
+  await until(() => over === 1);
+  await until(() => a.group === 0);
+  await wait(50);
+  assert.equal(heard.b.length, before);
+  a.speak(new Uint8Array(123).fill(2));
+  await until(() => heard.b.length === before + 1, 300);
+  // The same when the server forgot you, but not when you leave it yourself
+  a.say({ kind: "ring", n: [b.you] });
+  await until(() => a.group);
+  b.onAlone = () => void over++;
+  b.say({ kind: "join", of: a.group });
+  await until(() => b.group === a.group && a.guests[0].group === a.group);
+  b.say({ kind: "quit" });
+  await until(() => over === 2 && !a.group && !b.group);
+  await wait(50);
+  assert.equal(over, 2, "only the one who was left");
   await net.stop();
 });

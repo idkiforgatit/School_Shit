@@ -1,6 +1,5 @@
-// What a race on the old railway needs besides the ride (rail.ts): the questions that everybody gets, riders played by the computer, and who comes first.
+// What a race on the old railway needs besides the ride (rail.ts): the questions that everybody gets, and who comes first.
 import type { Question } from "./questions";
-import type { createRail } from "./rail";
 import { later, t } from "./say";
 
 const isText = (v: unknown, long: number): v is string => typeof v === "string" && v.length > 0 && v.length <= long;
@@ -29,32 +28,6 @@ export function readQuestions(from: string): Question[] | undefined {
   } catch {
     return;
   }
-}
-
-/** Rides for one of the computer's friends: call it every frame, before the rail's own tick. Gives whether it goes full speed. `skill` is from 0 to 1. */
-export function createRider(rail: ReturnType<typeof createRail>, skill: number, luck: () => number) {
-  let [since, sure, asked, watched] = [0, false, "", -1];
-  let thinks = 0;
-  return (delta: number) => {
-    const { asking } = rail;
-    since += delta;
-    if (asking && asking.question.id !== asked) {
-      [asked, since, sure] = [asking.question.id, 0, false];
-      thinks = 3.2 + (1 - skill) * 4 + luck() * 3;
-    }
-    if (!asking) [asked, sure] = ["", false];
-    else if (!sure && since > thinks) {
-      const right = asking.question.options.findIndex((o) => o.hint === undefined);
-      rail.take(luck() < 0.62 + skill * 0.33 ? right : (right + 1 + Math.floor(luck() * 2)) % 3);
-      sure = true;
-    }
-    const ahead = asking ? undefined : rail.items.find((o) => o.kind === "light" && !o.gone && o.at > rail.at);
-    if (ahead && ahead.at !== watched && ahead.at - rail.at < 15) {
-      watched = ahead.at;
-      if (luck() < 0.75 + skill * 0.2) rail.take(ahead.lane);
-    }
-    return sure;
-  };
 }
 
 /** The order of everybody, the first one first: who is there already by time, the others by how far they are. */

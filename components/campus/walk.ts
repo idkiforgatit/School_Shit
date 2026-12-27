@@ -60,6 +60,7 @@ export function outside(width: number, depth: number): Solid[] {
 
 const CELL = 0.25; // metres between the spots a route is made of
 const MOST = 40_000; // cells to look at: the whole school and its yard are 28,000. Past the walls there is no end to them
+const FAR = 1000; // metres: nothing is further away, and `id` below has no numbers for it
 const known = new WeakMap<Solid[], Map<number, boolean>>(); // which cells are free, worked out once per set of solids
 
 /**
@@ -67,6 +68,7 @@ const known = new WeakMap<Solid[], Map<number, boolean>>(); // which cells are f
  * or the nearest you can get to it. Nothing if there is no way. `solids` must not change afterwards.
  */
 export function route(from: Spot2, to: Spot2, solids: Solid[], clearance = 0.3): Spot2[] | undefined {
+  if (![from, to].every(({ x, z }) => Math.abs(x) < FAR && Math.abs(z) < FAR)) return; // what a friend's screen says can be anything
   const cells = known.get(solids) ?? new Map<number, boolean>();
   known.set(solids, cells);
   const id = (i: number, k: number) => (i + 5000) * 10000 + k + 5000;
@@ -106,6 +108,7 @@ export function route(from: Spot2, to: Spot2, solids: Solid[], clearance = 0.3):
   for (let whole = first, empty = 0; empty < 7 && !next.has(goal) && next.size < MOST; whole++) {
     empty = rings[whole]?.length ? 0 : empty + 1;
     for (const [i, k, back, cost] of rings[whole] ?? []) {
+      if (next.size >= MOST) break; // in here too: without walls one ring can go on for ever
       if (next.has(id(i, k))) continue;
       next.set(id(i, k), back);
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {

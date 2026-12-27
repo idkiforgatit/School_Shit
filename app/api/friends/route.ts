@@ -1,4 +1,5 @@
 import { rooms } from "./rooms";
+import { whoIs } from "./who";
 
 const LONGEST = 40_000; // letters
 
@@ -31,6 +32,6 @@ export async function POST(request: Request) {
     rooms.leave(id, from.bye);
     return new Response(null, { status: 204 });
   }
-  const reply = rooms.hello(id, from, Date.now());
+  const reply = rooms.hello(id, from, Date.now(), whoIs((name) => request.headers.get(name)));
   return typeof reply === "number" ? new Response(null, { status: reply }) : Response.json(reply, { headers: { "Cache-Control": "private, no-store" } });
 }

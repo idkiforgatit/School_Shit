@@ -8,6 +8,11 @@ export const ACT = { quit: 0, ask: 1, pop: 2, throw: 3, hit: 4, goal: 5, answer:
 
 export const READY = 5_000; // ms from "go" to the start, to get there
 
+/** What you tell your friend you are in: the match, or minus that when it is over for you. They see your plane either way. */
+export const raceOf = (id: number, over: boolean) => (over ? -id : id);
+/** Whether you play alone, after what your friend said last: they never got to the start, or it is over for them and you missed why. */
+export const isAlone = ({ id, start, now }: Pick<Match, "id" | "start" | "now">, race?: number) => race !== id && now() > start + 6_000;
+
 export type Match = {
   id: number;
   /** Your rival, by the id the room gave them. */

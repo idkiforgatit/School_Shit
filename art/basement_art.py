@@ -85,7 +85,7 @@ for frame in (0, 1):
         p.rect(3 + i * 9.8, 14 + k * 9.4, 9.6, 9.2, "#e9f59a" if n == 15 else "#8fd14f", round_=2)
     p.circle(3 + 16.5 * 9.8, 14 + 4.5 * 9.4, 4.6, "#ef5b45")
     p.text(6, 7, "SCORE 0340", "code", 9, "#e9f59a", "lm")
-    p.text(194, 7, "BEST MAYA", "code", 9, "#f2c14b", "rm")
+    p.text(194, 7, "BEST BLOT", "code", 9, "#f2c14b", "rm")
     tube(p)
     p = Page(f"twos-{frame}", 200, 148, "#231a1c")
     tiles = [[2, 8, 64, 512], [4, 32, 256, 1024], [2, 16, 64, 128], [0, 2, 8, 4]] if frame else [[2, 8, 64, 512], [4, 32, 256, 1024], [0, 16, 64, 128], [2, 0, 8, 4]]
@@ -238,15 +238,15 @@ chalked(p, 21)
 WHITE = "#e6e6da"
 p.text(150, 22, "AIR HOCKEY LEAGUE", "print", 21, "#f0d27a")
 p.line([(24, 37), (276, 39)], WHITE, 1.4)
-for i, (who, won) in enumerate((("Maya", 14), ("Noa", 13), ("Leo", 11), ("You", 0))):
+for i, (who, won) in enumerate((("Michael", 14), ("Blot", 13), ("The cat", 11), ("You", 0))):
     y = 58 + i * 28
     p.text(28, y, f"{i + 1}. {who}", "print", 19, WHITE if who != "You" else "#9fd0c4", "lm")
     for n in range(won):
-        x = 122 + n * 7 + n // 5 * 8
+        x = 138 + n * 7 + n // 5 * 8
         p.line([(x - 21, y + 8), (x + 3, y - 8)] if n % 5 == 4 else [(x, y - 9), (x + 1, y + 9)], WHITE, 1.7)
-p.text(122, 142, "come on then", "hand", 19, "#9fd0c4", "lm")
+p.text(138, 142, "come on then", "hand", 19, "#9fd0c4", "lm")
 p.line([(24, 162), (276, 160)], WHITE, 1)
-p.text(150, 179, "last place buys the crisps (LEO)", "hand", 17, "#eaa58e")
+p.text(150, 179, "last place buys the crisps", "hand", 17, "#eaa58e")
 
 p = Page("line", 380, 196, "#efe8d3")  # the map of the line, with what somebody added
 p.rect(0, 0, 380, 32, "#22375c")
@@ -334,7 +334,7 @@ p = Page("spin", 190, 120, "#c0a273")
 p.array(lambda x, y, a: a * (0.92 + 0.1 * noise(a.shape[1], a.shape[0], 300, 39, 3) + 0.03 * np.sin(y * 90))[..., None])
 p.fit(95, 32, "SPINNING IS", "slab", 160, "#5e1f1a")
 p.fit(95, 66, "CHEATING", "slab", 160, "#5e1f1a")
-p.text(95, 98, "(yes, Leo, we mean you)", "hand", 16, INK)
+p.text(95, 98, "(yes, Blot, we mean you)", "hand", 16, INK)
 
 p = Page("underground", 420, 84, "#1f355c")
 p.rect(5, 5, 410, 74, None, "#efe6cd", 2.4, 6)

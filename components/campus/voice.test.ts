@@ -138,5 +138,7 @@ test("a group hears each other anywhere, and nobody else hears it", () => {
   tell(2, [{ kind: "quit" }]);
   assert.deepEqual([0, 1, 2].map(ears), [[], [], []]);
   all.leave(room, keys[3]);
-  assert.deepEqual([0, 1].map(ears), [[1], [0]], "the last one of a group is just here");
+  assert.deepEqual([0, 1].map(ears), [[], [0]], "whoever is left alone in a group hears the others again, but isn't heard by them all at once");
+  tell(0, [{ kind: "quit" }]);
+  assert.deepEqual([0, 1].map(ears), [[1], [0]]);
 });

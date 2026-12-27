@@ -13,7 +13,7 @@ import { LessonPanel } from "./lesson-panel";
 import { cleanName } from "./meet";
 import { MovePicker } from "./moves";
 import { isHebrew } from "./questions";
-import { FRIENDS, type Look, RIVAL } from "./people";
+import type { Look } from "./people";
 import { t } from "./say";
 import { SettingsSheet, useSettings } from "./settings";
 import { Invited, Picker, PileCall, useOpen } from "./together";
@@ -21,7 +21,7 @@ import { HandIcon, MicButton, NameTag, Quick, useKey, VoiceBar } from "./ui";
 import { useClasses, useClassRoom } from "./use-classes";
 import { FOUND, useSaved } from "./laptop/saved";
 import { useFriends, useMe } from "./use-friends";
-import { useFaces, useRoom } from "./use-room";
+import { useRoom } from "./use-room";
 import { StopUsing, UsePanel } from "./use-panels";
 import type { Friends } from "./friends";
 import { useVoice } from "./use-voice";
@@ -98,11 +98,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
   if (piling && picking) setPicking(false); // or you wouldn't see that it is on you
   if (piling && moving) setMoving(false);
   useKey(free && !sheet ? "KeyK" : "", (down) => down && call());
-  // In class the computer's friends raise a hand now and then
-  const mates = here.mates.map((m) => (inLesson && m.id < 0 && progress.friend === FRIENDS[-m.id - 1].name ? { ...m, hand: true } : m));
-  const together = { ...here, mates };
-  const [face, rival] = useFaces([me.look, FRIENDS[RIVAL].look]);
-  const tagged = [...mates, { number: MICHAEL, name: t("Michael, AI teacher"), muted: false, talking: false }];
+  const tagged = [...here.mates, { number: MICHAEL, name: t("Michael, AI teacher"), muted: false, talking: false }];
 
   // Who doesn't fit in the room doesn't listen in either
   const full = here.line === "full";
@@ -221,11 +217,11 @@ export function Campus({ onExit }: { onExit: () => void }) {
             />
           ))}
           {using ? (
-            <UsePanel kind={using} world={world} me={me} change={change} faces={[face, rival]} together={together} />
+            <UsePanel kind={using} world={world} me={me} change={change} together={here} />
           ) : sheet === "classes" ? (
             <ClassSheet world={world} onDone={() => setArrived(true)} />
           ) : sheet === "menu" ? (
-            <Menu world={world} area={area} together={together} voice={voice} onVoice={talk} onSettings={() => setOpen("settings")} onRooms={onExit} onDone={close} />
+            <Menu world={world} area={area} together={here} voice={voice} onVoice={talk} onSettings={() => setOpen("settings")} onRooms={onExit} onDone={close} />
           ) : sheet ? (
             <SettingsSheet world={world} talking={voice.status !== "left"} onDone={close} />
           ) : (
@@ -254,7 +250,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
               <VoiceBar voice={voice} />
             ) : free && !sheet ? (
               <>
-                <MenuButton real={here.real} onOpen={() => setOpen("menu")} />
+                <MenuButton friends={here.mates.length} onOpen={() => setOpen("menu")} />
                 <div className="flex flex-col items-end gap-1">
                   <StudyButton onOpen={() => setLearning({})} />
                   <VoiceBar voice={voice} party={here.party} onOpen={talk} />
@@ -264,7 +260,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
           </header>
 
           {!using && inLesson ? (
-            <LessonPanel world={world} voice={voice} real={here.real} state={progress} title={place?.name} send={send} onNext={(lessons ? lessons.length > 1 : asked) ? () => setTurn(turn + 1) : undefined} onLearn={() => setLearning({ unit: about })} onLeave={() => world.current?.go("lounge")} onExam={() => world.current?.use("boss")} />
+            <LessonPanel world={world} voice={voice} state={progress} title={place?.name} send={send} onNext={(lessons ? lessons.length > 1 : asked) ? () => setTurn(turn + 1) : undefined} onLearn={() => setLearning({ unit: about })} onLeave={() => world.current?.go("lounge")} onExam={() => world.current?.use("boss")} />
           ) : null}
 
           {using || inLesson || sheet ? null : moving ? (
@@ -272,13 +268,13 @@ export function Campus({ onExit }: { onExit: () => void }) {
           ) : ask ? (
             <AskCard ask={ask} onDone={() => setAsk(undefined)} />
           ) : talking ? (
-            <VoiceSheet voice={voice} together={together} onDone={() => setTalking(false)} />
+            <VoiceSheet voice={voice} together={here} onDone={() => setTalking(false)} />
           ) : picking ? (
-            <Picker together={together} world={world} onDone={picked} />
+            <Picker together={here} world={world} onDone={picked} />
           ) : (
             <>
-              <PileCall together={together} world={world} me={me.look} />
-              {piling ? null : here.rung ? <Ringing voice={voice} together={together} /> : <Invited together={together} world={world} />}
+              <PileCall together={here} world={world} me={me.look} />
+              {piling ? null : here.rung ? <Ringing voice={voice} together={here} /> : <Invited together={here} world={world} />}
             </>
           )}
         </>

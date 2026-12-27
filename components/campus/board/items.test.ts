@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { apply, bounds, compare, find, layout, read, rub, straight } from "./items.ts";
+import { apply, bounds, changes, compare, find, layout, read, rub, straight } from "./items.ts";
 import type { Item, Step } from "./items";
 
 const wide = (text: string) => text.length * 0.5; // every letter is half as wide as it is high
@@ -52,6 +52,15 @@ test("undoing takes back what you did and leaves what somebody else drew meanwhi
   const undone = apply(now, step.map(({ id, was }) => ({ id, item: was })));
   assert.deepEqual(undone, [a, theirs, b]);
   assert.deepEqual(apply(undone, step), now);
+});
+
+test("what somebody else wiped is gone, but what the server forgot comes back", () => {
+  const [mine, both, theirs] = [item("box", [0, 0, 9, 9], { id: "a" }), item("text", [1, 1], { id: "b", text: "x" }), item("arrow", [1, 1, 5, 5], { id: "c" })];
+  const after = (all: number | undefined, mineIs: number, put: Item[], off: string[] = []) => apply([mine, both], changes([mine, both], { v: 9, put, off, all }, mineIs)).map((i: Item) => i.id).join("");
+  assert.equal(after(7, 7, [{ ...both }, theirs]), "bc", "the same board: a was wiped while you were away");
+  assert.equal(after(8, 7, [{ ...both }, theirs]), "abc", "another one: the server started again");
+  assert.equal(after(8, 7, []), "ab");
+  assert.equal(after(undefined, 7, [theirs], ["a"]), "bc");
 });
 
 test("a broken or odd saved board loads what is good", () => {

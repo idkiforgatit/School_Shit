@@ -121,7 +121,7 @@ export function createPile({ middle, kids, target, out, solids, calm }: { middle
   });
   const from = target && { x: target.walker.at.x, z: target.walker.at.z };
   const flee = from && [from, ...(route(from, middle, solids) ?? []), middle];
-  if (flee && length(flee) > FAR) flee.splice(0, flee.length, middle, middle); // one of the computer's friends, who was elsewhere for you
+  if (flee && length(flee) > FAR) flee.splice(0, flee.length, middle, middle); // Michael, who was elsewhere for you
   const beside = ways[ways.length > 1 ? Math.floor(ways.length / 2) : 0]; // where somebody who got away stands
   const safe = at(beside.turn + 0.3, Math.max(0.6, beside.far - 0.5));
   let last = 0;

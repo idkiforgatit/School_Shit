@@ -209,7 +209,7 @@ for stem, bend, high in ((100, -16, 1), (88, -46, 0.72), (112, 40, 0.66)):
             leaf(*path[k], long, a + s * (1.15 - t * 0.35), rng.choice(["#4f6b43", "#5d7a4b", "#6d8551", "#456040"]))
 p.line([(60, 232), (140, 232)], "#6b5a40", 1.2)
 p.text(100, 250, "Dryopteris filix-mas", "italic", 12, "#4a3b2c")
-p.text(100, 264, "found behind the bike shed, by Noa", "hand", 9.5, "#6b5a40")
+p.text(100, 264, "found behind the bike shed, by Michael", "hand", 9.5, "#6b5a40")
 p.wear(4, 0.16, 0.2)
 
 p = Page("rules", 200, 280, "#33584f")
@@ -274,7 +274,7 @@ for i, (x, y, w_, h_, color) in enumerate([(14, 14, 162, 92, "#c4572f"), (14, 11
     k = (mask / 255)[..., None]
     p.im = Image.fromarray((a * (1 - k) + np.array(c) * (0.82 + 0.34 * streak[..., None]) * k).clip(0, 255).astype(np.uint8))
 p.d = ImageDraw.Draw(p.im)
-p.text(170, 233, "Maya 26", "hand", 8, "#4a3b2c")
+p.text(170, 233, "Blot 26", "hand", 8, "#4a3b2c")
 p.wear(7, 0.08, 0.05)
 
 p = Page("hills", 260, 180)  # a water colour of the hills behind the town
@@ -401,10 +401,10 @@ for i, (day, what) in enumerate((("MON", "chess, room 2"), ("TUE", "robots & sol
     d.text((8 * UP, y * UP), day, font=font("sans", 8.5), fill=CORAL, anchor="lm")
     d.text((36 * UP, y * UP), what, font=font("print", 8), fill=INK, anchor="lm")
 notes = [
-    (worn(table, 3), 14, 16, 1.5, 78, 20, CORAL), (slip(84, 66, "#e8cf6e", ["one grey sock.", "it is lonely.", "ask Leo"], title="LOST"), 156, 14, -4, 200, 21, TEAL),
+    (worn(table, 3), 14, 16, 1.5, 78, 20, CORAL), (slip(84, 66, "#e8cf6e", ["one grey sock.", "it is lonely.", "ask Blot"], title="LOST"), 156, 14, -4, 200, 21, TEAL),
     (polaroids["swings"].resize((80 * UP, 95 * UP), Image.LANCZOS), 254, 16, 5, 298, 25, MUSTARD), (slip(104, 74, "#d98a72", ["2 players short", "no talent needed", "(really)"], title="TABLE TENNIS"), 360, 18, -2, 412, 24, "#e8e2d2"),
-    (slip(88, 104, "#f3eedf", ["guitar lessons", "from Maya", "price: snacks", "—", "take one:", "| | | | | |"]), 22, 126, -3, 66, 134, TEAL), (polaroids["noa"].resize((84 * UP, 100 * UP), Image.LANCZOS), 122, 104, 4, 166, 114, CORAL),
-    (slip(110, 80, "#a9c0b4", ["who ate the cake", "with my NAME on it?", "I will find out.", "  - Noa"]), 224, 132, 3, 280, 140, MUSTARD), (slip(92, 112, "#f3eedf", ["x² + y² = r²", "", "a² + b² = c²", "", "tea > coffee"], "print", 9.5, "#33425a"), 366, 118, 2.5, 414, 126, CORAL),
+    (slip(88, 104, "#f3eedf", ["guitar lessons", "from Michael", "price: snacks", "—", "take one:", "| | | | | |"]), 22, 126, -3, 66, 134, TEAL), (polaroids["noa"].resize((84 * UP, 100 * UP), Image.LANCZOS), 122, 104, 4, 166, 114, CORAL),
+    (slip(110, 80, "#a9c0b4", ["who ate the cake", "with my NAME on it?", "I will find out.", "  - Michael"]), 224, 132, 3, 280, 140, MUSTARD), (slip(92, 112, "#f3eedf", ["x² + y² = r²", "", "a² + b² = c²", "", "tea > coffee"], "print", 9.5, "#33425a"), 366, 118, 2.5, 414, 126, CORAL),
     (slip(74, 42, "#e8cf6e", ["feed the", "cat ONCE"], size=12), 238, 228, -5, 276, 236, "#e8e2d2"), (slip(96, 46, "#c9b7cf", ["quiz on friday:", "ask Michael!"], size=11), 128, 222, 2, 176, 230, TEAL),
 ]
 for im, x, y, turn, px, py, color in notes:

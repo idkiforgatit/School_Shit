@@ -60,9 +60,11 @@ async function load(zone: string, small: boolean) {
   sets[zone] = { pieces, color, shape, cut: scene.userData.cut };
 }
 
-/** Loads sets. A set that is not there leaves its props out, and says so. */
-export const loadProps = (zones: string[], small = matchMedia("(pointer: coarse)").matches) =>
-  Promise.all(zones.map((zone) => sets[zone] || load(zone, small).catch((error) => console.error(`The props of "${zone}" are missing. Make them with: python art/props.py ${zone}`, error))));
+/** Loads sets. Throws when one doesn't come: nothing can be built without them. The next try only loads what is still missing. */
+export async function loadProps(zones: string[], small = matchMedia("(pointer: coarse)").matches) {
+  await Promise.all(zones.map((zone) => sets[zone] || load(zone, small).catch((error) => console.error(`The props of "${zone}" are missing. No connection? Or make them with: python art/props.py ${zone}`, error))));
+  if (zones.some((zone) => !sets[zone])) throw new Error("no connection");
+}
 
 export const loadAllProps = (small: boolean) => loadProps(ZONES, small);
 

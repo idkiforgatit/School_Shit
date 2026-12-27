@@ -1,25 +1,26 @@
 // Everyone in the building: you, your friends and Michael, and what they do.
 import * as T from "three";
 import type { News } from "./duel";
-import { botsWith, type Call, HAMSTER, MICHAEL, numberOf } from "./calls";
+import { type Call, HAMSTER, MICHAEL, numberOf } from "./calls";
 import { TEACHER, type Area, areaAt, BOARD_VIEW, createBuilding, GATE, SEATS, START } from "./building";
 import { ABOUT, type Emote, isEmote } from "./emotes";
 import { createFlight, type Flight } from "./flight";
 import { DOING, type Friends, type Moment } from "./friends";
 import type { Exam } from "./exam";
-import { ACT, type Match } from "./match";
+import { ACT, isAlone, type Match, raceOf } from "./match";
 import type { Said } from "./meet";
 import { COURT } from "./grounds";
 import type { Haunt } from "./haunt";
 import type { News as HuntNews } from "./hunt";
 import { createRink, type Rink } from "./rink";
 import type { News as HockeyNews } from "./hockey";
-import type { News as RideNews, Race } from "./ride";
+import type { News as RideNews } from "./rail";
+import type { Race } from "./ride";
 import { later, spoken } from "./say";
 import { createUnder } from "./under";
 import { buildPerson, loadPerson, type Person, type Place, type Pose, type Vec3 } from "./kit";
 import { buildMichael, loadMichael, SQUASHED } from "./michael";
-import { FRIENDS, type Look, OUTFITS, RIVAL } from "./people";
+import { type Look, OUTFITS } from "./people";
 import type { Mood } from "./person";
 import { clearing, createPile } from "./pile";
 import { createPlay, type Score } from "./play";
@@ -48,7 +49,7 @@ export type World = ReturnType<Awaited<ReturnType<typeof loadWorld>>>;
 
 const WAVE_SECONDS = 1.8;
 const ALL_SEATS = Object.values(SEATS).flat();
-const DESKS = [3, 4, 5, 0, 1, 2].map((i) => SEATS.class[i]); // the computer's friends sit in the first three
+const DESKS = [3, 4, 5, 0, 1, 2].map((i) => SEATS.class[i]); // the middle at the back first
 
 const AWAY: Solid = { x0: 999, x1: 999, z0: 999, z1: 999 };
 
@@ -58,7 +59,7 @@ const hebrew = () => (spoken() === "he" ? document.fonts.load(`700 40px ${getCom
 export async function loadWorld() {
   const [model, hamster] = await Promise.all([loadPerson(), loadMichael(), loadSurfaces(), hebrew()]);
 
-  /** How people are numbered is in calls.ts: you, the computer's friends, Michael, your real friends. */
+  /** How people are numbered is in calls.ts: you, Michael, your friends. */
   return function createWorld(host: HTMLElement) {
     const stage = createStage(host);
     const { room, calm } = stage;
@@ -77,11 +78,11 @@ export async function loadWorld() {
 
     const { solids } = building;
     const teacherBox: Solid = { x0: 0, x1: 0, z0: 0, z1: 0 };
-    const people: (Person | undefined)[] = [OUTFITS[0], ...FRIENDS.map((f) => f.look)].map((look, i) => buildPerson(model, look, calm, i)); // Michael isn't one of them
-    const me = people[0]!;
+    const me = buildPerson(model, OUTFITS[0], calm);
+    const people: (Person | undefined)[] = [me]; // Michael isn't one of them
     const doing = { pose: "Stand" as Pose, speed: 0 }; // you, for your friends to see
     const michael = buildMichael(hamster, calm);
-    const groups = [michael.group, ...people.map((p) => p!.group)];
+    const groups = [michael.group, me.group];
     room.add(...groups);
     const under = createUnder(stage, building, host, font, groups, clock);
     below = () => under.below;
@@ -95,9 +96,9 @@ export async function loadWorld() {
         me.pose(name, speed);
       },
     };
-    const walkers: (Walker | undefined)[] = people.map((p, i) => createWalker(i ? p! : body, i ? SEATS.lounge[i - 1] : GATE, solids, calm));
-    const teacher = (walkers[MICHAEL] = createWalker(michael, TEACHER.lounge, solids, calm));
-    const you = walkers[0]!;
+    const you = createWalker(body, GATE, solids, calm);
+    const teacher = createWalker(michael, TEACHER.lounge, solids, calm);
+    const walkers: (Walker | undefined)[] = [you, teacher];
     /** The ways out. Shut while the hunt is on, and out of the way otherwise. */
     const exits = [HOUSE.z0, HOUSE.z1].flatMap((z) => HOLES[z < 0 ? "north" : "south"].filter((h) => h.kind === "door").map((h) => ({ x0: h.x - h.width / 2, x1: h.x + h.width / 2, z0: z - 0.2, z1: z + 0.2 })));
     const shut: Solid[] = exits.map(() => ({ ...AWAY }));
@@ -105,16 +106,16 @@ export async function loadWorld() {
     under.lists.push(blocks);
 
     let net: Friends | undefined;
-    const moments: (Moment | undefined)[] = []; // of your real friends
+    const moments: (Moment | undefined)[] = []; // of your friends
     const looks: Look[] = [];
     /** Who is in the building now, by number. */
-    const isHere = (i: number) => i === 0 || i === MICHAEL || (i < MICHAEL ? botsWith(net?.guests.length ?? 0).includes(i) : Boolean(moments[i]));
+    const isHere = (i: number) => i <= MICHAEL || Boolean(moments[i]);
     const present = () => walkers.flatMap((w, i) => (w && isHere(i) ? [{ i, at: w.at, seat: w.seat }] : []));
     const farOff = (at: Spot2) => Math.hypot(at.x - you.at.x, at.z - you.at.z);
     /** Where everybody is, you first and then who is nearest: not all of them get a soft shadow at their feet. */
     const spots = () => present().map((w) => w.at).sort((a, b) => Number(b === you.at) - Number(a === you.at) || farOff(a) - farOff(b));
     /** Who else has a seat, by number. */
-    const holder = (seat: Place) => present().find((w) => w.i && (w.i > MICHAEL ? Math.hypot(w.at.x - seat.x, w.at.z - seat.z) < 0.35 : w.seat === seat))?.i;
+    const holder = (seat: Place) => present().find(({ i, at }) => i > MICHAEL && Math.hypot(at.x - seat.x, at.z - seat.z) < 0.35)?.i;
     const taken = (seat: Place) => holder(seat) !== undefined;
     const shared = createShared();
     const lounge: Room = {
@@ -149,12 +150,12 @@ export async function loadWorld() {
       return { ...to, ...stroll(to, n * 2.4, Math.sqrt(n) * 0.42, blocks) };
     }
 
-    /** Puts your real friends where they are, and tells them where you are. */
+    /** Puts your friends where they are, and tells them where you are. */
     function meet() {
       if (!net) return;
       const { guests } = net;
       const game = match && (flight?.duel ?? rink?.game);
-      if (match && !guests.some((g) => g.id === match!.foe)) game?.quit();
+      if (match && (!guests.some((g) => g.id === match!.foe) || isAlone(match, net.last(match.foe)?.race))) game?.quit();
       net.quick = Boolean(game && !game.over);
       for (let i = MICHAEL + 1; i < moments.length; i++) if (moments[i] && !guests.some((g) => MICHAEL + g.id === i)) moments[i] = undefined;
       for (const { id, look } of guests) {
@@ -183,18 +184,18 @@ export async function loadWorld() {
         person.talk(Boolean(moment.doing & DOING.talking));
       }
       const flags = [
-        [DOING.hand, hands[0] || using?.kind === "board" || play.reaching], [DOING.wave, now - waveAt < WAVE_SECONDS], [DOING.talking, voice.talking], [DOING.muted, voice.muted], [DOING.voice, voice.on],
+        [DOING.hand, hand || using?.kind === "board" || play.reaching], [DOING.wave, now - waveAt < WAVE_SECONDS], [DOING.talking, voice.talking], [DOING.muted, voice.muted], [DOING.voice, voice.on],
         [DOING.busy, studying || using || lesson || under.crossing || under.ride || heap?.kids.has(0)], [DOING.away, under.ride || haunt?.inside],
       ] as const;
       const train = under.ride;
-      const race = train ? { race: train.race, more: [], far: train.rail.at, side: train.rail.side, fast: train.left ? 0 : train.rail.speed } : { race: match && game ? match.id : 0, more: match && game ? game.more : [] };
+      const race = train ? { race: train.race, more: [], far: train.rail.at, side: train.rail.side, fast: train.left ? 0 : train.rail.speed } : { race: match && game ? raceOf(match.id, game.over) : 0, more: match && game ? game.more : [] };
       Object.assign(net.mine, you.at, doing, race, { doing: flags.reduce((sum, [flag, on]) => sum + (on ? flag : 0), kitchen.carried) });
     }
 
     let area: Area = areaAt(you.at.x, you.at.z);
     let bound: Area | undefined; // where you are being taken
     let arriving = true; // you see the whole front until you are inside, or walk by yourself
-    let where: "lounge" | "class" | "basement" = "lounge"; // where the others are
+    let where: "lounge" | "class" | "basement" = "lounge"; // where Michael is, unless it is the basement
     let after: (() => void) | undefined; // what to do once you are off the stairs
     let lesson = false;
     let stood: Place | undefined; // your spot in class when you have no desk
@@ -208,21 +209,19 @@ export async function loadWorld() {
     let sky: View | undefined; // what you see from your plane
     let haunt: Haunt | undefined; // the hunt in the dark school
     let exam: Exam | undefined; // the Boss exam you fight
-    let row: number[] = []; // the computer's friends who fight it with you
     let rink: Rink | undefined; // the air hockey you play
     let match: Match | undefined; // when it is a friend you fly or play hockey against
     let heap: { show: ReturnType<typeof createPile>; at: number; kids: Set<number> } | undefined; // a קטלה: who is in it
     let racing = new Set<number>(); // who rides with you
     let voice = { on: false, talking: false, muted: false };
     let mood: TeacherMood = "quiet";
-    let hands: boolean[] = [];
+    let hand = false; // yours is up, in class
     let now = 0;
     let made = -1; // when somebody new was last made
     const drawn: number[] = []; // when each of them last moved their arms and legs
     let step = 0;
     let waveAt = -9;
     let shown: { name: Emote; at: number } | undefined; // the move you are doing
-    const party = new Set<number>(); // the computer's friends who do it too
     const felt: (Mood | undefined)[] = []; // the faces that go with moves
     let gone = false;
     let visit = 0; // counts what you use, to notice that you left and came back
@@ -231,7 +230,7 @@ export async function loadWorld() {
     const toClass: Near = { label: later("Go to class"), at: [0, 0, 0], act: () => void go("class") };
     let last = { ...you.at };
     const atmosphere = createAtmosphere();
-    const steps: number[] = []; // of everybody, for the sound of their feet
+    let foot = 0; // which of your steps you heard last
     const groundAt = ({ x, z }: { x: number; z: number }): Ground => {
       if (x > 200) return z > 30 ? "earth" : "concrete";
       const inside = areaAt(x, z);
@@ -240,18 +239,10 @@ export async function loadWorld() {
       return court || z > FENCE_Z || (z > 0 && Math.abs(x - HALL.x) < 1.4) ? "concrete" : "grass";
     };
 
-    /** Sends your friends to a room, and Michael with them unless it is the basement. */
+    /** Michael comes to the class with you, and goes back to the lounge after it. */
     function gather(to: typeof where) {
       if (where === to) return;
-      const stairs = where === "basement" || to === "basement"; // they were faster than you
       where = to;
-      FRIENDS.forEach((_, i) => {
-        const [friend, seat] = [walkers[i + 1]!, SEATS[to][i]];
-        if (heap?.kids.has(i + 1)) return;
-        if (!stairs) return void friend.go(seat, true);
-        Object.assign(friend.at, { x: seat.x, z: seat.z, turn: seat.turn });
-        friend.sit(seat);
-      });
       if (!heap?.kids.has(MICHAEL)) toPost();
     }
     const toPost = () => teacher.go(where === "class" ? TEACHER.class : TEACHER.lounge, true);
@@ -288,8 +279,6 @@ export async function loadWorld() {
       if (rink) putAway();
       if (under.ride) offTrain();
       examOver();
-      toSeats(row);
-      row = [];
       if (thing !== using) tell.use((using = thing)?.kind);
     }
     /** You leave a game against a friend: they have to know. */
@@ -308,61 +297,38 @@ export async function loadWorld() {
       exam = undefined;
       things.sheet.visible = true;
     }
-    const toSeats = (friends: number[]) => friends.forEach((i) => walkers[i]!.go(SEATS[where][i - 1], true));
     function offTrain() {
       under.leave(you);
-      offCarts(new Set());
+      racing = new Set();
     }
-    /** Who isn't in `next` is back in their seat. Your real friends say themselves where they are. */
-    function offCarts(next: typeof racing) {
-      for (const i of racing) if (!next.has(i) && i < MICHAEL) walkers[i]!.sit(SEATS[where][i - 1]);
-      racing = next;
-    }
-    /** Everybody gets up, and the computer's friends go back to what they did. */
+    /** Everybody gets up, and Michael goes back to where he was. */
     function getUp() {
       const kids = heap?.kids;
       heap?.show.leave();
       heap = undefined;
       tell.heap(false);
-      for (const i of kids ?? []) if (i && i < MICHAEL && !taken(SEATS[where][i - 1])) walkers[i]!.go(SEATS[where][i - 1]);
       if (kids?.has(MICHAEL)) toPost();
     }
     function putAway() {
       if (rink) leave();
       rink?.dispose();
       rink = undefined;
-      if (where === "basement") walkers[RIVAL + 1]!.go(SEATS.basement[RIVAL]);
     }
     function lightsOn() {
       haunt?.dispose();
       haunt = undefined;
       for (const box of shut) Object.assign(box, AWAY);
     }
-    /** A clap makes a sound, a dab ends, and the computer's friends join in with a dance. When you stop they sit down again. */
+    /** A clap makes a sound, and a dab ends. */
     function dance(delta: number) {
       if (shown && you.emoting !== shown.name) shown = undefined; // you walked off
-      if (shown) {
-        const { name, at } = shown;
-        const { long, aside = 0 } = ABOUT[name];
-        const age = now - at;
-        if (you.busy) shown.at = now; // still getting up
-        else if (long && age > long) you.emote((shown = undefined));
-        else if (name === "Clap" && Math.floor(age / 0.4) !== Math.floor((age - delta) / 0.4)) sounds.clap();
-        if (!long && !aside)
-          for (let i = 1; i < MICHAEL; i++) {
-            const friend = walkers[i]!;
-            if (party.has(i) || age < 0.4 + i * 0.5 || !isHere(i) || friend.busy || heap?.kids.has(i) || racing.has(i) || Math.hypot(friend.at.x - you.at.x, friend.at.z - you.at.z) > 7) continue;
-            party.add(i);
-            friend.emote(name, stage.yaw + aside);
-          }
-      }
-      for (const i of party) {
-        if (shown?.name === walkers[i]!.emoting) continue;
-        party.delete(i);
-        if (!walkers[i]!.emoting) continue; // called away meanwhile
-        walkers[i]!.emote();
-        if (!shown || ABOUT[shown.name].long) toSeats([i]);
-      }
+      if (!shown) return;
+      const { name, at } = shown;
+      const { long } = ABOUT[name];
+      const age = now - at;
+      if (you.busy) shown.at = now; // still getting up
+      else if (long && age > long) you.emote((shown = undefined));
+      else if (name === "Clap" && Math.floor(age / 0.4) !== Math.floor((age - delta) / 0.4)) sounds.clap();
     }
     const corners = [new T.Vector3(), new T.Vector3(), new T.Vector3()] as const;
     const hitBox = new T.Box3(corners[0], corners[1]);
@@ -428,7 +394,7 @@ export async function loadWorld() {
         rink.tick(delta, right, ahead);
       }
       if (!under.below && !under.crossing && Math.hypot(you.at.x - STAIRS.x, you.at.z - STAIRS.z) < 3) void under.load().catch(() => {}); // so it is there when you go down
-      for (let i = 1; i <= MICHAEL; i++) if (!heap?.kids.has(i) && !racing.has(i)) walkers[i]!.tick(delta);
+      if (!heap?.kids.has(MICHAEL)) teacher.tick(delta);
       if (flight) {
         const [right, ahead] = player.push();
         sky = flight.tick(seconds, delta, right, ahead);
@@ -462,14 +428,9 @@ export async function loadWorld() {
       const [dx, dz] = [you.at.x - last.x, you.at.z - last.z];
       const pace = Math.hypot(dx, dz) / delta;
       if (last.y > 0 && you.at.y === 0) sounds.land();
-      // A foot of somebody comes down
-      for (const [i, person] of people.entries()) {
-        const [step, at] = [person?.step ?? 0, i < MICHAEL ? walkers[i]?.at : undefined];
-        if (step === steps[i]) continue;
-        steps[i] = step;
-        if (!at || at.y > 0 || (!i && (you.flying || you.seated || under.crossing || jumped))) continue;
-        const near = i ? 0.75 * Math.max(0, 1 - Math.hypot(at.x - you.at.x, at.z - you.at.z) / 8) : pace > 2.6 ? 1.3 : 0.85;
-        if (near) sounds.step(groundAt(at), near);
+      if (me.step !== foot) {
+        foot = me.step;
+        if (!(you.at.y > 0 || you.flying || you.seated || under.crossing || jumped)) sounds.step(groundAt(you.at), pace > 2.6 ? 1.3 : 0.85);
       }
       const below: Setting = you.at.z > 30 ? "secret" : you.at.x > BASEMENT.x1 || you.at.z < -30 ? "rails" : "basement";
       atmosphere.tick(you.at.x > 200 ? below : area === "basement" ? "basement" : area, delta, building.night > 0.5);
@@ -483,9 +444,9 @@ export async function loadWorld() {
       people.forEach((p, i) => {
         if (!p) return;
         const { doing: theirs = 0 } = moments[i] ?? {};
-        p.group.visible = !i || racing.has(i) || (!alone && isHere(i) && !(theirs & DOING.away && !heap?.kids.has(i)) && !(i > MICHAEL && under.apart(you.at, walkers[i]!.at)));
+        p.group.visible = !i || racing.has(i) || (!alone && isHere(i) && !(theirs & DOING.away && !heap?.kids.has(i)) && !under.apart(you.at, walkers[i]!.at));
         if (!p.group.visible) return;
-        const pose = i > MICHAEL ? moments[i]?.pose : walkers[i]!.emoting;
+        const pose = i ? moments[i]?.pose : you.emoting;
         const feels = pose && isEmote(pose) ? ABOUT[pose].mood : undefined;
         if (feels !== felt[i]) p.feel((felt[i] = feels) ?? "plain");
         if (i && !racing.has(i)) {
@@ -495,13 +456,8 @@ export async function loadWorld() {
           if (now < (drawn[i] ?? 0) + (sight.intersectsSphere(ball.set(corners[2].set(at.x, 1, at.z), 3)) ? (far < 9 ? 0 : far / 200) : 0.2)) return;
           drawn[i] = now;
         }
-        if (i > MICHAEL) return p.tick(now, theirs & DOING.hand ? "HandUp" : theirs & DOING.wave ? "Wave" : kitchen.arm(i));
-        // Friends near you wave back, one after the other
-        const waved = now - waveAt - (i ? 0.3 + i * 0.25 : 0);
-        const { at } = walkers[i]!;
-        const seesYou = farOff(at) < 7;
-        const up = hands[i] || (i === 0 && (using?.kind === "board" || play.reaching));
-        p.tick(now, up ? "HandUp" : waved > 0 && waved < WAVE_SECONDS && seesYou ? "Wave" : i ? undefined : kitchen.arm(0));
+        if (i) return p.tick(now, theirs & DOING.hand ? "HandUp" : theirs & DOING.wave ? "Wave" : kitchen.arm(i));
+        p.tick(now, hand || using?.kind === "board" || play.reaching ? "HandUp" : now - waveAt < WAVE_SECONDS ? "Wave" : kitchen.arm(0));
       });
       play.tick(delta, present().map((w) => w.at));
       for (const toy of toys) toy.tick(seconds, delta);
@@ -561,6 +517,8 @@ export async function loadWorld() {
 
     /** When somebody else was quicker you look for another place. When you both sit down at once, the one with the higher number does. */
     function share() {
+      const at = next ?? using;
+      if (at?.many && at.place.pose === "Stand") return; // everybody has room there, see walkTo and lineUp
       const place = stood ?? you.seat;
       if (!you.seated && !(stood && !you.busy)) sat = now;
       const other = place && net ? holder(place) : undefined;
@@ -579,8 +537,11 @@ export async function loadWorld() {
       if (under.crossing) return Boolean((after = () => void go(to))); // first off the stairs
       bound = typeof to === "number" ? undefined : to;
       start(undefined);
-      const place = typeof to === "number" ? friendSide(walkers[to]!) : to === "class" ? desk() : own({ lounge: START, hall: { x: 9, z: 0 }, yard: { x: 3.1, z: -8.5 }, basement: FOOT }[to]);
+      const friend = typeof to === "number" && friendSide(walkers[to]!);
+      const place = friend || (to === "class" ? desk() : own({ lounge: START, hall: { x: 9, z: 0 }, yard: { x: 3.1, z: -8.5 }, basement: FOOT }[to as Exclude<Area, "class">]));
       stood = BACK.find((spot) => spot === place);
+      // The stairs don't lead to the old station or the secret tunnel: you would go up and down them for ever
+      if (friend && under.apart(you.at, friend) && under.apart(under.way(you.at).to, friend)) return under.hop(you.at, friend), true;
       return under.apart(you.at, place) ? cross(() => void go(to)) : you.go(place, true);
     }
     /** A step in front of someone, facing them. Or beside them, when they sit at a table. */
@@ -636,10 +597,10 @@ export async function loadWorld() {
         const { at } = walkers[numberOf(id, net?.you ?? 0)] ?? {};
         return at && clearing(at, solids);
       },
-      /** Shows a קטלה that has begun, with `who` jumping in that order. False if you are too far away to be part of it or see it. */
-      pile({ on, begun }: Pick<Call, "on" | "begun">, who: number[]) {
+      /** Shows a קטלה that has begun. They jump in the order they joined. False if you are too far away to be part of it or see it. */
+      pile({ on, begun, joined }: Call) {
         if (!begun || !net || heap || haunt || under.ride || under.crossing) return false;
-        const numbers = [...who, on].map((id) => numberOf(id, net!.you));
+        const numbers = [...joined, on].map((id) => numberOf(id, net!.you));
         const [mine, near] = [numbers.includes(0), !under.apart(you.at, begun)];
         if (!near || (mine && using) || (on === HAMSTER && lesson && !mine)) return false; // Michael is teaching you
         const kids = numbers.map((i) => {
@@ -668,12 +629,12 @@ export async function loadWorld() {
       use: (kind: Kind) => walkTo(THINGS.find((thing) => thing.kind === kind)!),
       /** Stops using the board, the piano, the laptop, or whatever you play. */
       stop: () => start(undefined),
-      /** Starts a paper plane fight while you are at the planes. `next` asks, `skill` from 0 to 1 is your rival's. */
-      fly(next: () => Question, skill: number, hear: (news: News) => void, against?: Match) {
+      /** Starts a paper plane fight while you are at the planes. `next` asks. */
+      fly(next: () => Question, hear: (news: News) => void, against: Match) {
         land();
         match = against;
         building.tick(now, step, present().map((w) => w.at), true); // puts the roof on, for a look at what is in the way
-        flight = createFlight(stage, next, skill, hear, against);
+        flight = createFlight(stage, next, hear, against);
       },
       /** The fight you are in. */
       get flight() {
@@ -691,30 +652,25 @@ export async function loadWorld() {
         return true;
       },
       /** Starts the rail chase while you are on a platform, or just a ride on it if `quiet`. `race` is for who rides with you: `who` are all of them, you too, by id. False if you left meanwhile. */
-      async ride(quiet: boolean, next: () => Question, skill: number, hear: (news: RideNews) => void, race?: Pick<Race, "id" | "start" | "seed" | "questions"> & { who: number[] }) {
+      async ride(quiet: boolean, next: () => Question, skill: number, hear: (news: RideNews) => void, race?: Pick<Race, "id" | "start" | "seed"> & { who: number[] }) {
         const mine = visit;
         const blot = quiet ? undefined : await import("./blot").then((m) => m.loadBlot());
         const still = () => !gone && mine === visit && using?.kind === "rails";
         if (!still()) return false;
         const self = net?.you ?? 0;
         const riders = (race?.who ?? []).map((id, lane) => ({ id, lane, i: numberOf(id, self) }));
-        const others = riders.flatMap(({ id, lane, i }) => (i && people[i] ? [{ id, lane, person: people[i]!, last: id > 0 ? () => net?.last(id) : undefined }] : []));
+        const others = riders.flatMap(({ id, lane, i }) => (i && people[i] ? [{ id, lane, person: people[i]!, last: () => net?.last(id) }] : []));
         const more = race && { ...race, now: () => net!.now(), lane: riders.find((r) => !r.i)?.lane ?? 0, others };
-        offCarts(new Set(others.map(({ id }) => numberOf(id, self))));
+        racing = new Set(others.map(({ id }) => numberOf(id, self)));
         const on = await under.start(you, me, blot, { next, skill, race: more }, hear, still).catch((error) => {
-          offCarts(new Set());
+          racing = new Set();
           throw error;
         });
-        if (!on && !under.ride) offCarts(new Set());
+        if (!on && !under.ride) racing = new Set();
         return on;
       },
-      /** Everybody who fights the exam, by id, side by side in front of it. Your real friends walk there on their own screens. */
-      lineUp(who: number[]) {
-        const numbers = who.map((id) => numberOf(id, net?.you ?? 0));
-        numbers.forEach((i, n) => i < MICHAEL && walkers[i]!.go(examSpot(n, who.length), true));
-        toSeats(row.filter((i) => !numbers.includes(i)));
-        row = numbers.filter((i) => i && i < MICHAEL);
-      },
+      /** Your place in front of the exam: you are the `i`-th of `n` who fight it, side by side. */
+      lineUp: (i: number, n: number) => void you.go(examSpot(i, n), true),
       /** Brings the exam to life while you are at it. False if you left meanwhile. */
       async boss() {
         const mine = visit;
@@ -740,11 +696,10 @@ export async function loadWorld() {
         return under.old(you.at);
       },
       /** Starts air hockey while you are at the table. */
-      hockey(next: () => Question, skill: number, hear: (news: HockeyNews) => void, against?: Match) {
+      hockey(next: () => Question, hear: (news: HockeyNews) => void, against: Match) {
         putAway();
         match = against;
-        rink = createRink(stage, next, skill, hear, against);
-        if (!against) walkers[RIVAL + 1]!.go(SECOND.hockey, true);
+        rink = createRink(stage, next, hear, against);
       },
       /** What your friend said in the game you play, or you. */
       hear({ of, by, at, n = [] }: Said) {
@@ -802,9 +757,9 @@ export async function loadWorld() {
       setTeacher(next: TeacherMood) {
         mood = next;
       },
-      /** Who has a hand up: you first, then the computer's friends in order. */
-      setHands(up: boolean[]) {
-        hands = up;
+      /** Whether you have your hand up, in class. */
+      setHand(up: boolean) {
+        hand = up;
       },
       setBoard: building.setBoard,
       onLabels: stage.onLabels,

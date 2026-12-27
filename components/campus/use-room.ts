@@ -3,7 +3,8 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { renderPortraits, Sitter } from "./portraits";
 
-export type RoomStatus = "loading" | "ready" | "failed";
+/** `offline` tries again by itself, `failed` is a device that can't. */
+export type RoomStatus = "loading" | "offline" | "ready" | "failed";
 
 /**
  * Loads a 3D room on demand and builds it inside `host`, then frees it on unmount.
@@ -19,7 +20,14 @@ export function useRoom<R extends { ready: Promise<void>; dispose: () => void }>
 
   useEffect(() => {
     let gone = false;
-    load()
+    const download = (): ReturnType<typeof load> => load().catch(async (error) => {
+      if (gone) throw error;
+      console.error(error);
+      setStatus("offline");
+      await new Promise((again) => setTimeout(again, 3000));
+      return download();
+    });
+    download()
       .then(async (create) => {
         if (gone || !host.current) return;
         room.current = create(host.current);

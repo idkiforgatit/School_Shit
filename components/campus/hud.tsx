@@ -13,6 +13,7 @@ import { OtherLanguage, useSettings } from "./settings";
 import { Face, Slab, TalkingBars, VoiceBar } from "./ui";
 import { useClasses } from "./use-classes";
 import { useDue } from "./use-learned";
+import { useInvite } from "./together";
 import type { Together } from "./use-friends";
 import { type RoomStatus, useFaces } from "./use-room";
 import type { Voice } from "./use-voice";
@@ -39,10 +40,10 @@ const across = (x: number) => `${((x - SHEET.x) / SHEET.w) * 100}%`;
 const down = (z: number) => `${((z - SHEET.z) / SHEET.h) * 100}%`;
 
 /** Both buttons there are at the top. Nothing takes the space bar away from jumping. */
-export function MenuButton({ real, onOpen }: { /** How many friends are here. */ real: number; onOpen: () => void }) {
+export function MenuButton({ friends, onOpen }: { /** How many are here. */ friends: number; onOpen: () => void }) {
   return (
-    <Slab aria-label={real ? `${t("Menu")}, ${real === 1 ? t("1 friend is here") : t`${real} friends are here`}` : t("Menu")} onMouseDown={(e) => e.preventDefault()} onClick={onOpen} className="px-5">
-      <span className="flex items-center gap-2"><RiMenuLine aria-hidden className="size-7" />{real || null}</span>
+    <Slab aria-label={friends ? `${t("Menu")}, ${friends === 1 ? t("1 friend is here") : t`${friends} friends are here`}` : t("Menu")} onMouseDown={(e) => e.preventDefault()} onClick={onOpen} className="px-5">
+      <span className="flex items-center gap-2"><RiMenuLine aria-hidden className="size-7" />{friends || null}</span>
     </Slab>
   );
 }
@@ -71,9 +72,9 @@ export function Menu({ world, area, together, voice, onVoice, onSettings, onRoom
   onRooms: () => void;
   onDone: () => void;
 }) {
-  const { mates, real, line } = together;
+  const { mates, line } = together;
   const faces = useFaces(mates.map((m) => m.look));
-  const [note, setNote] = useState("");
+  const { invite, note } = useInvite();
   const people = useRef<HTMLElement>(null);
   useEffect(() => {
     people.current?.focus({ preventScroll: true });
@@ -82,16 +83,6 @@ export function Menu({ world, area, together, voice, onVoice, onSettings, onRoom
     return () => removeEventListener("keydown", onKey);
   }, [onDone]);
 
-  async function invite() {
-    const url = `${location.origin}/${location.hash}`;
-    try {
-      if (navigator.share && matchMedia("(pointer: coarse)").matches) return await navigator.share({ title: "Recess", url });
-      await navigator.clipboard.writeText(url);
-      setNote(t("Link copied, send it to a friend"));
-    } catch (error) {
-      if ((error as Error).name !== "AbortError") setNote(t("Copy the link from the address bar"));
-    }
-  }
   const go = (to: number | Area) => {
     world.current?.go(to);
     onDone();
@@ -125,10 +116,10 @@ export function Menu({ world, area, together, voice, onVoice, onSettings, onRoom
           ))}
         </ul>
         <p role="status" className="px-5 text-body-medium text-text-secondary empty:hidden">
-          {note || (line === "full" ? t("This room is full, so you're on your own") : line === "off" ? t("No connection to your friends") : real ? "" : t`Send your friends the link. There is room for ${FULL}.`)}
+          {note || (line === "full" ? t("This room is full, so you're on your own") : line === "off" ? t("No connection to your friends") : mates.length ? "" : t`Send your friends the link. There is room for ${FULL}.`)}
         </p>
         <div className="flex flex-wrap items-center gap-1 px-4">
-          <Slab tone={real ? "white" : "tomato"} onClick={invite}>{t("Invite")}</Slab>
+          <Slab tone={mates.length ? "white" : "tomato"} onClick={invite}>{t("Invite")}</Slab>
           <Slab onClick={onSettings}>{t("Settings")}</Slab>
           <Slab onClick={onRooms}>{t("Rooms")}</Slab>
           <VoiceBar voice={voice} party={together.party} onOpen={onVoice} />
@@ -255,8 +246,8 @@ export function Arrival({ status, name, onName, onRooms }: { status: RoomStatus;
           {barred() ? <p className="text-body-medium text-balance">{t("For full screen: tap Share, then Add to Home Screen")}</p> : null}
         </form>
       ) : null}
-      <p role="status" className={cx("max-w-sm text-title-3-medium", asks && "sr-only")}>
-        {status === "failed" ? t("This device couldn't start the 3D building. Try another browser.") : status === "loading" ? t("Opening the gate") : ""}
+      <p role="status" className={cx("max-w-sm text-title-3-medium", asks && status !== "offline" && "sr-only")}>
+        {status === "failed" ? t("This device couldn't start the 3D building. Try another browser.") : status === "offline" ? t("Not everything gets through. Trying again. If it stays like this, load the page again.") : status === "loading" ? t("Opening the gate") : ""}
       </p>
     </div>
   );

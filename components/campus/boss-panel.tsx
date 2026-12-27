@@ -4,8 +4,8 @@
 import { RiHeartFill, RiHeartLine } from "@remixicon/react";
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { cx } from "@/utils/cx";
-import { clueOf, CLUES, examOf, type Fight, HEARTS, LONG, READ, riddleOf, writeRiddles } from "./boss";
-import { botsWith, HAMSTER } from "./calls";
+import { clueOf, examOf, type Fight, HEARTS, LONG, READ, riddleOf, writeRiddles } from "./boss";
+import { HAMSTER } from "./calls";
 import { examSpot } from "./plan";
 import { own } from "./questions";
 import { Ended, type Quiz, Sheet, useQuiz } from "./quiz-panel";
@@ -20,7 +20,7 @@ import type { World } from "./world";
 type WorldRef = RefObject<World | null>;
 type Props = { world: WorldRef; together: Together; me: Me };
 
-/** With fewer than three of you, the computer's friends hold the other clues. They read them out after this many seconds, one after the other. */
+/** With fewer than three of you, Michael holds the other clues. He reads them out after this many seconds, one after the other. */
 const READ_OUT = 4;
 /** What was just read out comes into view: on a low screen not all clues fit. */
 const show = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
@@ -29,7 +29,8 @@ const SHOWN = 3;
 
 export function BossPanel({ world, together, me }: Props) {
   const quiz = useQuiz("boss", 0.5);
-  const { calls: { boss }, fight, you, real, say } = together;
+  const { calls: { boss }, fight, you, mates, say } = together;
+  const alone = !mates.length;
   const { lobby, other } = useHost(boss, together);
   const [old] = useState(() => (fight?.over ? fight.id : undefined)); // from the last time you were here
   const [ended, setEnded] = useState<number>(); // you have seen how this one ended
@@ -42,10 +43,10 @@ export function BossPanel({ world, together, me }: Props) {
   const join = () => void (boss && say({ kind: "in", of: boss.id }));
   const go = other ? join : challenge;
 
-  if (lobby && boss && real) return <Lobby world={world} call={boss} who={boss.joined} together={together} me={me} />;
+  if (lobby && boss && !alone) return <Lobby world={world} call={boss} who={boss.joined} together={together} me={me} />;
   if (mine && ended !== mine.id) return <Fighting key={mine.id} world={world} fight={mine} together={together} me={me} onEnd={() => setEnded(mine.id)} />;
   if (mine) return <Result world={world} fight={mine} other={other} onAgain={go} />;
-  return <Choose world={world} quiz={quiz} busy={lobby} alone={!real} other={other} onGo={go} />;
+  return <Choose world={world} quiz={quiz} busy={lobby} alone={alone} other={other} onGo={go} />;
 }
 
 function Choose({ world, quiz, busy, alone, other, onGo }: { world: WorldRef; quiz: Quiz; busy: boolean; alone: boolean; /** Who is waiting for you. */ other?: string; onGo: () => void }) {
@@ -62,7 +63,7 @@ function Choose({ world, quiz, busy, alone, other, onGo }: { world: WorldRef; qu
       quiz={quiz}
       actions={<Slab size="l" tone="tomato" letter="E" disabled={busy} onClick={onGo}>{other ? t`Help ${other}` : alone ? t("Fight it") : t("Call everybody")}</Slab>}
     >
-      <p className="text-title-3-medium">{t("Everybody gets a different clue. Talk, then all pick the same answer.")}{alone ? ` ${t("Maya and Leo help you.")}` : ""}</p>
+      <p className="text-title-3-medium">{alone ? t("Three clues, one answer. Michael reads you two of them.") : t("Everybody gets a different clue. Talk, then all pick the same answer.")}</p>
     </Sheet>
   );
 }
@@ -71,19 +72,16 @@ const toGo = (points: number) => (points === 1 ? t("The exam has 1 point left.")
 
 function Fighting({ world, fight, together, me, onEnd }: Props & { fight: Fight; onEnd: () => void }) {
   const { id, players, round, since, points, hearts, votes, shouts, told, over } = fight;
-  const { you, name, now, say, mates, real } = together;
+  const { you, name, now, say, mates } = together;
   const riddle = riddleOf(fight);
   const several = players.length > 1;
 
   // Who holds which clue
-  const helpers = botsWith(real).slice(0, Math.max(0, CLUES - players.length)).map((n) => -n);
-  const who = [...players, ...helpers];
-  const row = who.join();
   const mine = clueOf(fight, you);
   const free = [0, 1, 2].filter((clue) => !players.some((p) => clueOf(fight, p) === clue));
   const clues = [mine, ...[0, 1, 2].filter((clue) => clue !== mine)].map((clue) => ({
     clue,
-    of: clue === mine ? [you] : free.includes(clue) ? [helpers[free.indexOf(clue)] ?? HAMSTER] : players.filter((p) => clueOf(fight, p) === clue),
+    of: clue === mine ? [you] : free.includes(clue) ? [HAMSTER] : players.filter((p) => clueOf(fight, p) === clue),
     after: free.includes(clue) ? READ_OUT * (1 + free.indexOf(clue)) : Infinity,
   }));
   const faces = useFaces(players.map((p) => (p === you ? me.look : (mates.find((m) => m.id === p)?.look ?? me.look))));
@@ -116,12 +114,13 @@ function Fighting({ world, fight, together, me, onEnd }: Props & { fight: Fight;
     world.current?.boss().then((on) => left || setAlive(on)).catch(() => {}); // without it the question stands on the screen
     return () => void (left = true);
   }, [world]);
-  useEffect(() => world.current?.lineUp(row.split(",").map(Number)), [world, row]);
+  const [place, all] = [players.indexOf(you), players.length];
+  useEffect(() => world.current?.lineUp(place, all), [world, place, all]);
   const act = useEffectEvent(() => {
     const exam = world.current?.exam;
     if (!exam || !started) return;
     if (!told) return exam.ask(riddle.ask, points);
-    if (told.right) exam.hit(who.map((_, i) => examSpot(i, who.length)), points);
+    if (told.right) exam.hit(players.map((_, i) => examSpot(i, all)), points);
     else exam.strike();
     if (over) return setTimeout(() => void (world.current?.exam === exam && (over === "won" ? exam.crumple() : exam.gloat())), over === "won" ? 1700 : 1300);
   });
@@ -167,7 +166,7 @@ function Fighting({ world, fight, together, me, onEnd }: Props & { fight: Fight;
           {!started ? (
             <div className={cx(note, "paper-white gap-2")}>
               <h2 className="shout shout-sm">{t("Get ready")}</h2>
-              <p className="text-headline-medium">{several ? t("Each of you gets a different clue. Tell the others what yours says.") : t("You get one clue, your friends read you theirs. Put them together.")}</p>
+              <p className="text-headline-medium">{several ? t("Each of you gets a different clue. Tell the others what yours says.") : t("You get one clue, Michael reads you the others. Put them together.")}</p>
             </div>
           ) : told ? (
             <div role="alert" className={cx(note, "gap-2", told.right ? "paper-green" : "paper-white")}>

@@ -1,12 +1,12 @@
 "use client";
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { ASK, botsWith, type Call, type Calls, COUNT, HAMSTER, hear, isOpen, numberOf } from "./calls";
+import { ASK, type Calls, COUNT, HAMSTER, hear, isOpen, numberOf } from "./calls";
 import { begin, type Fight, hearFight, readRiddles } from "./boss";
 import { createFriends, DOING, type Friend, type Friends, type Line } from "./friends";
 import { isRecord, ME, useSaved } from "./laptop/saved";
 import { cleanName, type Profile, ROOM, type Said, type Word } from "./meet";
-import { FRIENDS, type Look, OUTFITS, readLook } from "./people";
+import { type Look, OUTFITS, readLook } from "./people";
 import { t } from "./say";
 import { refreshClasses } from "./use-classes";
 import type { World } from "./world";
@@ -15,13 +15,11 @@ const checkMe = (v: unknown) => (isRecord(v) ? { name: cleanName(v.name), look: 
 /** Your name and what you look like, kept on this device. */
 export const useMe = () => useSaved<Profile<Look>>(ME, { name: "", look: OUTFITS[0], shy: false }, checkMe);
 
-/** Somebody you can see: a real friend, or one the computer plays. `number` is theirs in the building. */
+/** A friend who is here. `number` is theirs in the building. */
 export type Mate = { id: number; number: number; name: string; look: Look; shy: boolean; busy: boolean; talking: boolean; muted: boolean; hand: boolean; /** The voice group they talk in. */ group: number };
 export type Together = ReturnType<typeof useFriends>;
 
 const RING = 30_000; // ms that you can answer an invitation to a voice group
-const DODGE = 0.3; // how often one of the computer's friends gets away
-const LONELY = [100, 260]; // seconds until one of them calls a קטלה, when nobody else is here: the first time, and after that
 
 /** Connects you to everybody who has the same link, once you are `ready`. */
 export function useFriends(world: RefObject<World | null>, ready: boolean, me: Profile<Look>, voice: { status: string; talking: boolean; muted: boolean }, netRef: RefObject<Friends | null>) {
@@ -36,7 +34,7 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
   const [rung, setRung] = useState<{ by: number; group: number }>(); // somebody wants you in theirs
   const [ringing, setRinging] = useState<number[]>([]); // who you have asked
   const [visit, setVisit] = useState(0); // counts invites you followed
-  const latest = useRef({ me, calls: {} as Calls, fight: undefined as Fight | undefined, guests: [] as Friend[], tried: undefined as boolean | undefined, owned: 0, dodge: false });
+  const latest = useRef({ me, calls: {} as Calls, fight: undefined as Fight | undefined, guests: [] as Friend[], tried: undefined as boolean | undefined, owned: 0 });
   useEffect(() => {
     latest.current.me = me;
   });
@@ -75,13 +73,13 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
         if (now === before) return;
         setCalls(now);
         setYou(friends.you);
-        if (said.kind === "pile") Object.assign(here, { tried: undefined, dodge: Math.random() < DODGE });
+        if (said.kind === "pile") here.tried = undefined;
         if (now.boss?.begun && !before.boss?.begun) {
           const riddles = readRiddles(now.boss.text);
           const fighting = here.fight && !here.fight.over && here.fight.players.includes(friends.you); // others may begin one of their own meanwhile
           if (riddles && !fighting) setFight((here.fight = begin(now.boss.id, now.boss.joined, riddles, now.boss.begun.at + COUNT)));
         }
-        if (now.pile?.begun && !before.pile?.begun && friends.now() - now.pile.begun.at < 5000) world.current?.pile(now.pile, jumpers(now.pile, here.guests.length));
+        if (now.pile?.begun && !before.pile?.begun && friends.now() - now.pile.begun.at < 5000) world.current?.pile(now.pile);
       },
     });
     netRef.current = friends;
@@ -96,7 +94,7 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
       const { pile } = here.calls;
       if (!pile || here.owned === pile.id || !isOpen(pile, friends.now())) return;
       const onYou = pile.on === friends.you;
-      if (!onYou && !(pile.on < 0 && (pile.by === friends.you || pile.by < 0))) return;
+      if (!onYou && !(pile.on === HAMSTER && pile.by === friends.you)) return;
       const busy = (friends.mine.doing & DOING.busy) !== 0;
       if (onYou && (here.me.shy || busy)) {
         here.owned = pile.id;
@@ -109,17 +107,8 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
       const spot = world.current?.clearing(pile.on);
       if (!spot) return;
       here.owned = pile.id;
-      say({ kind: "spot", of: pile.id, n: [spot.x, spot.z, Number(onYou ? here.tried === true : here.dodge)] });
+      say({ kind: "spot", of: pile.id, n: [spot.x, spot.z, Number(onYou && here.tried === true)] });
     }, 200);
-
-    // Nobody here but the computer's friends: now and then they start one
-    let lonely = performance.now() + LONELY[0] * 1000;
-    const bored = setInterval(() => {
-      if (performance.now() < lonely || here.guests.length || here.me.shy || friends.mine.doing & DOING.busy || document.hidden) return;
-      lonely = performance.now() + LONELY[1] * 1000;
-      const [by, on] = [-1, -2, -3].toSorted(() => Math.random() - 0.5);
-      friends.say({ kind: "pile", n: [[friends.you, on, HAMSTER][Math.floor(Math.random() * 3)], by] });
-    }, 1000);
 
     const leave = () => friends.leave();
     const again = () => setVisit((n) => n + 1);
@@ -131,7 +120,6 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
     }
     return () => {
       clearInterval(looking);
-      clearInterval(bored);
       removeEventListener("pagehide", leave);
       removeEventListener("pageshow", back);
       removeEventListener("hashchange", again);
@@ -158,26 +146,18 @@ export function useFriends(world: RefObject<World | null>, ready: boolean, me: P
     setRung(undefined);
   }
 
-  const mates: Mate[] = [
-    ...guests.map((g) => {
-      const is = (flag: number) => Boolean((doing[g.id] ?? 0) & flag);
-      return { ...g, number: numberOf(g.id, you), busy: is(DOING.busy), talking: is(DOING.talking), muted: is(DOING.muted), hand: is(DOING.hand) };
-    }),
-    ...botsWith(guests.length).map((n) => ({ ...FRIENDS[n - 1], name: t(FRIENDS[n - 1].name), id: -n, number: n, shy: false, busy: false, talking: false, muted: false, hand: false, group: 0 })),
-  ];
+  const mates: Mate[] = guests.map((g) => {
+    const is = (flag: number) => Boolean((doing[g.id] ?? 0) & flag);
+    return { ...g, number: numberOf(g.id, you), busy: is(DOING.busy), talking: is(DOING.talking), muted: is(DOING.muted), hand: is(DOING.hand) };
+  });
   return {
     line, you, mates, calls, fight, times, say, ring, ringing, rung, answer,
     /** Who else is in your voice group. */
     party: group ? guests.filter((g) => g.group === group).map((g) => g.id) : [],
-    /** How many of them are real. */
-    real: guests.length,
-    name: (id: number) => (id === you ? t("you") : id === HAMSTER ? t("Michael") : (mates.find((m) => m.id === id)?.name ?? (id < 0 ? t(FRIENDS[-id - 1].name) : t("Somebody")))),
+    name: (id: number) => (id === you ? t("you") : id === HAMSTER ? t("Michael") : (mates.find((m) => m.id === id)?.name ?? t("Somebody"))),
     now: () => netRef.current?.now() ?? 0,
     last: (id: number) => netRef.current?.last(id),
     /** Your one try at getting away from a קטלה. */
     tried: (right: boolean) => void (latest.current.tried = right),
   };
 }
-
-/** Who jumps, in this order. The computer's friends are always up for it. */
-export const jumpers = ({ joined, on }: Call, guests: number) => [...joined, ...botsWith(guests).map((n) => -n).filter((id) => id !== on && !joined.includes(id))];
