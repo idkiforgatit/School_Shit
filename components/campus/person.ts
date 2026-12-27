@@ -71,6 +71,7 @@ export function unpack(source: GLTF, material: T.MeshStandardMaterial): Kept {
   bones.push({ name: "load", up: names.indexOf("chest"), at: new T.Vector3(0, 1.2, -LOAD) }); // for what they have on their back
   bones.push({ name: "still", up: -1, at: new T.Vector3() }); // for a cape, which finds its own way
   const slots = [...own, ...Object.keys(MORE)];
+  const low = names.map((name) => /^(foreArm|hand|shin|foot)/.test(name));
   const other = names.map((name) => names.indexOf(name.replace(/[LR]$/, (side) => (side === "L" ? "R" : "L"))));
 
   const parts = Object.fromEntries(
@@ -107,9 +108,10 @@ export function unpack(source: GLTF, material: T.MeshStandardMaterial): Kept {
         }
         for (let t = 0; t < index!.count; t += 3) for (let k = 0; k < 3; k++) part.index[index!.count + t + k] = index!.getX(t + 2 - k) + one;
       }
+      if (bone === undefined) finer(part, low);
       if (name === "jerseySleeves" || name === "jacketSleeves") {
         // Where a sleeve goes under the seam its edge looks into the body, and made the shoulder dark: it has to look out like the rest
-        for (let i = 0; i < count * 3; i += 3) {
+        for (let i = 0; i < part.count * 3; i += 3) {
           const [x, y, z] = part.position.subarray(i, i + 3);
           if (y < 1.2 || Math.abs(x) > 0.18) continue;
           const away = new T.Vector3(x * 0.2, Math.max(0, y - 1.28), z).normalize();
@@ -408,6 +410,64 @@ const LOADS: Record<string, number> = { backpack: 0.133, wings: LOAD, sax: LOAD,
 
 /** Where a hat ends on the head, by z. */
 const BRIM: Partial<Record<Look["hat"], [height: number, slope: number]>> = { cap: [1.628, 0.1], beanie: [1.61, 0.16], bucket: [1.63, 0.05], burger: [1.69, -Math.tan(TIP)], cone: [1.675, 0], duck: [1.69, 0], propeller: [1.628, 0.1], frog: [1.61, 0.16], raccoon: [1.695, 0], loaf: [1.695, 0], lights: [1.69, 0], plunger: [1.69, 0] };
+
+/** Cuts the triangles that go round an elbow or a knee into smaller ones. A big one turns over when the joint bends, and there you look into the sleeve.
+ * `low` tells which bones are below the joint. */
+function finer(part: Part, low: boolean[]) {
+  /** How much of a corner goes with what is below the joint. */
+  const weigh = (v: number, bones: ArrayLike<number>, weights: ArrayLike<number>) => {
+    let sum = 0;
+    for (let k = v * 4; k < v * 4 + 4; k++) if (low[bones[k]]) sum += weights[k];
+    return sum;
+  };
+  const below = Array.from({ length: part.count }, (_, v) => weigh(v, part.bones, part.weights));
+  if (!below.some((k) => k > 0.3) || !below.some((k) => k < 0.7)) return; // most parts don't bend
+  const [position, normal, uv, print, paint, bones, weights] = [part.position, part.normal, part.uv, part.print ?? [], part.paint, part.bones, part.weights].map((list) => Array.from(list));
+  let index: ArrayLike<number> = part.index;
+  for (let round = 0; round < 2; round++) {
+    const halves = new Map<number, number>();
+    const next: number[] = [];
+    /** The point halfway a long edge with the joint between its ends. */
+    const half = (a: number, b: number) => {
+      if (Math.abs(below[a] - below[b]) < 0.35 || Math.hypot(position[a * 3] - position[b * 3], position[a * 3 + 1] - position[b * 3 + 1], position[a * 3 + 2] - position[b * 3 + 2]) < 0.045) return -1;
+      const edge = Math.min(a, b) * 65536 + Math.max(a, b);
+      const made = halves.get(edge);
+      if (made !== undefined) return made;
+      const v = position.length / 3;
+      halves.set(edge, v);
+      for (const [list, size] of [[position, 3], [normal, 3], [uv, 2], [print, 2]] as const) for (let k = 0; list.length && k < size; k++) list.push((list[a * size + k] + list[b * size + k]) / 2);
+      paint.push(paint[a * 4], paint[a * 4 + 1], (paint[a * 4 + 2] + paint[b * 4 + 2]) >> 1, (paint[a * 4 + 3] + paint[b * 4 + 3]) >> 1);
+      const pulls = new Map<number, number>(); // in 255ths, which have to add up: a corner that lacks one lies 4 mm lower
+      for (const c of [a, b]) for (let k = c * 4; k < c * 4 + 4; k++) pulls.set(bones[k], (pulls.get(bones[k]) ?? 0) + Math.round(weights[k] * 255));
+      const four = [...pulls].sort(([i, x], [j, y]) => y - x || i - j).slice(0, 4).map(([bone, pull]) => [bone, pull >> 1]);
+      four[0][1] += 255 - four.reduce((sum, [, pull]) => sum + pull, 0);
+      for (let k = 0; k < 4; k++) {
+        bones.push(four[k]?.[0] ?? 0);
+        weights.push((four[k]?.[1] ?? 0) / 255);
+      }
+      below.push(weigh(v, bones, weights));
+      return v;
+    };
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t], index[t + 1], index[t + 2]];
+      const [ab, bc, ca] = [half(a, b), half(b, c), half(c, a)];
+      if (ab < 0 && bc < 0 && ca < 0) next.push(a, b, c);
+      else if (ab >= 0 && bc >= 0 && ca >= 0) next.push(a, ab, ca, ab, b, bc, bc, c, ca, ab, bc, ca);
+      else {
+        // Round the triangle with the new points in it, cut into a fan from one of them
+        const ring = [a, ab, b, bc, c, ca].filter((v) => v >= 0);
+        const from = ring.findIndex((v) => v === ab || v === bc || v === ca);
+        for (let k = 1; k < ring.length - 1; k++) next.push(ring[from], ring[(from + k) % ring.length], ring[(from + k + 1) % ring.length]);
+      }
+    }
+    if (!halves.size) return;
+    Object.assign(part, {
+      count: position.length / 3, position: Float32Array.from(position), normal: Float32Array.from(normal), uv: Float32Array.from(uv), paint: Uint8Array.from(paint),
+      print: part.print && Float32Array.from(print), bones: Uint8Array.from(bones), weights: Float32Array.from(weights), index: Uint16Array.from(next),
+    });
+    index = next;
+  }
+}
 
 const BLOCK = 0.035; // metres
 /** Adds the same triangles once more behind `end`, made of a quarter of the corners: enough for a shadow. Gives the new end. */
@@ -727,7 +787,7 @@ export function buildPerson(source: GLTF, look: Look, calm: boolean, phase = 0) 
       }
       if (name in LOADS) for (let k = start * 4; k < at * 4; k++) skinIndex[k] = its("load");
       else skinIndex.set(part.bones, start * 4);
-      for (let k = 0; k < part.count * 4; k++) skinWeight[start * 4 + k] = part.weights[k] * 255;
+      for (let k = 0; k < part.count * 4; k++) skinWeight[start * 4 + k] = Math.round(part.weights[k] * 255);
       // Without what nobody sees: hair under a hat, trousers in a boot
       const brim = hair ? BRIM[next.hat] : undefined;
       const hidden = (v: number) => {

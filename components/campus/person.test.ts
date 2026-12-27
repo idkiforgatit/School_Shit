@@ -45,6 +45,28 @@ test("everything can be worn by everybody", () => {
   assert.ok(mesh.geometry.attributes.position.count < 20000, `${mesh.geometry.attributes.position.count} corners`);
 });
 
+test("sleeves and trousers stay closed where they bend", () => {
+  const { bones } = unpack(source, new T.MeshStandardMaterial());
+  const low = bones.map(({ name }) => /^(foreArm|hand|shin|foot)/.test(name));
+  for (const name of ["hoodie", "sweater", "jacketSleeves", "jerseySleeves", "tee", "arm", "jeans", "joggers"]) {
+    const { count, position, bones: on, weights, index } = parts[name];
+    const at = (v: number) => new T.Vector3().fromArray(position, v * 3);
+    const four = [0, 1, 2, 3];
+    for (let v = 0; v < count; v++) assert.equal(four.reduce((sum, k) => sum + Math.round(weights[v * 4 + k] * 255), 0), 255, `${name} ${v}`);
+    const below = (v: number) => four.reduce((sum, k) => sum + (low[on[v * 4 + k]] ? weights[v * 4 + k] : 0), 0);
+    const spot = (v: number) => at(v).multiplyScalar(4000).round().toArray().join();
+    const sides = new Map<string, number>();
+    for (let t = 0; t < index.length; t++) {
+      const [a, b] = [index[t], index[t % 3 === 2 ? t - 2 : t + 1]];
+      // A triangle that goes round the whole joint turns over when that bends
+      assert.ok(Math.abs(below(a) - below(b)) < 0.75 || at(a).distanceTo(at(b)) < 0.045, `${name}: ${below(a)} to ${below(b)} over ${at(a).distanceTo(at(b))} m`);
+      const [p, q] = [spot(a), spot(b)];
+      if (p !== q) sides.set(p < q ? `${p} ${q}` : `${q} ${p}`, (sides.get(p < q ? `${p} ${q}` : `${q} ${p}`) ?? 0) + (p < q ? 1 : -1));
+    }
+    if (name !== "arm") assert.ok([...sides.values()].every((n) => n === 0), `${name} has a hole`); // an arm ends in its sleeve
+  }
+});
+
 test("what covers the head hides the rest of it, and comes off for hair or glasses", () => {
   for (const hat of HATS.filter((h) => COVERS.includes(h))) {
     const look = { ...OUTFITS[0], hat, glasses: "round", face: "whiskers", style: "long" } as Look;
