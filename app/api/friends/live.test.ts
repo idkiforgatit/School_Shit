@@ -14,7 +14,9 @@ const { createFriends } = await import(`${root}components/campus/friends.ts`);
 const { OUTFITS } = await import(`${root}components/campus/people.ts`);
 const { goLive } = await import("./live.ts" as string);
 const { rooms } = await import("./rooms.ts" as string);
+const { open } = await import("./lines.ts" as string);
 const { whoIs } = await import("./who.ts" as string);
+const { refuse } = await import("./code.ts" as string);
 goLive();
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -171,6 +173,28 @@ test("another site can't open a line with your browser, and nonsense closes it",
   await net.stop();
 });
 
+test("whoever hasn't got what was sent long ago misses voices until they have, and nobody else does", async () => {
+  const room = randomUUID();
+  const join = () => {
+    const [ears, key]: [Record<string, (data: unknown, binary: boolean) => void>, string] = [{}, randomUUID()];
+    const one = { bufferedAmount: 0, got: 0, voices: 0, send: (data: string | Uint8Array) => { one.got += data.length; if (typeof data !== "string") one.voices++; }, close() {}, terminate() {}, on: (event: string, then: (data: unknown, binary: boolean) => void) => void (ears[event] = then) };
+    open(room, one);
+    const say = (more = {}) => ears.message(JSON.stringify({ key, state: [0, 0, 0, 0, 0, 0, 0, 32768], seen: 0, version: 0, profile: { name: "x", look: {} }, ...more }), false);
+    say();
+    return { one, say, talk: () => ears.message(new Uint8Array(123), true), end: () => ears.close(undefined, false) };
+  };
+  const [a, b, c] = [join(), join(), join()];
+  for (let i = 0; i < 40; i++) a.talk();
+  assert.deepEqual([b.one.voices, c.one.voices], [40, 40]);
+  for (let i = 0; i < 2; i++) for (const p of [b, c]) p.say({ ping: 1, got: p === b ? 0 : p.one.got });
+  a.talk();
+  assert.deepEqual([b.one.voices, c.one.voices], [40, 41], "b is behind");
+  for (let i = 0; i < 2; i++) b.say({ ping: 1, got: b.one.got });
+  a.talk();
+  assert.equal(b.one.voices, 41);
+  for (const p of [a, b, c]) p.end();
+});
+
 test("voices go through the line to who may hear them, at once", async () => {
   const net = await start();
   const [a, b, c] = [net.join("A"), net.join("B"), net.join("C")];
@@ -244,4 +268,56 @@ test("voices go through the line to who may hear them, at once", async () => {
   await wait(50);
   assert.equal(over, 2, "only the one who was left");
   await net.stop();
+});
+
+/** A line without a network. */
+function wire() {
+  const on: Record<string, (data: Uint8Array | string, binary: boolean) => void> = {};
+  const line = { bufferedAmount: 0, gone: false, heard: [] as string[], send: (data: string | Uint8Array) => void line.heard.push(String(data)), close: () => line.terminate(), terminate: () => void (line.gone ||= true), on: (event: string, then: (typeof on)[string]) => void (on[event] = then), say: (what: object | string) => on.message?.(typeof what === "string" ? what : JSON.stringify(what), false) };
+  return line;
+}
+const hello = (more: object = {}) => ({ key: randomUUID(), state: Array(12).fill(0), seen: 0, version: 0, profile: { name: "A" }, ...more });
+
+test("without the school code nobody gets in, not even by trying many", () => {
+  process.env.SCHOOL_CODE = "Blue Hamster 7";
+  try {
+    const [room, now] = [randomUUID(), Date.now()];
+    assert.equal(rooms.hear(room, hello(), now, "1.1.1.1"), 401);
+    assert.equal(rooms.hear(room, hello({ code: "blue hamster" }), now, "1.1.1.1"), 401);
+    const me = hello({ code: " blue hamster 7" });
+    assert.equal(rooms.hear(room, me, now, "1.1.1.1"), undefined);
+    assert.equal(rooms.hear(room, { ...me, code: undefined, profile: undefined }, now, "1.1.1.1"), undefined, "their key is enough from then on");
+    const shut = wire();
+    open(room, shut, "1.1.1.1");
+    shut.say(hello({ code: "no" }));
+    assert.ok(shut.gone && !shut.heard.length);
+    for (let i = 0; i < 40; i++) refuse(`guess ${i}`, "2.2.2.2", now);
+    assert.equal(refuse("Blue Hamster 7", "2.2.2.2", now), 429);
+    assert.equal(refuse("Blue Hamster 7", "3.3.3.3", now), undefined);
+    assert.equal(refuse("Blue Hamster 7", "2.2.2.2", now + 700_000), undefined);
+  } finally {
+    delete process.env.SCHOOL_CODE;
+  }
+});
+
+test("one address can't take all lines, and whoever floods a room or never says a name is thrown out", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const [idle, named, loud] = [Array.from({ length: 300 }, wire), wire(), wire()];
+  for (const line of idle) open(randomUUID(), line, "9.9.9.9");
+  assert.equal(idle.filter((line) => !line.gone).length, 200);
+  for (const line of [named, loud]) open(randomUUID(), line, "8.8.8.8");
+  named.say(hello());
+  loud.say(hello());
+  for (let i = 0; i < 200; i++) loud.say("x".repeat(39_000)); // it isn't even read any more after a while
+  for (let s = 0; s < 20; s++) {
+    for (const line of [...idle, named]) if (!line.gone) line.say("");
+    t.mock.timers.tick(1000);
+    if (!s) assert.ok(loud.gone);
+  }
+  assert.equal(idle.filter((line) => !line.gone).length, 0);
+  assert.ok(!named.gone);
+  const next = wire();
+  open(randomUUID(), next, "9.9.9.9");
+  assert.ok(!next.gone, "they are counted out again");
+  t.mock.timers.tick(20_000);
 });

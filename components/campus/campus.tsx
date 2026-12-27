@@ -243,7 +243,7 @@ export function Campus({ onExit }: { onExit: () => void }) {
           )}
 
           <header className={cx("hud pointer-events-none absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] flex items-start justify-between gap-3 *:pointer-events-auto", inLesson && !using && "landscape:pe-[min(28rem,max(42%,21rem))]")}>
-            <h1 className="sr-only">{t("Recess")}</h1>
+            <h1 className="sr-only">{t("Studyland")}</h1>
             {using ? (
               <StopUsing world={world} voice={voice} />
             ) : inLesson ? (

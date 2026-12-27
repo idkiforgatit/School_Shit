@@ -1,0 +1,7 @@
+// https://playstudyland.pages.dev: the 3D files and the way to the server. Players open the address in firebase.json
+{
+  "name": "playstudyland",
+  "pages_build_output_dir": "../../out",
+  "compatibility_date": "2026-12-20",
+  "services": [{ "binding": "SERVER", "service": "studyland" }]
+}

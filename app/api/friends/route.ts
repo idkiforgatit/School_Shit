@@ -14,7 +14,7 @@ async function read(request: Request) {
   return text;
 }
 
-/** Whoever has the link is in the room, also in its voice chat. */
+/** Whoever knows the school code and has the link is in the room, also in its voice chat. */
 export async function POST(request: Request) {
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin") return new Response(null, { status: 403 });

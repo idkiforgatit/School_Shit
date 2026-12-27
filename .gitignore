@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+.dev.vars*
 
 # vercel
 .vercel
@@ -42,6 +43,11 @@ next-env.d.ts
 
 # what classes learn, see app/api/classes
 /data
+
+# made by `npm run deploy`
+/cloudflare/types.d.ts
+.wrangler/
+.firebase/
 
 # python
 __pycache__/

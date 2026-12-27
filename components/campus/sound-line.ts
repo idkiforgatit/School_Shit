@@ -1,5 +1,5 @@
 // Voice chat in the browser: from your microphone into packets, and from the packets of friends to your speakers. What a packet is, is in public/sound/voice.js.
-import { file } from "./file";
+import { file, lineTo } from "./file";
 import { onSpeaker, playOn } from "./piano-sound";
 
 const REST = 20_000; // ms that a muted microphone stays ready
@@ -130,7 +130,7 @@ export async function openSoundLine(send: (packet: Uint8Array<ArrayBuffer>) => v
     hear,
     /** Gives voices a line of their own to this room, or none while there is nobody to hear you. */
     link(room?: string, key?: string) {
-      const url = room ? `${location.origin.replace(/^http/, "ws")}/api/friends/live?room=${encodeURIComponent(room)}` : "";
+      const url = room ? lineTo(room) : "";
       if (linked === `${url} ${key}`) return;
       linked = `${url} ${key}`;
       line.postMessage({ to: url ? { url, key } : undefined });

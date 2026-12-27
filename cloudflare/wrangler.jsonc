@@ -1,0 +1,16 @@
+// The server of the school on Cloudflare. It has no address of its own: only the pages get to it, see pages/wrangler.jsonc
+{
+  "name": "studyland",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-20",
+  "compatibility_flags": ["nodejs_compat"],
+  // Where the pages are, see firebase.json: only they may use this server from another address
+  "vars": { "PAGES": "https://studyland.web.app" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "SCHOOL", "class_name": "School" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["School"] }],
+  "ratelimits": [{ "name": "CROWD", "namespace_id": "2401", "simple": { "limit": 3000, "period": 10 } }],
+  // Only what goes wrong is written down, never who asked for what
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

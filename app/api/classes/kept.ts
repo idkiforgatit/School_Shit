@@ -7,18 +7,27 @@ import type { Class, Content, Material } from "@/components/campus/study";
 export type Kept = Omit<Material, "count"> & { content?: Content };
 export type Room = (Omit<Class, "materials"> & { materials: Kept[] })[];
 type Named = { id: string; name: string }[];
-const kept = globalThis as { recessClasses?: { files: Map<string, Promise<unknown>>; busy: Set<string>; from: Map<string, number>; writing: Promise<unknown> } };
-export const all = (kept.recessClasses ??= { files: new Map(), busy: new Set(), from: new Map(), writing: Promise.resolve() });
+const kept = globalThis as { recessClasses?: { files: Map<string, Promise<unknown>>; busy: Set<string>; /** Uploads on their way in. */ coming: number; from: Map<string, number>; writing: Promise<unknown> } };
+export const all = (kept.recessClasses ??= { files: new Map(), busy: new Set(), coming: 0, from: new Map(), writing: Promise.resolve() });
 
 const FOLDER = process.env.RECESS_DATA || path.join(/* turbopackIgnore: true */ process.cwd(), "data");
 const fileOf = (name: string) => path.join(/* turbopackIgnore: true */ FOLDER, `${name}.json`);
+/** Where the lists are. Cloudflare has no disk: cloudflare/worker.ts puts its own storage in here. */
+export const disk = {
+  /** Nothing when it was never written. */
+  read: (name: string): Promise<string | undefined> => readFile(fileOf(name), "utf8").catch((error: NodeJS.ErrnoException) => (error.code === "ENOENT" ? undefined : Promise.reject(error))),
+  async write(name: string, text: string): Promise<void> {
+    await mkdir(FOLDER, { recursive: true });
+    await writeFile(`${fileOf(name)}.new`, text);
+    await rename(`${fileOf(name)}.new`, fileOf(name));
+  },
+};
 
-/** The list in a file, always the same one. Empty when there is no file yet. */
-function list<T extends unknown[]>(name: string): Promise<T> {
+/** The list in a file, always the same one. Empty when there is no file yet. `mend` puts right what was cut off. */
+function list<T extends unknown[]>(name: string, mend = (all: T) => all): Promise<T> {
   let file = all.files.get(name) as Promise<T> | undefined;
   if (!file) {
-    file = readFile(fileOf(name), "utf8").then((text) => JSON.parse(text) as T, (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return [] as unknown as T;
+    file = disk.read(name).then((text) => mend(JSON.parse(text ?? "[]") as T)).catch((error) => {
       all.files.delete(name); // try again next time, and never write over what is there
       throw error;
     });
@@ -29,15 +38,16 @@ function list<T extends unknown[]>(name: string): Promise<T> {
 
 function write(name: string, what: unknown) {
   const text = JSON.stringify(what);
-  return (all.writing = all.writing.then(async () => {
-    await mkdir(FOLDER, { recursive: true });
-    await writeFile(`${fileOf(name)}.new`, text);
-    await rename(`${fileOf(name)}.new`, fileOf(name));
-  }).catch((error) => console.error("Classes not saved:", (error as Error).message)));
+  return (all.writing = all.writing.then(() => disk.write(name, text)).catch((error) => console.error("Classes not saved:", (error as Error).message)));
 }
 
-export const open = (id: string) => list<Room>(id);
-export const save = (id: string, room: Room) => write(id, room.map((c) => ({ ...c, materials: c.materials.filter((m) => m.state === "ready") })).filter((c) => c.materials.length));
+/** What was being made when the server stopped never comes: say so, instead of losing it without a word. */
+const stopped = (room: Room) => {
+  for (const { materials } of room) for (const m of materials) if (m.state === "making") Object.assign(m, { state: "failed", failure: "broken", made: undefined });
+  return room;
+};
+export const open = (id: string) => list<Room>(id, stopped);
+export const save = (id: string, room: Room) => write(id, room.map((c) => ({ ...c, materials: c.materials.filter((m) => m.state !== "failed") })).filter((c) => c.materials.length));
 
 /** The day and how many courses were made on it, always the same list. A restart doesn't start it again. `all.from` has how many of them came from which address, only in memory. */
 export async function today() {

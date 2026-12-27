@@ -190,6 +190,9 @@ test("what you missed in an earlier game is every second question, once", () => 
 
 test("a sum in Hebrew stays on one line, and a long one goes on from an =", () => {
   assert.equal(keepSums("מכאן I = V / R."), "מכאן \u2066I\u00a0=\u00a0V\u00a0/\u00a0R\u2069.");
+  assert.equal(keepSums("כמה זה 3 + ? = 8?"), "כמה זה \u20663\u00a0+\u00a0?\u00a0=\u00a08\u2069?");
+  assert.equal(keepSums('מה זה "x + 5" כאן'), 'מה זה "\u2066x\u00a0+\u00a05\u2069" כאן');
+  assert.equal(keepSums("מים - H₂O - הם נוזל"), "מים - \u2066H₂O\u2069 - הם נוזל");
   assert.equal(keepSums("לכן 1/R = 1/5 + 1/20 = 5/20 = 1/4."), "לכן \u20661/R =\u00a01/5\u00a0+\u00a01/20 =\u00a05/20 =\u00a01/4\u2069.");
 });
 

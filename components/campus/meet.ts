@@ -16,7 +16,7 @@ export type Profile<L> = { name: string; look: L; shy: boolean };
 export type Guest<L> = Profile<L> & { id: number; group: number };
 
 /** What a client sends: `state` is how it was `at` that time of the server, `seen` is the last word it has heard, `version` the guest list it has. */
-export type Hello = { key: string; at?: number; state: number[]; seen: number; version: number; profile?: unknown; words?: unknown; /** What is new on the whiteboard, and which of it you know: 0 is nothing. */ draw?: unknown; board?: number };
+export type Hello = { key: string; /** The school code, when you say who you are. */ code?: string; at?: number; state: number[]; seen: number; version: number; profile?: unknown; words?: unknown; /** What is new on the whiteboard, and which of it you know: 0 is nothing. */ draw?: unknown; board?: number };
 export type Reply<L> = {
   you: number;
   /** The group you talk in. */
@@ -67,8 +67,8 @@ export const IN_VOICE = 32768;
 const inVoice = ({ state }: { state: number[] }) => Boolean((state[7] ?? 0) & IN_VOICE);
 const ear = ([x = 0, z = 0, , , , , , , race = 0]: number[]): Ear => ({ x, z, race });
 
-/** `readLook` makes something harmless of what a client says it looks like. */
-export function createRooms<L>(readLook: (from: unknown) => L) {
+/** `readLook` makes something harmless of what a client says it looks like. `refuse` gives the HTTP status when somebody new may not come in: after that their key is enough. */
+export function createRooms<L>(readLook: (from: unknown) => L, refuse?: (code: unknown, who?: string) => number | undefined) {
   const rooms = new Map<string, Room<L>>();
 
   /** After somebody came into a group or left it. Whoever is left there alone is heard by nobody until they are out of it too: what they say was only for the group. */
@@ -196,15 +196,18 @@ export function createRooms<L>(readLook: (from: unknown) => L) {
       sweep(now);
 
       let room = rooms.get(id);
-      if (!room) {
+      if (!room?.members.has(key)) {
         if (!isRecord(profile)) return 409; // it slept too long: say who you are again
+        const no = refuse?.(from.code, who);
+        if (no) return no;
+      }
+      if (!room) {
         if (rooms.size >= ROOMS || greedy(who)) return 503;
         // Numbers from the clock: a room that starts again never uses the ones its people have already seen
         rooms.set(id, (room = { members: new Map(), said: [], seq: now, version: now, last: now, born: now, who, rings: new Map(), board: new Map(), drawn: now }));
       }
       let me = room.members.get(key);
       if (!me) {
-        if (!isRecord(profile)) return 409;
         if (room.members.size >= FULL) return 429;
         if (greedy(who)) return 503;
         const taken = new Set(Array.from(room.members.values(), (m) => m.id));

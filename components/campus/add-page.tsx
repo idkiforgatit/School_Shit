@@ -2,12 +2,12 @@
 // Adding material (חומר): files, photos or text, and the class it is for, or a whole new room for it. Claude makes the course of it (app/api/classes).
 
 import { RiCloseLine, RiFileAddLine } from "@remixicon/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Textarea } from "@/components/base/textarea/textarea";
 import { Field, QuietButton } from "./laptop/parts";
 import type { Word } from "./meet";
 import { later, t } from "./say";
-import { MOST } from "./study";
+import { line, MOST } from "./study";
 import { type Frame, Page } from "./study-page";
 import { Slab } from "./ui";
 import { addMaterial, useClasses } from "./use-classes";
@@ -30,7 +30,12 @@ export function AddPage(props: Props) {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const isTaken = (topic: string) => taken?.some((o) => o.toLowerCase() === topic.trim().toLowerCase());
+  const here = useRef(true); // you haven't gone back in the meantime
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const isTaken = (topic: string) => taken?.some((o) => o.toLowerCase() === line(topic, MOST.name).toLowerCase());
   const chips = !taken && classes.length ? classes.map((c) => c.name) : SUBJECTS.map((s) => t(s)).filter((s) => !isTaken(s));
   const add = (more: Iterable<File>) => setFiles((was) => [...was, ...more].slice(0, MOST.files));
 
@@ -42,10 +47,10 @@ export function AddPage(props: Props) {
     const made = await addMaterial(name.trim(), files, text ?? "", room);
     setBusy(false);
     if (typeof made === "string") return setProblem(made);
-    if (props.taken) return props.onDone(room!);
+    if (props.taken) return here.current ? props.onDone(room!) : undefined;
     choose({ id: made.class });
     props.say({ kind: "class" });
-    props.onDone();
+    if (here.current) props.onDone();
   }
 
   return (
@@ -107,7 +112,7 @@ export function AddPage(props: Props) {
           </div>
         </div>
       </div>
-      <p className="max-w-prose text-body-regular text-text-secondary">{t("This goes to Claude, the AI that writes your course. Recess keeps the course, not your file. Leave out names, grades and other private things.")} {taken ? t("The room shows up in the menu, and everybody can come in and learn from it.") : t("Everybody with the link to this room can use it.")}</p>
+      <p className="max-w-prose text-body-regular text-text-secondary">{t("This goes to Claude, the AI that writes your course. Studyland keeps the course, not your file. Leave out names, grades and other private things.")} {taken ? t("The room shows up in the menu, and everybody can come in and learn from it.") : t("Everybody with the link to this room can use it.")}</p>
     </Page>
   );
 }

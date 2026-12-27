@@ -1,0 +1,9 @@
+{
+  "name": "Studyland",
+  "short_name": "Studyland",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#4a2536",
+  "theme_color": "#4a2536",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+}

@@ -57,7 +57,7 @@ export function Wikipedia({ wanted }: AppProps) {
             title={t("Wikipedia")}
             src={page.url}
             // Its own scripts and storage, or the list of contents covers half the window. It's another site, so it
-            // can't reach ours. It still can't open windows, download, or take the student out of Recess.
+            // can't reach ours. It still can't open windows, download, or take the student out of Studyland.
             sandbox="allow-scripts allow-same-origin allow-forms"
             referrerPolicy="no-referrer"
             // Clicks on a window at the back must reach the window, to bring it to the front

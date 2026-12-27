@@ -254,7 +254,7 @@ p.line([(256, 116), (268, 128)], "#a13a2a", 2.6)
 p.line([(268, 116), (256, 128)], "#a13a2a", 2.6)
 for words, mx, my, size, turn in (("Mount Homework", 214, 100, 12, 8), ("Bay of Snacks", 118, 212, 11, -6), ("here be hamsters", 320, 214, 10, 0), ("The Great Nap Sea", 62, 60, 11, 12)):
     p.text(mx, my, words, "hand", size, "#3a241b", turn=turn)
-p.fit(300, 32, "Isle of Recess", "brush", 150, "#3a241b")
+p.fit(300, 32, "Isle of Studyland", "brush", 150, "#3a241b")
 for k in range(8):
     a_ = k * math.pi / 4
     p.poly([(352, 62), (352 + math.cos(a_ + 0.35) * 5, 62 + math.sin(a_ + 0.35) * 5), (352 + math.cos(a_) * (22 if k % 2 == 0 else 13), 62 + math.sin(a_) * (22 if k % 2 == 0 else 13))], "#4a3226")
@@ -687,7 +687,7 @@ p.rect(0, 0, 128, 2.5, "#c99a5c")
 p.rect(0, 61, 128, 3, "#c99a5c")
 
 p = Page("pennant", 210, 84, "#8e3b33")
-p.fit(74, 43, "RECESS", "slab", 108, "#f0dfb4")
+p.fit(74, 43, "STUDYLAND", "slab", 108, "#f0dfb4")
 p.rect(0, 0, 9, 84, "#f0dfb4")
 p.text(155, 44, "F.C.", "slab", 18, "#f0dfb4")
 p.wear(41, 0.14, 0)

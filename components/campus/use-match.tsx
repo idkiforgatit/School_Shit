@@ -17,6 +17,7 @@ import type { Me } from "./wardrobe";
 import type { World } from "./world";
 
 const MOST = 20; // questions: they come again after that
+let begunLast = ""; // whoever leaves a game and opens the table again isn't in it once more
 
 /** Who you play against, and since when. The name stays when they leave. */
 export type Rival = { name: string; look: Look; start: number };
@@ -39,6 +40,7 @@ export function useMatch(kind: "planes" | "hockey", { world, together, quiz, me,
 
   const begin = useEffectEvent((call: Call) => {
     const id = call.id;
+    if (begunLast === `${id} ${call.begun!.at}`) return;
     const foe = call.joined.find((one) => one !== you);
     const them = mates.find((m) => m.id === foe);
     const questions = readQuestions(call.text);
@@ -54,6 +56,7 @@ export function useMatch(kind: "planes" | "hockey", { world, together, quiz, me,
       },
       say: (...n) => say({ kind: "act", of: id, n }),
     };
+    begunLast = `${id} ${call.begun!.at}`;
     onStart(match, () => questions[i++ % questions.length], { name: name(foe), look: them.look, start });
   });
   const begun = mine && call?.begun ? call : undefined;

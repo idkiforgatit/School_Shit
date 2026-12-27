@@ -293,7 +293,7 @@ export function useInvite() {
   async function invite() {
     const url = `${location.origin}/${location.hash}`;
     try {
-      if (navigator.share && matchMedia("(pointer: coarse)").matches) return await navigator.share({ title: "Recess", url });
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) return await navigator.share({ title: "Studyland", url });
       await navigator.clipboard.writeText(url);
       setNote(t("Link copied, send it to a friend"));
     } catch (error) {

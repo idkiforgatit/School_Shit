@@ -88,7 +88,7 @@ export type Sheet = ReturnType<typeof makeSheet>;
 
 /** Plants that stand on the floor or, `up` metres high, on a stool. */
 const PLANTS: [x: number, z: number, size: number, up: number][] = [
-  [-6.95, 4.85, 1.5, 0], [-6.35, 5.05, 0.8, 0], [6.95, 4.95, 1.35, 0], [-0.4, 5.0, 1.2, 0], [0.3, 5.12, 0.62, 0.42], [-5.02, -4.95, 0.72, 0],
+  [-6.95, 4.85, 1.5, 0], [-6.35, 5.05, 0.8, 0], [7.05, 5.1, 1.35, 0], [-0.4, 5.0, 1.2, 0], [0.3, 5.12, 0.62, 0.42], [-5.02, -4.95, 0.72, 0],
 ];
 /** Which of SEATS.lounge are beanbags. */
 export const BEANBAGS = [1, 4];

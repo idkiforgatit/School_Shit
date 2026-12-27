@@ -44,7 +44,7 @@ export function createWalker(body: Body, start: Place, solids: Solid[], calm: bo
     glide = { from: { ...at }, to: place, k: 0 };
     goal = show = undefined;
     path = [];
-    speed = rise = at.y = 0;
+    speed = rise = at.y = at.sway = 0;
     body.pose(place.pose);
   }
   function getUp() {

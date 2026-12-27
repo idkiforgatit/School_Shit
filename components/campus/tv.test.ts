@@ -14,7 +14,7 @@ test("every way to write a link gives the video, and nothing else does", () => {
     id, ` ${id} `, `https://www.youtube.com/watch?v=${id}`, `youtube.com/watch?list=x&v=${id}&t=30s`, `https://youtu.be/${id}?si=abc`, `https://m.youtube.com/watch?v=${id}`,
     `https://www.youtube.com/shorts/${id}?feature=share`, `https://www.youtube.com/live/${id}`, `https://www.youtube-nocookie.com/embed/${id}`,
   ]) assert.equal(videoIn(link), id, link);
-  for (const link of ["", "photosynthesis explained", "https://example.com/watch?v=e-P5IFTqB98", "https://youtube.com.evil.com/watch?v=e-P5IFTqB98", "https://youtu.be/short", "javascript:alert(1)", `${id}"><script>`, "https://www.youtube.com/@channel"])
+  for (const link of ["", "Chromosomes", "photosynthesis explained", "https://example.com/watch?v=e-P5IFTqB98", "https://youtube.com.evil.com/watch?v=e-P5IFTqB98", "https://youtu.be/short", "javascript:alert(1)", `${id}"><script>`, "https://www.youtube.com/@channel"])
     assert.equal(videoIn(link), undefined, link);
 });
 

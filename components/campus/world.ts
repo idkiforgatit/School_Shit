@@ -299,6 +299,7 @@ export async function loadWorld() {
     }
     function offTrain() {
       under.leave(you);
+      last = { ...you.at }; // or the camera thinks you ran all the way
       racing = new Set();
     }
     /** Everybody gets up, and Michael goes back to where he was. */
@@ -377,7 +378,7 @@ export async function loadWorld() {
         for (const { i, at } of present()) {
           const [dx, dz] = [you.at.x - at.x, you.at.z - at.z];
           const far = Math.hypot(dx, dz);
-          if (i <= MICHAEL || far > 0.7) continue;
+          if (i <= MICHAEL || i > MICHAEL + net!.you || far > 0.7) continue; // the one who came last: two would push each other along
           const way = far > 0.02 ? Math.atan2(dx, dz) : net!.you * 2.4;
           Object.assign(you.at, walk(you.at, Math.sin(way) * delta, Math.cos(way) * delta, blocks));
         }

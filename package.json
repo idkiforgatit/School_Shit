@@ -1,11 +1,13 @@
 {
-  "name": "recess",
+  "name": "studyland",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "site": "next build",
+    "deploy": "npm run site && wrangler types cloudflare/types.d.ts --config cloudflare/wrangler.jsonc && tsc -p cloudflare && wrangler deploy --config cloudflare/wrangler.jsonc --profile studyland && wrangler pages deploy --cwd cloudflare/pages --branch main --commit-dirty --profile studyland && firebase deploy --only hosting --project project-f5bea6fb-55ff-46c8-97b",
     "lint": "eslint",
     "test": "node --no-warnings --experimental-strip-types --test",
     "check:ai": "node --env-file-if-exists=.env.local check-ai.mjs"

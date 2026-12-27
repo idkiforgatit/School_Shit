@@ -177,7 +177,7 @@ export function Laptop({ onClose }: { onClose: () => void }): ReactNode {
           <>
             {phone ? null : search}
             <nav aria-label={t("Open apps")} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-              {phone || !open.length ? <span className="font-display flex h-11 items-center px-2 text-title-3-medium text-text-primary">Recess OS</span> : null}
+              {phone || !open.length ? <span className="font-display flex h-11 items-center px-2 text-title-3-medium text-text-primary">Studyland OS</span> : null}
               {phone ? null : open.map(({ id }) => {
                 const name = t(APPS.find((a) => a.id === id)!.name);
                 return (
@@ -266,7 +266,7 @@ export function Laptop({ onClose }: { onClose: () => void }): ReactNode {
       <Search apps={APPS} isOpen={searching} onOpenChange={setSearching} onOpen={show} />
 
       <div aria-hidden className="os-start font-display pointer-events-none absolute inset-0 z-30 grid place-content-center text-display-4-medium text-text-white">
-        Recess OS
+        Studyland OS
       </div>
     </section>
   );

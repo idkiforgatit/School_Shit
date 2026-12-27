@@ -192,7 +192,7 @@ export function createThings(stage: Stage, walls: { north: T.Object3D; west: T.O
     }
     g.fillStyle = COLOR.cream;
     g.font = `700 54px ${font}`;
-    g.fillText(t("Recess"), 36, 86);
+    g.fillText(t("Studyland"), 36, 86);
     g.font = `500 22px ${font}`;
     g.fillText(t("What do we learn today?"), 38, 122);
     for (const [i, color] of ["#c8683f", "#c08f3c", "#3d7a78"].entries()) {

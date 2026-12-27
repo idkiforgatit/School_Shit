@@ -402,7 +402,7 @@ export function createPokes(room: Room): Toy & { /** What the books are about. W
   const play = (who: number, by: number, what: number) => shared.set(GAME, [...pack(go(unpack(state(GAME)), who, by)), who * 10 + what]);
   offer(later("Roll the dice"), gameAt, () => {
     if (since(GAME) < 2.4) return;
-    mine ??= state(GAME).length ? (Math.floor(state(GAME)[2] / 10) + 1) % 4 : 0; // the next colour that is free
+    mine ??= Math.max(0, unpack(state(GAME)).indexOf(0)); // the next colour that is free
     const who = mine;
     const rolled = 1 + Math.floor(Math.random() * 6);
     const to = go(unpack(state(GAME)), who, rolled)[who];

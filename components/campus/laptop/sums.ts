@@ -85,12 +85,12 @@ export function work(sum: string, x?: number): number {
     return n;
   }
 
-  /** What sin, cos and tan are of. Without brackets it goes on to the next sign: sin 2x is sin(2x). */
+  /** What sin, cos, tan and abs are of. Without brackets it goes on to the next sign: sin 2x is sin(2x). */
   function angle(): number {
     if (pieces[at] === "(") return single();
     if (take("-")) return -angle();
     let n = power();
-    while (pieces[at] === "x" || pieces[at] === "π") n *= power();
+    while (pieces[at] === "x" || pieces[at] === "π" || pieces[at] === "(") n *= power();
     return n;
   }
 
@@ -110,7 +110,7 @@ export function work(sum: string, x?: number): number {
       if (n < 0) throw new Error(t("A negative number has no square root"));
       return Math.sqrt(n);
     }
-    if (piece === "abs") return Math.abs(single());
+    if (piece === "abs") return Math.abs(angle());
     if (piece !== undefined && piece in TURN) return TURN[piece](x === undefined ? angle() : (angle() * 180) / Math.PI);
     throw new Error(piece === undefined ? t("Something is missing at the end") : t`Something is missing before “${ltr(piece)}”`);
   }

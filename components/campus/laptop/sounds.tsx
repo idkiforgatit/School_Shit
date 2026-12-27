@@ -29,7 +29,7 @@ export function Sounds() {
   const set = (id: SoundId, level: number) => {
     const next = { ...levels, [id]: level };
     change(() => next);
-    play(next);
+    if (on || level) play(next); // turning one down doesn't start the others
   };
 
   return (

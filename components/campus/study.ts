@@ -33,7 +33,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const list = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
 /** One line of at most `long` letters, or nothing. */
 export const line = (v: unknown, long: number) => {
-  const text = typeof v === "string" ? v.replace(/[\p{Cc}\p{Zs}\p{Zl}\p{Zp}]+/gu, " ").trim() : "";
+  const text = typeof v === "string" ? v.replace(/[\u2066-\u2069]/g, "").replace(/[\p{Cc}\p{Zs}\p{Zl}\p{Zp}]+/gu, " ").trim() : "";
   return text.length <= long ? keepSums(text) : "";
 };
 

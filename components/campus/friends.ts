@@ -2,6 +2,8 @@
 // over an open line, or by asking again and again where a network doesn't let that through.
 import type { Item, News } from "./board/items";
 import { EMOTES } from "./emotes";
+import { schoolCode } from "./code";
+import { lineTo, SERVER } from "./file";
 import type { Pose } from "./kit";
 import { type Guest, IN_VOICE, type Profile, type Reply, type Said, type Word } from "./meet";
 import type { Look } from "./people";
@@ -48,7 +50,7 @@ const angle = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math
 
 export function createFriends(room: string, profile: Profile<Look>, tell: { guests: (guests: Friend[]) => void; said: (said: Said) => void; line: (line: Line) => void; board?: (news: News) => void }) {
   const key = crypto.randomUUID();
-  const from = `/api/friends?room=${encodeURIComponent(room)}`;
+  const from = `${SERVER}/api/friends?room=${encodeURIComponent(room)}`;
   const heard = new Map<number, Heard>();
   let guests: Friend[] = [];
   let [you, group, seen, version, line]: [number, number, number, number, Line] = [0, 0, 0, 0, "joining"];
@@ -66,6 +68,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
   // The open line
   let socket: WebSocket | undefined;
   let [trying, retry, tries] = [false, 0, 0];
+  let got = 0; // how much has come over it: the server hears that every second, and leaves out voices when a slow network can't keep up
   const unheard: Word[] = []; // what you said on it and haven't heard back
   let [asked, unanswered, ping]: [number, number | undefined, number | undefined] = [0, undefined, undefined];
 
@@ -95,13 +98,13 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     sure = new Map();
   }
 
-  const hello = (saying: Word[], telling?: Profile<Look>) => ({ key, board, draw: ink(), at: ahead && Math.round(now()), state: pack(friends.mine), seen, version, profile: telling, words: saying.length ? saying : undefined });
+  const hello = (saying: Word[], telling?: Profile<Look>) => ({ key, board, draw: ink(), at: ahead && Math.round(now()), state: pack(friends.mine), seen, version, profile: telling, code: telling && schoolCode(), words: saying.length ? saying : undefined });
 
   /** Opens a line. Until it is there, and when it breaks, we ask. */
   function connect() {
     if (socket || trying || performance.now() < retry || typeof location === "undefined") return;
     trying = true;
-    const next = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/friends/live?room=${encodeURIComponent(room)}`);
+    const next = new WebSocket(lineTo(room));
     const drop = () => {
       next.onopen = next.onmessage = next.onclose = null;
       next.close();
@@ -119,26 +122,28 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     next.onopen = () => {
       if (over) return next.close();
       clearTimeout(timer);
+      got = 0;
       socket = next;
       send(drop);
     };
     next.onmessage = ({ data }) => {
       if (over) return;
+      got += data instanceof ArrayBuffer ? data.byteLength : data.length;
       if (data instanceof ArrayBuffer) return friends.onVoice?.(data);
-      const got: Partial<Reply<Look>> & { pong?: number; again?: boolean } = JSON.parse(data);
-      if (got.pong !== undefined) {
+      const reply: Partial<Reply<Look>> & { pong?: number; again?: boolean } = JSON.parse(data);
+      if (reply.pong !== undefined) {
         tries = 0;
         unanswered = undefined;
-        const took = performance.now() - got.pong;
+        const took = performance.now() - reply.pong;
         ping = ping === undefined ? took : ping + (took - ping) * 0.2;
-        return clock(got.now!, got.pong);
+        return clock(reply.now!, reply.pong);
       }
-      if (got.again) {
+      if (reply.again) {
         news = profile; // it has forgotten us
         version = board = 0;
         return send(drop);
       }
-      take(got as Reply<Look>);
+      take(reply as Reply<Look>);
     };
   }
 
@@ -173,7 +178,7 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
         asked = at;
         unanswered ??= at;
       }
-      socket.send(JSON.stringify({ ...hello(saying, telling), ping: asks ? at : undefined }));
+      socket.send(JSON.stringify({ ...hello(saying, telling), ping: asks ? at : undefined, got: asks ? got : undefined }));
     } else if (at - sentAt > LINE.awake && at - stirred < 2000) {
       sentAt = at;
       socket.send("");
@@ -195,17 +200,18 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
         signal: AbortSignal.timeout(8000),
       });
       if (over) return;
+      if (answer.status === 401) return location.reload(); // there is a new school code, and the lobby asks for it
       if (!answer.ok) {
+        if (answer.status !== 409) throw new Error(answer.status === 429 ? "full" : answer.status === 400 ? "refused" : "off");
         words = [...saying, ...words];
         news = profile;
         redo();
-        if (answer.status === 409) board = 0;
-        if (answer.status !== 409) throw new Error(answer.status === 429 ? "full" : "off");
+        board = 0;
       } else {
         const reply: Reply<Look> = await answer.json();
         clock(reply.now, sent);
         if (reply.version >= version || !socket) take(reply); // or the line has told us something newer already
-        words = [...unheard.splice(0), ...words]; // got lost with the line
+        if (!socket) words = [...unheard.splice(0), ...words]; // got lost with the line
         sure.clear();
         failed = 0;
         setLine("on");
@@ -214,14 +220,16 @@ export function createFriends(room: string, profile: Profile<Look>, tell: { gues
     } catch (error) {
       if (over) return;
       news ??= telling ?? profile;
-      redo();
+      const why = error instanceof Error ? error.message : "";
+      if (why === "refused") sure.clear(); // it would be refused again, and nothing else would ever get through
+      else redo();
       failed++;
       if (failed > 2 || line === "joining") {
-        setLine(error instanceof Error && error.message === "full" ? "full" : "off");
+        setLine(why === "full" ? "full" : "off");
         version = board = 0; // so you hear about all of them again
         if (guests.length) tell.guests((guests = []));
         alone(saying);
-      } else words = [...saying, ...words];
+      } else if (why !== "refused") words = [...saying, ...words];
     } finally {
       busy = false;
       if (!over && !socket) timer = setTimeout(round, failed ? Math.min(10_000, 500 * 2 ** failed) : words.length ? 0 : Math.max(20, (friends.quick ? DUO : pace(guests.length + 1)) - (performance.now() - sent)));

@@ -9,9 +9,10 @@ const rubik = Rubik({ variable: "--font-rubik", subsets: ["latin"] }); // its He
 const karantina = Karantina({ variable: "--font-karantina", weight: "700", subsets: ["latin", "hebrew"] });
 
 export const metadata: Metadata = {
-  title: "Recess",
+  title: "Studyland",
   description: "A place to hang out and learn together, with friends and AI teachers.",
-  appleWebApp: { capable: true, title: "Recess", statusBarStyle: "black-translucent" },
+  manifest: "/manifest.webmanifest", // for the home screen. No `start_url` in it, so it opens the room it was added from
+  appleWebApp: { capable: true, title: "Studyland", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

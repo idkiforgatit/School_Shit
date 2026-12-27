@@ -4,7 +4,7 @@ import { block, box, COLOR, drawn, group, merge, onPaper, rod, seeded, type Vec3
 import { HOUSE } from "../plan";
 import { spoken, t } from "../say";
 import type { Stage, View } from "../stage";
-import { apply, bounds, changes, compare, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, LONGEST, MARKS, newId, type News, read, rub, SHEET, shift, type Step, straight, type Wide, widthOf } from "./items";
+import { apply, bounds, changes, compare, corners, find, hasEnds, INKS, isWritten, type Item, type Kind, layout, LEADING, LONGEST, MARKS, newId, type News, read, rub, sameItem, SHEET, shift, type Step, straight, type Wide, widthOf } from "./items";
 
 /** Where the board hangs, in metres. */
 export const BOARD = { x: 0.93, y: 1.53, z: HOUSE.z0 + 0.05, width: 2, height: 1.25 };
@@ -82,7 +82,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
   }
 
   function words(item: Item) {
-    const { font: size, lines, x, y, w } = layout(item, wide);
+    const { font: size, lines, right: sides, x, y, w } = layout(item, wide);
     const note = item.kind === "note";
     g.font = `600 ${size}px ${font}`;
     const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = g.measureText("x");
@@ -90,7 +90,7 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
     for (const [i, line] of lines.entries()) {
       const top = y + i * size * LEADING;
       // Hebrew and Arabic start at the right
-      const right = /^[^A-Za-z]*[\u0590-\u08ff]/.test(line);
+      const right = sides[i];
       const long = wide(line) * size;
       const left = right ? x + w - long : x;
       if (item.mark && line) {
@@ -339,7 +339,9 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
     /** What the others drew, or all that is on it when you come in. */
     hear(news: News) {
       const busy = state.typing?.id ?? (act && "item" in act ? act.item.id : undefined); // what you have in hand is yours until you let go
-      const step = changes(items, news, number).filter(({ id }) => id !== busy);
+      const all = changes(items, news, number);
+      const step = all.filter(({ id }) => id !== busy);
+      if (busy && step.length < all.length) told.delete(busy); // they have another one now: they hear of yours when you let go
       if (news.all && news.all !== number) {
         number = news.all;
         told.clear(); // so `share` tells them what they don't have
@@ -515,13 +517,17 @@ export function createBoard(stage: Stage, wall: T.Object3D, font: string) {
     finish,
 
     do(action: Action) {
+      const held = action === "remove" ? state.typing : undefined;
       if (action !== "highlight") finish();
-      const target = state.typing ?? state.picked;
+      const target = state.typing ?? state.picked ?? held;
       const was = items;
       if (action === "undo" || action === "redo") {
         const [from, to] = action === "undo" ? [past, future] : [future, past];
-        const step = from.pop();
-        if (!step) return;
+        // Only what nobody else has changed since, and the step before when nothing is left of this one
+        let step: Step | undefined;
+        do step = from.pop()?.filter(({ id, was, item }) => sameItem(items.find((i) => i.id === id), action === "undo" ? item : was));
+        while (step && !step.length);
+        if (!step) return set({});
         to.push(step);
         items = apply(items, action === "undo" ? step.map(({ id, was }) => ({ id, item: was })) : step);
         save();

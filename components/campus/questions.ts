@@ -25,8 +25,8 @@ export const isHebrew = (text: string) => /^[^A-Za-z]*[\u0590-\u08ff]/.test(text
 export const own = (text: string) => `\u2068${text}\u2069`;
 
 /** Sums run from left to right in Hebrew too: without this "12 - 5" turns into "5 - 12". Not the dash of a word, or the full stop after it. */
-const PART = "(?:\\([^()\\u0590-\\u08ff]*\\)|[^()\\u0590-\\u08ff,;?!.:\\s]|[.:,](?=\\d))";
-const SUMS = new RegExp(`(?<![\\u0590-\\u05bd\\u05bf-\\u08ff])${PART}(?:\\s*${PART})*(?<=[\\w)²³\\u2070-\\u209c°%π])`, "g");
+const PART = "(?:\\?(?=\\s*[=+−·×÷])|\\([^()\\u0590-\\u08ff]*\\)|[^()\\u0590-\\u08ff,;?!.:\\s\"“”]|[.:,](?=\\d))";
+const SUMS = new RegExp(`(?<![\\u0590-\\u05bd\\u05bf-\\u08ff])(?![-–—]\\s|['’*])${PART}(?:\\s*${PART})*(?<=[\\w)²³\\u2070-\\u209c°%π])`, "g");
 /** One that is split over two lines is hard to read as well. A long one may go on below, from an "=" on. */
 const whole = (sum: string) => sum.replace(sum.length > 24 ? / (?!=)/g : / /g, "\u00a0");
 export const keepSums = (text: string) => (/[\u0590-\u08ff]/.test(text) ? text.replace(SUMS, (sum) => `\u2066${whole(sum)}\u2069`) : text);
@@ -425,7 +425,7 @@ type Pair = { id: string; front: string; back: string };
 const firstLine = (text: string) => text.trim().split("\n")[0].trim();
 
 export function cardTopic(id: string, name: string, cards: Pair[]): Topic | undefined {
-  const pairs = cards.map((c) => ({ id: c.id, front: c.front.trim().replace(/([.?!:])?\s*\n\s*/g, (_, end = ".") => `${end} `), back: firstLine(c.back), full: c.back.trim().replaceAll("\n", ". ") }))
+  const pairs = cards.map((c) => ({ id: c.id, front: c.front.trim().replace(/([.?!:])?\s*\n\s*/g, (_, end = ".") => `${end} `), back: firstLine(c.back), full: c.back.trim().replaceAll("\n", ". ").slice(0, 400) }))
     .filter((c) => c.front && c.back && c.front.length <= 90 && c.back.length <= 26);
   // Only cards that two others can stand beside, with two other answers
   const asked = pairs.filter((c) => new Set(pairs.filter((o) => o.front !== c.front && o.back !== c.back).map((o) => o.back)).size > 1);

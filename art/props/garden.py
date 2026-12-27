@@ -883,7 +883,7 @@ prop = "noticeboard"
 for s in (-1, 1):
     box(WOOD, (0.09, 0.09, 2.0), (s * 0.68, 0.02, 1.0))
 box("wood #47676a", (1.3, 0.03, 0.84), (0, 0.03, 1.36))
-for text, z, size in (("Welcome to", 1.6, 0.13), ("Recess", 1.4, 0.24), ("please shut the gate, the cat is quick", 1.14, 0.05)):  # on its back
+for text, z, size in (("Welcome to", 1.6, 0.13), ("Studyland", 1.4, 0.21), ("please shut the gate, the cat is quick", 1.14, 0.05)):  # on its back
     curve = bpy.data.curves.new("words", "FONT")
     curve.body, curve.align_x, curve.align_y, curve.size, curve.resolution_u = text, "CENTER", "CENTER", size, 2
     curve.font = bpy.data.fonts.load("C:/Windows/Fonts/ROCKB.TTF", check_existing=True)

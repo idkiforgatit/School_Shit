@@ -43,8 +43,9 @@ export type Wide = (text: string) => number;
 
 /** Breaks lines like a browser does, so a text doesn't jump when you stop typing. */
 function wrap(text: string, room: number, wide: Wide) {
-  const lines: string[] = [];
+  const [lines, right]: [string[], boolean[]] = [[], []];
   for (const paragraph of text.split("\n")) {
+    const from = /^[^A-Za-z]*[\u0590-\u08ff]/.test(paragraph); // the whole paragraph goes by its first letter, also a line of it that begins with English
     let line = "";
     for (const word of paragraph.match(/[^ ]* */g) ?? []) {
       if (line && wide((line + word).trimEnd()) > room) {
@@ -60,29 +61,30 @@ function wrap(text: string, room: number, wide: Wide) {
       }
     }
     lines.push(line.trimEnd());
+    while (right.length < lines.length) right.push(from);
   }
-  return lines;
+  return { lines, right };
 }
 
-/** Where the words of a text or note go: the font size, its lines, and the box they fill from `x`, `y`. */
+/** Where the words of a text or note go: the font size, its lines, which of them start at the right, and the box they fill from `x`, `y`. */
 export function layout({ kind, size, points: [x, y], text = "" }: Item, wide: Wide) {
   if (kind === "note") {
     const side = NOTE[size];
     const pad = side * 0.09;
     const room = side - pad * 2;
     let font = side * 0.17;
-    let lines = wrap(text, room / font, wide);
+    let words = wrap(text, room / font, wide);
     // A long note gets smaller letters
-    while (lines.length * font * LEADING > room && font > side * 0.05) {
+    while (words.lines.length * font * LEADING > room && font > side * 0.05) {
       font *= 0.93;
-      lines = wrap(text, room / font, wide);
+      words = wrap(text, room / font, wide);
     }
-    return { font, lines, x: x + pad, y: y + pad, w: room, h: room, room };
+    return { font, ...words, x: x + pad, y: y + pad, w: room, h: room, room };
   }
   const font = TEXT[size];
   const room = Math.max(font * 2, SHEET.w - x - 24);
-  const lines = wrap(text, room / font, wide);
-  return { font, lines, x, y, w: Math.max(...lines.map(wide)) * font, h: lines.length * font * LEADING, room };
+  const { lines, right } = wrap(text, room / font, wide);
+  return { font, lines, right, x, y, w: Math.max(...lines.map(wide)) * font, h: lines.length * font * LEADING, room };
 }
 
 /** Left, top, right and bottom. */
@@ -197,6 +199,8 @@ export function compare(from: Item[], to: Item[]): Step {
   const [old, now] = [from, to].map((items) => new Map(items.map((item) => [item.id, item])));
   return [...from.filter((i) => now.get(i.id) !== i).map((was) => ({ id: was.id, was, item: now.get(was.id) })), ...to.filter((i) => !old.has(i.id)).map((item) => ({ id: item.id, item }))];
 }
+/** Whether nobody has changed it. What the others send back is rounded. */
+export const sameItem = (a: Item | undefined, b: Item | undefined) => a === b || Boolean(a && b && [a, b].map((i) => JSON.stringify({ ...i, points: i.points.map(Math.round) })).every((text, _, [first]) => text === first));
 /** What news change on your board, which is the one with the number `mine`. When the server has another one it has forgotten yours: what only you have stays, and you bring it back. */
 export const changes = (items: Item[], { put, off, all }: News, mine: number): Step =>
   all ? compare(items, put).filter(({ item }) => item || all === mine) : [...put.map((item) => ({ id: item.id, item })), ...off.map((id) => ({ id }))];

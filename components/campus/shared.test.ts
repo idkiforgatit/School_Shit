@@ -32,6 +32,12 @@ function meet() {
   };
 }
 
+test("a number that belongs to nothing is not kept", () => {
+  const mine: Shared = createShared();
+  for (const key of [-1, 0.5, 1e6, NaN]) mine.hear({ n: [key, 0, 1], by: 1, at: 1 });
+  assert.ok([-1, 0.5, 1e6, NaN].every((key) => mine.get(key) === undefined));
+});
+
 test("everybody sees the same, also who comes in later, and only the first time is news", () => {
   const room = meet();
   const [a, b] = [room.join(1), room.join(2)];

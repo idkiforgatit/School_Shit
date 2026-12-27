@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-expect-error Node needs the .ts extension, which tsconfig doesn't allow in imports
-import { apply, bounds, changes, compare, find, layout, read, rub, straight } from "./items.ts";
+import { apply, bounds, changes, compare, find, layout, read, rub, sameItem, straight } from "./items.ts";
 import type { Item, Step } from "./items";
 
 const wide = (text: string) => text.length * 0.5; // every letter is half as wide as it is high
@@ -61,6 +61,15 @@ test("what somebody else wiped is gone, but what the server forgot comes back", 
   assert.equal(after(8, 7, [{ ...both }, theirs]), "abc", "another one: the server started again");
   assert.equal(after(8, 7, []), "ab");
   assert.equal(after(undefined, 7, [theirs], ["a"]), "bc");
+});
+
+test("a line that begins with an English word goes the way of its paragraph, and undo sees what a friend has changed", () => {
+  const { lines, right } = layout(item("text", [2100, 0], { text: "אנחנו לומדים היום על Newton ועל הכוח שלו\nMore" }), wide);
+  assert.ok(lines.length > 2 && lines.length === right.length);
+  assert.deepEqual([right.slice(0, -1).every(Boolean), right.at(-1)], [true, false]);
+  const mine = item("pen", [1.4, 2.2]);
+  assert.ok(sameItem(mine, { ...mine, points: [1, 2] }) && sameItem(undefined, undefined));
+  assert.ok(!sameItem(mine, { ...mine, points: [1, 3] }) && !sameItem(mine, undefined));
 });
 
 test("a broken or odd saved board loads what is good", () => {

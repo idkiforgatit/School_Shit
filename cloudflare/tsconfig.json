@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "target": "esnext", "types": ["node"], "plugins": [], "incremental": false },
+  "include": ["worker.ts", "types.d.ts"],
+  "exclude": []
+}

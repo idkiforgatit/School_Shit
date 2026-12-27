@@ -226,7 +226,7 @@ export function Arrival({ status, name, onName, onRooms }: { status: RoomStatus;
     >
       {asks ? <OtherLanguage className="absolute start-[max(2.5rem,5vw)] top-[max(0.75rem,env(safe-area-inset-top))]" /> : null}
       {onRooms ? <Slab size="s" onClick={onRooms} className="absolute end-[max(2.5rem,5vw)] top-[max(0.75rem,env(safe-area-inset-top))]">{t("Rooms")}</Slab> : null}
-      <p className="shout text-[min(44dvh,17vw,18rem)] portrait:text-[min(30dvh,34vw)]">{t("Recess")}</p>
+      <p className="shout text-[min(44dvh,11.75vw,18rem)] portrait:text-[min(30dvh,21.5vw)]">{t("Studyland")}</p>
       {asks ? (
         <form onSubmit={enter} className="flex w-[min(38vw,24rem)] flex-col gap-2 portrait:w-full">
           <Field

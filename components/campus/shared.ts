@@ -10,6 +10,7 @@ export type Shared = ReturnType<typeof createShared>;
 
 /** Each thing has a number: 0 is the TV, from 10 on it is the kitchen (kitchen.ts), from 50 on the rest of the school (pokes.ts). */
 export const TV = 0;
+const MOST = 100;
 
 export function createShared() {
   const kept = new Map<number, State>();
@@ -20,7 +21,7 @@ export function createShared() {
 
   /** What somebody said about a thing, you too. */
   function hear({ n: [key, age = 0, ...n] = [], text = "", by, at }: Pick<Said, "n" | "text" | "by" | "at">) {
-    if (key === undefined) return;
+    if (!Number.isInteger(key) || key < 0 || key >= MOST) return; // made up by somebody
     const since = at - age * 1000;
     const old = kept.get(key);
     if (age && old && old.at > since - 2000) return; // told again, and you know it or something newer

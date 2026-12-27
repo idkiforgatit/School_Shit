@@ -11,7 +11,7 @@ const he: Record<string, string> = {
   "Right": "ימינה",
   "Quieter": "להחליש",
   "Louder": "להגביר",
-  "Recess TV": "הטלוויזיה של Recess",
+  "Studyland TV": "הטלוויזיה של סטאדילנד",
   "Now playing": "עכשיו מוקרן",
   "A video": "סרטון",
   "Your own link": "קישור משלכם",

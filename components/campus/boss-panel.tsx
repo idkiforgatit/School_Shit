@@ -72,7 +72,7 @@ const toGo = (points: number) => (points === 1 ? t("The exam has 1 point left.")
 
 function Fighting({ world, fight, together, me, onEnd }: Props & { fight: Fight; onEnd: () => void }) {
   const { id, players, round, since, points, hearts, votes, shouts, told, over } = fight;
-  const { you, name, now, say, mates } = together;
+  const { you, name, now, say, mates, line } = together;
   const riddle = riddleOf(fight);
   const several = players.length > 1;
 
@@ -96,7 +96,7 @@ function Fighting({ world, fight, together, me, onEnd }: Props & { fight: Fight;
     const next = seconds();
     if (next !== clock.gone || clock.since !== since) setClock({ since, gone: next });
     if (over || at < again.current) return;
-    const lost = players.find((p) => p !== you && !mates.some((m) => m.id === p));
+    const lost = line === "off" ? undefined : players.find((p) => p !== you && !mates.some((m) => m.id === p)); // without a connection you see nobody, and they are still at it
     if (lost === undefined && at < since + (told ? READ : LONG)) return;
     again.current = at + 1500;
     say(lost === undefined ? { kind: "turn", of: id, n: [round] } : { kind: "no", of: id, n: [lost] });

@@ -4,8 +4,8 @@ const study: Record<string, string> = {
   "Make my course": "להכין לי קורס",
   "Paste text": "להדביק טקסט",
   "Your text": "הטקסט שלך",
-  "This goes to Claude, the AI that writes your course. Recess keeps the course, not your file. Leave out names, grades and other private things.":
-    "זה נשלח ל־Claude, הבינה המלאכותית שכותבת את הקורס. Recess שומר את הקורס, לא את הקובץ. בלי שמות, ציונים ודברים פרטיים אחרים.",
+  "This goes to Claude, the AI that writes your course. Studyland keeps the course, not your file. Leave out names, grades and other private things.":
+    "זה נשלח ל־Claude, הבינה המלאכותית שכותבת את הקורס. בסטאדילנד נשמר הקורס, לא הקובץ. בלי שמות, ציונים ודברים פרטיים אחרים.",
   "Everybody with the link to this room can use it.": "כל מי שיש לו את הקישור לחדר יכול להשתמש בזה.",
   "The room shows up in the menu, and everybody can come in and learn from it.": "החדר מופיע בתפריט, וכולם יכולים להיכנס וללמוד ממנו.",
   "What is it about?": "על מה זה?",

@@ -44,7 +44,7 @@ test("x, for graphs", () => {
 });
 
 test("sin and the others go on to the next sign", () => {
-  sums({ "sin 30 × 2": "1", "sin −30": "−0.5", "sin(30)^2": "0.25", "sin 900": "0", "cos 60 + 1": "1.5", "1 − 0.9 − 0.1": "0" });
+  sums({ "sin 30 × 2": "1", "sin −30": "−0.5", "sin(30)^2": "0.25", "sin 900": "0", "cos 60 + 1": "1.5", "sin 2(10 + 5)": "0.5", "1 − 0.9 − 0.1": "0" });
   assert.equal(work("sin 2x", Math.PI / 4), 1);
   assert.equal(work("cos 2π", 0), 1);
   assert.equal(work("sin -x", Math.PI / 2), -1);

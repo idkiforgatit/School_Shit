@@ -5,6 +5,7 @@ let socket;
 let retry;
 let tries = 0;
 let heard = 0; // when the server last said something
+let got = 0; // how much has come over this line
 const ears = new Map();
 
 function connect() {
@@ -15,12 +16,14 @@ function connect() {
   if (!to) return;
   const mine = (socket = new WebSocket(to.url));
   mine.binaryType = "arraybuffer";
+  got = 0;
   mine.onopen = () => {
     heard = performance.now();
     mine.send(JSON.stringify({ voice: to.key }));
   };
   mine.onmessage = ({ data }) => {
     heard = performance.now();
+    got += data.length ?? data.byteLength;
     if (typeof data === "string") return void (tries = 0);
     const ear = ears.get(new Uint8Array(data, 0, 1)[0]);
     if (!ear) return postMessage({ heard: data }, [data]); // new here: the page makes one
@@ -38,7 +41,7 @@ function connect() {
 setInterval(() => {
   if (socket?.readyState !== 1) return;
   if (performance.now() - heard > 3500) return connect();
-  socket.send('{"ping":1}');
+  socket.send(JSON.stringify({ ping: 1, got }));
 }, 1000);
 
 function speak({ data }) {

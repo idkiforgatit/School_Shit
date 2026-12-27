@@ -47,7 +47,7 @@ const nameOf = (id: string) => [...SHELF[spoken()], ...SHELF.en, ...SHELF.he].fi
 /** Which video a link is for: any way YouTube writes them, or just its 11 letters. */
 export function videoIn(text: string): string | undefined {
   const words = text.trim();
-  if (/^[\w-]{11}$/.test(words)) return words;
+  if (/^[\w-]{11}$/.test(words) && !/^(?:[A-Z]?[a-z]+|[A-Z]+)$/.test(words)) return words; // and not just a word that is as long
   try {
     const { hostname, pathname, searchParams } = new URL(/^https?:/i.test(words) ? words : `https://${words}`);
     const host = hostname.replace(/^(www|m|music)\./, "");
@@ -195,7 +195,7 @@ export function createTv(room: Room) {
     g.fillStyle = COLORS.INK;
     g.fillRect(0, 0, W, H);
     const he = spoken() === "he";
-    write(g, t("Recess TV"), he ? W - 48 : 48, 88, { size: 96, shout: true, color: COLORS.WHITE, align: he ? "right" : "left", most: 1 });
+    write(g, t("Studyland TV"), he ? W - 48 : 48, 88, { size: 96, shout: true, color: COLORS.WHITE, align: he ? "right" : "left", most: 1 });
     write(g, new Date().toLocaleTimeString(spoken(), { hour: "2-digit", minute: "2-digit", hour12: false }), he ? 48 : W - 48, 88, { size: 40, color: COLORS.WHITE, align: he ? "left" : "right", most: 1 });
     for (const [i, { name, color, ink, app }] of TILES.entries()) {
       const at = tileAt(i);

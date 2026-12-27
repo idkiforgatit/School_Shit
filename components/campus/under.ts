@@ -355,7 +355,7 @@ export function createUnder(stage: Stage, building: ReturnType<typeof createBuil
       }
       this.leave(you); // the last ride, if you go again
       const up = !isOld(you.at);
-      const names: [string, string] = up ? [t("Recess"), t("Old Street")] : [t("Old Street"), t("Recess")];
+      const names: [string, string] = up ? [t("Studyland"), t("Old Street")] : [t("Old Street"), t("Studyland")];
       ride = createRide(stage, tunnel.createTunnel(stage, font), building.lamps.map(({ light }) => light), person, blot, { ...more, names }, tell);
       show(you.at);
       const mine = ride;

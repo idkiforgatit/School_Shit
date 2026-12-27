@@ -67,7 +67,7 @@ export function hear(calls: Calls, { kind, seq, by, at, of, n = [], text = "" }:
   if (kind === "gone") return without(calls, by, at);
   if (kind === "pile" || kind === "race" || kind === "boss" || kind === "planes" || kind === "hockey") {
     if (isOn(calls[kind], at)) return calls;
-    if (kind === "pile" && !(n[0] === HAMSTER || (Number.isInteger(n[0]) && n[0] > 0))) return calls; // only on somebody who can be here
+    if (kind === "pile" && !(n[0] === HAMSTER || (Number.isInteger(n[0]) && n[0] > 0 && n[0] !== by))) return calls; // only on somebody else who can be here
     return { ...calls, [kind]: { id: seq, kind, by, on: kind === "pile" ? n[0] : 0, at, joined: [by], not: [], seed: n[0] ?? 0, up: n[1] === 1, text } };
   }
   const call = ALL.map((kind) => calls[kind]).find((c) => c && c.id === of);

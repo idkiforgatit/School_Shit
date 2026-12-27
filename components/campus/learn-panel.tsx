@@ -382,7 +382,8 @@ function Tries({ tries }: { tries: boolean[] }) {
   );
 }
 
-function Practise({ frame, course, unit, go }: { frame: Frame; course: Course; unit: number; go: Go }) {
+function Practise({ frame, go, ...now }: { frame: Frame; course: Course; unit: number; go: Go }) {
+  const [{ course, unit }] = useState(now); // a friend can add or delete something in the middle of it
   const [learned, save] = useLearned();
   const [tries, setTries] = useState<boolean[]>([]);
   const [probe, setProbe] = useState(() => course.ask(unit, 1));
@@ -393,10 +394,7 @@ function Practise({ frame, course, unit, go }: { frame: Frame; course: Course; u
   const next = course.units[unit + 1];
 
   function on() {
-    if (standing(tries) !== "going") {
-      save((now) => practised(now, here.key, passed, today()));
-      return setEnded(true);
-    }
+    if (standing(tries) !== "going") return setEnded(true);
     const level = tries.reduce((at, right) => Math.max(1, Math.min(3, at + (right ? 0.7 : -0.7))), 1);
     let fresh = course.ask(unit, level);
     for (let i = 0; i < 12 && had.includes(fresh.id); i++) fresh = course.ask(unit, level);
@@ -408,8 +406,13 @@ function Practise({ frame, course, unit, go }: { frame: Frame; course: Course; u
       <Drill
         frame={frame} title={here.title} probe={probe} unit={here} top={<Tries tries={tries} />} onGo={on}
         onTried={(right) => {
-          setTries([...tries, right]);
-          save((now) => tried(now, probe, right, today()));
+          const all = [...tries, right];
+          const how = standing(all);
+          setTries(all);
+          save((was) => {
+            const after = tried(was, probe, right, today());
+            return how === "going" ? after : practised(after, here.key, how === "passed", today()); // now, and not on the next button: they may close it
+          });
         }}
       />
     );
@@ -443,26 +446,27 @@ function Practise({ frame, course, unit, go }: { frame: Frame; course: Course; u
 }
 
 /** What is back in this class, all parts mixed. */
-function Repeat({ frame, course, go }: { frame: Frame; course: Course; go: Go }) {
+function Repeat({ frame, go, ...now }: { frame: Frame; course: Course; go: Go }) {
+  const [course] = useState(now.course); // a friend can delete some of it meanwhile
   const [learned, save] = useLearned();
   const { units } = useDue();
   const [line] = useState(() => drawRepeat(course, units.map((u) => u.key)));
   const [tries, setTries] = useState<boolean[]>([]);
   const [at, setAt] = useState(0);
-  const now = line[at];
+  const probe = line[at];
   const goodIn = (unit: number, all: boolean[]) => all.filter((right, i) => right && line[i].unit === unit).length;
-  if (now) {
+  if (probe) {
     return (
       <Drill
-        frame={frame} title={t`Repeat ${course.name}`} probe={now} unit={course.units[now.unit]} onGo={() => setAt(at + 1)}
+        frame={frame} title={t`Repeat ${course.name}`} probe={probe} unit={course.units[probe.unit]} onGo={() => setAt(at + 1)}
         top={<p className="text-headline-semibold">{t`Question ${at + 1} of ${line.length}`}</p>}
         onTried={(right) => {
           const all = [...tries, right];
           setTries(all);
-          const last = !line.slice(at + 1).some((p) => p.unit === now.unit);
+          const last = !line.slice(at + 1).some((p) => p.unit === probe.unit);
           save((was) => {
-            const after = tried(was, now, right, today());
-            return last ? practised(after, course.units[now.unit].key, goodIn(now.unit, all) >= EACH.right, today()) : after;
+            const after = tried(was, probe, right, today());
+            return last ? practised(after, course.units[probe.unit].key, goodIn(probe.unit, all) >= EACH.right, today()) : after;
           });
         }}
       />

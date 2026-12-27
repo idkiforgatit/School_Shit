@@ -29,6 +29,7 @@ test("what doesn't fit in a game is left out", () => {
     lesson: [{ say: "Hi", board: "", right: "", wrong: [] }, { say: "Ask", board: "H₂O", right: "yes", wrong }, { say: "Yes", board: "x".repeat(40), right: "", wrong: [] }, { say: "And?", board: "", right: "yes", wrong }],
   });
   assert.equal(outline.title, "Water and salt");
+  assert.equal(readOutline({ title: readOutline({ title: "חשבון 2" }).title }).title, "חשבון \u20662\u2069"); // marked once, also when it is read again
   assert.equal(readOutline({ title: "כמה CO₂ ו־Na⁺ יש?" }).title, "כמה \u2066CO₂\u2069 ו־\u2066Na⁺\u2069 יש?"); // or they would stand the wrong way round
   assert.deepEqual(outline.units.map((u) => [u.title.slice(0, 5), u.say, u.example?.steps.length]), [["Water", ["It is wet."], 2], ["long ", ["It is salty."], undefined]]); // a long title is cut, or its part of the material is gone
   assert.equal(readOutline({ units: Array(30).fill({ title: "Again", say: ["More."] }) }).units.length, 10);

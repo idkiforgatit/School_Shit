@@ -31,7 +31,7 @@ const he: Record<string, string> = {
   "Fans, typing and other noise around you.": "מאוורר, הקלדה ורעשים אחרים מסביב.",
 
   // The school
-  Recess: "הפסקה",
+  Studyland: "סטאדילנד",
   "What do you want to learn?": "מה בא לכם ללמוד?",
   Science: "מדעים",
   "The world": "העולם",
@@ -66,6 +66,10 @@ const he: Record<string, string> = {
   // At the gate
   "What do your friends call you?": "איך קוראים לך החברים?",
   "Come in": "נכנסים",
+  "What's the school code?": "מה הקוד של בית הספר?",
+  "One moment": "רגע",
+  "That isn't the code. Ask the friend who told you about Studyland.": "זה לא הקוד. שאלו את מי שסיפר לכם על סטאדילנד.",
+  "That was too many tries. Wait ten minutes.": "יותר מדי ניסיונות. חכו עשר דקות.",
   "Opening the gate": "פותחים את השער",
   "For full screen: tap Share, then Add to Home Screen": "למסך מלא: לחצו על שיתוף, ואז על הוספה למסך הבית",
 
@@ -241,6 +245,7 @@ const he: Record<string, string> = {
   "Something else is still being made here. Try again when it's done.": "עוד משהו נכתב כאן עכשיו. נסו שוב כשזה ייגמר.",
   "That didn't get through. Check your connection and try again.": "זה לא עבר. בדקו את החיבור ונסו שוב.",
   "That was enough for today. Try again tomorrow.": "מספיק להיום. נסו שוב מחר.",
+  "There's no room for more here. Delete an old one first.": "אין כאן מקום לעוד. מחקו קודם משהו ישן.",
   "That's too much at once. Try one chapter, or fewer photos.": "זה יותר מדי בבת אחת. נסו פרק אחד או פחות תמונות.",
 
   // The lesson

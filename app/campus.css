@@ -1,4 +1,4 @@
-/* Recess additions on top of BoardUI (styles/ stays as BoardUI ships it) */
+/* Studyland additions on top of BoardUI (styles/ stays as BoardUI ships it) */
 
 /* What is left beside the game, like the strip at a phone's camera */
 .bg-campus {
@@ -512,7 +512,7 @@ html[data-calm] .ink {
   }
 }
 
-/* Recess OS, the laptop in the lounge. Its wallpapers and app icons use the colours of the 3D rooms,
+/* Studyland OS, the laptop in the lounge. Its wallpapers and app icons use the colours of the 3D rooms,
    as flat shapes, no pictures to load. */
 .recess-os {
   --os-ink: #33202b;
